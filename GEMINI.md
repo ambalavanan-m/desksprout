@@ -1,0 +1,266 @@
+# DeskSprout — Implementation Plan & Architecture (`GEMINI.md`)
+
+> Hand-off guide for building **DeskSprout**: a lightweight, open-source, 100% offline animated desktop pet for Windows.
+> **Rule:** Implement incrementally, one phase at a time. Do **not** start the next phase until the current phase builds, runs, and passes its checks.
+
+---
+
+## 1. Environment Snapshot (Checked 2026-12-23)
+
+- **Workspace:** `d:\DeskSprout` (Phase 1 scaffolded and built — Electron, React, TypeScript, Vite).
+- **OS:** Windows (Windows-first target; PowerShell 5.1 shell).
+- **Toolchain:** Node `v26.15.0`, npm `12.2.3`, Git `2.56.1.windows.2`.
+- **Package manager:** Use **`npm`** (`pnpm` is not installed).
+- **Setup note (npm 12 / Node v26):** Approve `electron` and `esbuild` install scripts (`npm install-scripts approve electron esbuild`). If `electron/install.js` exits early leaving `node_modules/electron/dist/electron.exe` missing, extract the cached `electron-*.zip` from `%LOCALAPPDATA%\electron\Cache` into `node_modules/electron/dist` and write `electron.exe` to `node_modules/electron/path.txt`.
+
+---
+
+## 2. Non-Negotiable Requirements
+
+1. **100% local & offline:** No backend, server, API, cloud, accounts, auth, telemetry, analytics, external AI, online store, friend visits, or runtime network requests.
+2. **Privacy by design:**
+   - Tracking is **opt-in** (disabled by default on first run).
+   - Permanently accessible **Pause / Resume** control (system tray + pet UI/settings).
+   - **Never** capture keystrokes, screenshots, or save/log/transmit window titles.
+   - Only read the active application's **process/executable name** and idle duration (`powerMonitor`).
+   - Password managers and banking apps excluded by default.
+   - User-editable exclusion list in Settings.
+   - All settings, rules, exclusions, and SQLite summaries stay in `app.getPath('userData')`.
+3. **Electron security:**
+   - `contextIsolation: true`
+   - `nodeIntegration: false`
+   - `sandbox: true` where compatible with preload
+   - Narrow, typed `contextBridge` preload API (no generic IPC passthrough)
+   - CSP blocking all remote network origins (`default-src 'self'`).
+4. **Validated data-only rules:** Reaction rules are strict JSON data. Never use `eval`, `Function`, shell execution, or dynamic code from rules.
+5. **Resource efficiency:** Low CPU/memory polling (e.g., 3–5 s active-window check, no busy loops, lightweight CSS animations).
+
+---
+
+## 3. `/grill-me` Decision Log
+
+Decisions resolved before implementation:
+
+| # | Decision Area | Chosen Option | Rationale |
+|---|---|---|---|
+| 1 | Session scope | Write `GEMINI.md` now; start Phase 1 coding in the next session | Preserves weekly quota while locking in architecture and plan. |
+| 2 | Character art & animation | **Original inline SVG sprout character + CSS keyframe animations** | Tiny bundle, sharp at any pet scale, zero heavy animation runtime, easy for open-source contributors to add skins/expressions. |
+| 3 | Active process detection & SQLite | **`get-windows`** (process name only, immediately discarding titles) + **`better-sqlite3`** with prebuilds (fallback plan: `sql.js` WASM if native rebuild fails on contributor machines) | Accurate Windows foreground process detection + fast local SQLite; clear fallback prevents build blockers on Node 26/Windows. |
+| 4 | Transparent window click-through | **`setIgnoreMouseEvents(true, { forward: true })`** on empty padding; interactive only over pet body & speech bubble | Ensures DeskSprout never blocks normal desktop interaction while still supporting hover, drag, and clicks. |
+| 5 | First-run consent UX | **Tracking OFF by default** + compact friendly inline consent card/bubble next to the pet on first launch (plus full Settings window); data in `app.getPath('userData')` | Respects opt-in privacy immediately without being intrusive or dumping users into a complex config screen. |
+
+---
+
+## 4. Tech Stack
+
+- **Runtime:** Electron (latest stable compatible with Vite + Node)
+- **UI:** React + TypeScript + Vite + CSS (dark rounded Settings theme, transparent pet window)
+- **Idle detection:** Electron `powerMonitor.getSystemIdleTime()`
+- **Active process detection:** `get-windows` (main process only; strip everything except lowercased `owner.name` / executable basename; never persist titles)
+- **Persistence:**
+  - `better-sqlite3` (fallback: `sql.js` WASM) for local aggregated activity summaries
+  - JSON files for settings, app categories, reaction rules, and messages/i18n
+- **Testing:** Vitest (unit tests for rule engine, cooldowns, privacy filter, categories, JSON schema validation)
+- **Packaging:** `electron-builder` (Windows NSIS installer target, offline-friendly)
+
+---
+
+## 5. Planned Folder Structure
+
+```text
+d:\DeskSprout\
+├── GEMINI.md
+├── LICENSE                       # MIT License
+├── README.md                     # Overview, screenshots/GIF slots, privacy pledge, dev setup
+├── CONTRIBUTING.md               # How to add SVG skins, JSON rules, translations, tests
+├── package.json
+├── tsconfig.json
+├── vite.config.ts
+├── electron-builder.yml
+├── data/                         # Default bundled JSON assets (read-only defaults)
+│   ├── categories.json           # Process name -> category mappings
+│   ├── exclusions.json           # Default password managers & banking apps
+│   ├── rules.json                # Default reaction rules
+│   ├── contributors.json         # Credited contributors shown in Settings/About
+│   └── locales/
+│       └── en.json               # UI & pet reaction message strings
+├── src/
+│   ├── main/
+│   │   ├── index.ts              # App lifecycle, single-instance lock, tray & windows
+│   │   ├── windows/
+│   │   │   ├── petWindow.ts      # Transparent, frameless, always-on-top, click-through
+│   │   │   └── settingsWindow.ts # Rounded dark Settings & Privacy window
+│   │   ├── tray.ts               # Show, Hide, Pause, Resume, Settings, Quit
+│   │   ├── tracker.ts            # powerMonitor idle + get-windows process-only polling
+│   │   ├── privacyFilter.ts      # Consent gate, pause gate, exclusion matching
+│   │   ├── ruleEngine.ts         # JSON validation, condition evaluator, cooldown tracker
+│   │   ├── store.ts              # JSON settings persistence in app.getPath('userData')
+│   │   ├── database.ts           # SQLite aggregated daily/category summaries
+│   │   └── ipc.ts                # Typed, allowlisted IPC handlers
+│   ├── preload/
+│   │   └── index.ts              # Minimal contextBridge API
+│   ├── renderer/
+│   │   ├── pet/
+│   │   │   ├── index.html
+│   │   │   ├── main.tsx
+│   │   │   ├── PetApp.tsx        # Pet stage, drag handling, click-through toggle, consent bubble
+│   │   │   ├── SproutSvg.tsx     # Original inline SVG character with state layers
+│   │   │   ├── SpeechBubble.tsx  # Animated compact message bubble + mute support
+│   │   │   └── pet.css           # Lightweight CSS keyframe animations
+│   │   └── settings/
+│   │       ├── index.html
+│   │       ├── main.tsx
+│   │       ├── SettingsApp.tsx   # Privacy, tracking toggle, exclusions, size, mute, breaks, credits
+│   │       └── settings.css      # Dark rounded modern theme
+│   └── shared/
+│       ├── types.ts              # Shared TS interfaces (Settings, Rule, PetState, IPC payloads)
+│       └── validation.ts         # Strict runtime JSON validators (no external heavy deps needed)
+└── tests/
+    ├── privacyFilter.test.ts
+    ├── ruleEngine.test.ts
+    └── validation.test.ts
+```
+
+---
+
+## 6. Data Schemas
+
+### 6.1 Reaction Rule (`data/rules.json`)
+```json
+{
+  "id": "deep-focus",
+  "when": { "category": "coding", "minutes": 30 },
+  "then": { "animation": "glasses", "say": "Deep focus!" },
+  "cooldownMinutes": 60
+}
+```
+- **Allowed `when` fields:** `category` (`coding | general | idle | any`), `minutes` (positive number), optional `onChange` (`boolean`).
+- **Allowed `then` fields:** `animation` (enum of supported SVG animation states: `idle | coding | glasses | sleepy | yawn | stretch | wave | happy`), `say` (string or message key, length-capped).
+- **Required:** `id` (unique slug), `cooldownMinutes` (non-negative number).
+- **Security:** Reject any rule containing unknown keys or invalid types; never execute scripts or commands.
+
+### 6.2 Settings (`userData/settings.json`)
+```json
+{
+  "trackingConsent": false,
+  "trackingPaused": false,
+  "consentPromptDismissed": false,
+  "muted": false,
+  "petScale": 1.0,
+  "petPosition": { "x": null, "y": null },
+  "idleThresholdSeconds": 180,
+  "longSessionMinutes": 50,
+  "breakReminderMinutes": 5,
+  "excludedApps": [],
+  "locale": "en"
+}
+```
+- `excludedApps` is merged with bundled `data/exclusions.json` (user can inspect/add/remove custom exclusions; default sensitive exclusions remain clearly listed and protected or toggleable with a warning).
+
+### 6.3 Default Sensitive Exclusions (`data/exclusions.json`)
+Include common process names (lowercased, `.exe` optional during normalized matching):
+- **Password managers:** `1password`, `bitwarden`, `keepass`, `keepassxc`, `dashlane`, `lastpass`, `protonpass`, `enpass`, `nordpass`, `roboform`
+- **Banking / finance indicators (process-name safe heuristics):** `quicken`, `gnucash`, `ledger`, plus clear user instructions to add any dedicated bank desktop app.
+
+### 6.4 SQLite Schema (`userData/desksprout.db`)
+Store **only** aggregated non-identifying summaries (never window titles, never raw keystrokes, never full app path history):
+```sql
+CREATE TABLE IF NOT EXISTS daily_summary (
+  day TEXT NOT NULL,            -- YYYY-MM-DD (local date)
+  category TEXT NOT NULL,       -- coding | general | idle
+  seconds INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, category)
+);
+
+CREATE TABLE IF NOT EXISTS reaction_log (
+  rule_id TEXT PRIMARY KEY,
+  last_triggered_at INTEGER NOT NULL -- Unix ms for persistent cooldowns
+);
+```
+
+---
+
+## 7. Allowlisted IPC Contract
+
+Expose via `window.deskSprout` in `src/preload/index.ts`:
+- `pet:setIgnoreMouseEvents(ignore: boolean)` — toggle click-through when cursor enters/leaves pet body or speech bubble.
+- `pet:moveBy(dx: number, dy: number)` or drag persistence (`pet:savePosition(x, y)`).
+- `pet:getState()` / `pet:onStateChange(cb)` — current animation, speech bubble text, muted flag, scale, consent/pause state.
+- `pet:setConsent(accepted: boolean)` — save opt-in choice from inline bubble.
+- `settings:get()` / `settings:update(patch)` — read/write validated settings.
+- `settings:open()` — show/focus Settings window.
+- `tracking:togglePause()` — flip paused state (synced with tray menu).
+- `summary:getRecent(days?: number)` — read local aggregated SQLite stats for Settings view.
+- `contributors:get()` — load `data/contributors.json`.
+
+---
+
+## 8. Phased Implementation Plan
+
+### Phase 1: Electron Foundation, Pet Window, Dragging, Tray & Basic Animation — ✅ Completed (2026-12-23)
+**Goal:** A running, lightweight transparent animated pet on Windows.
+- [x] Initialize `package.json`, TypeScript (`tsconfig.json`, `tsconfig.main.json`), Vite (`vite.config.mts`, dual entry: `pet` and `settings` stub), `.gitignore`, and Electron main/preload setup with secure flags (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, CSP `default-src 'self'`).
+- [x] Create `src/shared/types.ts`, `src/shared/validation.ts`, `src/main/store.ts`, `src/main/ipc.ts`, and `src/preload/index.ts`.
+- [x] Create `src/main/windows/petWindow.ts`: transparent, frameless, always-on-top, `skipTaskbar: true`, `resizable: false`, bottom-right default position within primary display workArea, display-bounds clamping.
+- [x] Implement `setIgnoreMouseEvents(true, { forward: true })` so empty transparent space never blocks desktop clicks; interactive elements toggle `false` on `mouseenter` and `true` on `mouseleave`.
+- [x] Implement smooth drag-to-reposition and save position to `userData/settings.json` (clamped to visible display bounds).
+- [x] Build `SproutSvg.tsx` (original sprout character with leaf, eyes, subtle blush, optional glasses layer) + `pet.css` (gentle breathing/bobbing, hover wave, blink, `prefers-reduced-motion`).
+- [x] Build `src/main/tray.ts` with working **Show Pet**, **Hide Pet**, **Pause / Resume Tracking**, **Settings...**, and **Quit DeskSprout** (with fallback bitmap sprout icon).
+- [x] Add compact inline first-run consent prompt (tracking stays **OFF** by default) + Phase 1 Settings stub (`SettingsApp.tsx`).
+- **Verification completed:** `npm run typecheck` passed (0 errors), `npm run build` passed (main `tsc` + Vite dual renderer into `dist/`), Electron v35.7.5 Windows binary present at `node_modules/electron/dist/electron.exe`.
+- **Manual desktop check pending:** Run `npm start` in PowerShell to confirm transparent float, click-through on empty padding, dragging/position persistence, consent prompt, and tray actions.
+
+### Phase 2: Active Application Detection, Idle Detection & Privacy Filter — ⏭️ Next
+**Goal:** Observe only process name + idle duration behind strict opt-in privacy filtering.
+- Install/wire `get-windows` in main process only (if native build issue arises on Node 26/Windows, use PowerShell Win32 fallback or document exact fix — never silently capture titles).
+- Immediately discard window titles; normalize only executable/process name (`code.exe` -> `code`).
+- Wire Electron `powerMonitor.getSystemIdleTime()` against `idleThresholdSeconds`.
+- Implement `privacyFilter.ts`:
+  - Returns `paused` / `no-consent` when tracking isn't consented or is paused.
+  - Excludes default sensitive apps (`data/exclusions.json`) + user `excludedApps`.
+- Implement category matcher using `data/categories.json` (`coding`, `general`, `idle`).
+- Emit clean state updates to pet window (e.g., `coding` -> glasses/focused, `idle` -> sleepy/yawn, app switch -> brief expression change).
+- Add unit tests for `privacyFilter` and category matching.
+- **Phase 2 verification:** Tests pass; paused/no-consent emits zero observations; excluded process names are ignored; `coding` and `idle` trigger correct pet states; no titles logged or stored anywhere.
+
+### Phase 3: JSON Rule Engine, Cooldowns & Working Reactions
+**Goal:** Data-driven, validated, cooldown-protected reactions.
+- Implement `src/shared/validation.ts` to strictly validate `data/rules.json` (reject invalid shapes, unknown keys, non-enum animations, negative cooldowns).
+- Implement `src/main/ruleEngine.ts`: tracks continuous session duration per category, evaluates rules, enforces cooldown timers, returns triggered `{ animation, say }`.
+- Ship at least 3 working default reactions in `data/rules.json`:
+  1. `deep-focus`: `coding` for 30 min -> `glasses` + `"Deep focus!"` (60 min cooldown)
+  2. `take-a-break`: `coding` or `general` for 50 min -> `stretch` + `"Time for a quick stretch?"` (60 min cooldown)
+  3. `sleepy-idle`: `idle` for 5 min -> `yawn`/`sleepy` + `"Zzz... resting a bit."` (30 min cooldown)
+- Render `SpeechBubble.tsx` with auto-dismiss, mute support, and graceful reduced-motion support.
+- Support configurable `longSessionMinutes` and `breakReminderMinutes` overrides from settings.
+- Add unit tests for validation, rule matching, session reset on category/idle change, and cooldown enforcement.
+- **Phase 3 verification:** Unit tests pass; all 3 reactions fire reliably in dev/test; cooldowns prevent spam.
+
+### Phase 4: Settings Window, SQLite Persistence, Open-Source Files, Tests & Installer
+**Goal:** Complete polished v1 release ready for open-source contributors.
+- Build dark rounded `SettingsApp.tsx`:
+  - Tracking consent toggle + Pause/Resume button
+  - Excluded apps manager (add/remove custom apps; shows protected defaults)
+  - Pet scale slider (`0.7x` – `1.6x`) and Mute toggle
+  - Long-session & break reminder intervals
+  - Local daily activity summary chart/table (from SQLite `daily_summary` only)
+  - Open-source **About & Contributors** panel reading `data/contributors.json`
+- Implement `database.ts` using `better-sqlite3` (with documented `sql.js` WASM fallback if native rebuild fails); persist `daily_summary` and `reaction_log` cooldowns.
+- Ensure tray Pause/Resume, Settings controls, and pet UI stay synchronized.
+- Add open-source repo files:
+  - `LICENSE` (MIT)
+  - `README.md` (with privacy guarantee, screenshot/GIF placeholders, dev & build instructions)
+  - `CONTRIBUTING.md` (SVG skins, JSON rules, locale translations, local-only rule requirement)
+  - `data/locales/en.json` & `data/contributors.json`
+- Configure `electron-builder.yml` for Windows NSIS installer and verify build.
+- Run full test suite (`npm test`), typecheck (`npx tsc --noEmit`), production build (`npm run build`), and verify installer output.
+
+---
+
+## 9. Working Rules for Next Session
+
+- Read this `GEMINI.md` first — do **not** re-interview the user or regenerate the plan.
+- Phase 1 is complete and built; **start on Phase 2** (active process detection via `get-windows` or safe process-only Win32 fallback, `powerMonitor` idle detection, `data/exclusions.json`, `data/categories.json`, `privacyFilter.ts`, and Vitest unit tests) once the user confirms `npm start` looks good.
+- Keep responses brief: report only completed work, changed files, test results, and the next immediate step.
+- Do not print entire source files in responses.
+- Never introduce network calls, telemetry, backend code, or window-title storage.

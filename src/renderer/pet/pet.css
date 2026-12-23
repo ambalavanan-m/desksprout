@@ -1,0 +1,241 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+.pet-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 12px;
+  pointer-events: none;
+}
+
+.pet-hit-area {
+  pointer-events: auto;
+  cursor: grab;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: bottom center;
+  transition: transform 0.2s ease;
+}
+
+.pet-hit-area.is-dragging {
+  cursor: grabbing;
+}
+
+/* Consent card */
+.consent-card {
+  pointer-events: auto;
+  max-width: 248px;
+  margin-bottom: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(20, 28, 22, 0.94);
+  border: 1px solid rgba(134, 214, 124, 0.35);
+  color: #edf7eb;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.consent-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #a8ef96;
+}
+
+.consent-text {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: #d2e0d0;
+}
+
+.consent-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.consent-actions button {
+  border: none;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.consent-actions button:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.btn-accept {
+  background: #7ed675;
+  color: #132515;
+}
+
+.btn-decline {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e4efe2;
+}
+
+/* Compact speech bubble */
+.speech-bubble {
+  pointer-events: auto;
+  margin-bottom: 6px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(20, 28, 22, 0.92);
+  border: 1px solid rgba(134, 214, 124, 0.35);
+  color: #eef8ec;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  animation: bubble-pop 0.25s ease-out;
+}
+
+/* Lightweight SVG animations */
+.sprout-character {
+  transform-origin: 70px 120px;
+  animation: breathe 3.4s ease-in-out infinite;
+}
+
+.sprout-leaves {
+  transform-origin: 70px 44px;
+  animation: leaf-sway 4.2s ease-in-out infinite;
+}
+
+.sprout-eyes {
+  transform-origin: 70px 69px;
+  animation: blink 5.5s infinite;
+}
+
+.sprout-arm-right {
+  transform-origin: 98px 75px;
+}
+
+.state-wave .sprout-arm-right {
+  animation: wave-arm 0.7s ease-in-out infinite;
+}
+
+.state-happy .sprout-character {
+  animation: happy-hop 0.65s ease-in-out infinite;
+}
+
+.state-sleepy .sprout-character,
+.state-yawn .sprout-character {
+  animation: sleepy-sway 5s ease-in-out infinite;
+}
+
+.sprout-zzz {
+  animation: float-zzz 2.4s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%, 100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scaleY(1.02);
+  }
+}
+
+@keyframes leaf-sway {
+  0%, 100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes blink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes wave-arm {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-22deg);
+  }
+}
+
+@keyframes happy-hop {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes sleepy-sway {
+  0%, 100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes float-zzz {
+  0%, 100% {
+    opacity: 0.45;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes bubble-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sprout-character,
+  .sprout-leaves,
+  .sprout-eyes,
+  .sprout-arm-right,
+  .sprout-zzz,
+  .speech-bubble {
+    animation: none !important;
+  }
+}
