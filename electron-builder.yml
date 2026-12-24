@@ -8,6 +8,9 @@ files:
   - data/**/*
   - assets/**/*
   - package.json
+compression: maximum
+electronLanguages:
+  - en-US
 extraResources:
   - from: data
     to: data
@@ -23,6 +26,7 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  license: LICENSE
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: DeskSprout

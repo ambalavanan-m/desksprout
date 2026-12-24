@@ -88,6 +88,10 @@ npm run dist
 
 The NSIS installer is written to `release/`.
 
+The installer uses a guided setup flow with the MIT license, a selectable install
+location, and Start Menu/Desktop shortcuts. Packaging uses maximum compression
+and includes only the English Electron locale to reduce the installer download.
+
 ## Scripts
 
 | Command | Description |
