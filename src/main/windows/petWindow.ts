@@ -1,9 +1,10 @@
 import path from 'node:path';
 import { BrowserWindow, screen } from 'electron';
 import { PetPosition } from '../../shared/types';
+import { stripWin32TitleBar } from './win32Borderless';
 
-const PET_WIDTH = 280;
-const PET_HEIGHT = 280;
+export const PET_WIDTH = 300;
+export const PET_HEIGHT = 360;
 const MARGIN = 24;
 
 export function clampPositionToDisplays(
@@ -50,8 +51,12 @@ export function createPetWindow(savedPosition: PetPosition): BrowserWindow {
     height: PET_HEIGHT,
     x,
     y,
+    title: '',
     transparent: true,
     frame: false,
+    thickFrame: false,
+    roundedCorners: false,
+    autoHideMenuBar: true,
     alwaysOnTop: true,
     skipTaskbar: true,
     resizable: false,
@@ -72,6 +77,10 @@ export function createPetWindow(savedPosition: PetPosition): BrowserWindow {
     },
   });
 
+  win.setMenu(null);
+  win.setMenuBarVisibility(false);
+  win.setAlwaysOnTop(true, 'floating');
+
   // Start click-through on empty transparent areas while forwarding mouse move events.
   win.setIgnoreMouseEvents(true, { forward: true });
 
@@ -85,7 +94,16 @@ export function createPetWindow(savedPosition: PetPosition): BrowserWindow {
   win.loadFile(htmlPath);
 
   win.once('ready-to-show', () => {
+    stripWin32TitleBar(win);
     win.showInactive();
+  });
+
+  win.on('show', () => {
+    stripWin32TitleBar(win);
+  });
+
+  win.on('focus', () => {
+    stripWin32TitleBar(win);
   });
 
   return win;

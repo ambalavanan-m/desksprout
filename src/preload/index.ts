@@ -5,7 +5,15 @@ import {
   DailySummaryEntry,
   DeskSproutAPI,
   ExternalLinkKey,
+  FileSearchResult,
+  MediaCommand,
+  MediaState,
   PetState,
+  PomodoroState,
+  ReactionRule,
+  ThemeId,
+  TodoItem,
+  UpdaterState,
 } from '../shared/types';
 
 const api: DeskSproutAPI = {
@@ -34,6 +42,122 @@ const api: DeskSproutAPI = {
     setConsent: (accepted: boolean) => {
       return ipcRenderer.invoke('pet:setConsent', accepted) as Promise<PetState>;
     },
+    show: () => ipcRenderer.invoke('pet:show') as Promise<void>,
+    hide: () => ipcRenderer.invoke('pet:hide') as Promise<void>,
+    importCustomPet: () =>
+      ipcRenderer.invoke('pet:importCustomPet') as Promise<{
+        ok: boolean;
+        dataUrl?: string;
+        error?: string;
+      }>,
+    clearCustomPet: () => ipcRenderer.invoke('pet:clearCustomPet') as Promise<void>,
+    triggerWalkPreview: () => ipcRenderer.invoke('pet:triggerWalkPreview') as Promise<void>,
+  },
+  todos: {
+    list: () => ipcRenderer.invoke('todos:list') as Promise<TodoItem[]>,
+    add: (text: string, dueAt: number | null) =>
+      ipcRenderer.invoke('todos:add', { text, dueAt }) as Promise<TodoItem>,
+    toggle: (id: number) => ipcRenderer.invoke('todos:toggle', id) as Promise<TodoItem | null>,
+    remove: (id: number) => ipcRenderer.invoke('todos:remove', id) as Promise<boolean>,
+  },
+  island: {
+    setIgnoreMouseEvents: (ignore: boolean) => {
+      ipcRenderer.send('island:setIgnoreMouseEvents', ignore);
+    },
+    setExpanded: (expanded: boolean) => {
+      ipcRenderer.send('island:setExpanded', expanded);
+    },
+    onRequestCollapse: (cb: () => void) => {
+      const listener = () => cb();
+      ipcRenderer.on('island:requestCollapse', listener);
+      return () => {
+        ipcRenderer.removeListener('island:requestCollapse', listener);
+      };
+    },
+  },
+  pomodoro: {
+    getState: () => ipcRenderer.invoke('pomodoro:getState') as Promise<PomodoroState>,
+    onStateChange: (cb: (state: PomodoroState) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, state: PomodoroState) => cb(state);
+      ipcRenderer.on('pomodoro:stateChanged', listener);
+      return () => {
+        ipcRenderer.removeListener('pomodoro:stateChanged', listener);
+      };
+    },
+    startPause: () => ipcRenderer.invoke('pomodoro:startPause') as Promise<PomodoroState>,
+    reset: (mode?: 'focus' | 'break') =>
+      ipcRenderer.invoke('pomodoro:reset', mode) as Promise<PomodoroState>,
+  },
+  rules: {
+    list: () => ipcRenderer.invoke('rules:list') as Promise<ReactionRule[]>,
+    save: (rules: ReactionRule[]) =>
+      ipcRenderer.invoke('rules:save', rules) as Promise<{
+        ok: boolean;
+        errors?: string[];
+        rules?: ReactionRule[];
+      }>,
+  },
+  data: {
+    exportJson: () =>
+      ipcRenderer.invoke('data:exportJson') as Promise<{ ok: boolean; path?: string }>,
+    clearHistory: () => ipcRenderer.invoke('data:clearHistory') as Promise<boolean>,
+  },
+  theme: {
+    getEffective: () => ipcRenderer.invoke('theme:getEffective') as Promise<Exclude<ThemeId, 'system'>>,
+    onChanged: (
+      cb: (payload: {
+        theme: ThemeId;
+        effectiveTheme: Exclude<ThemeId, 'system'>;
+        glassyUi: boolean;
+      }) => void
+    ) => {
+      const listener = (
+        _event: Electron.IpcRendererEvent,
+        payload: {
+          theme: ThemeId;
+          effectiveTheme: Exclude<ThemeId, 'system'>;
+          glassyUi: boolean;
+        }
+      ) => cb(payload);
+      ipcRenderer.on('theme:changed', listener);
+      return () => {
+        ipcRenderer.removeListener('theme:changed', listener);
+      };
+    },
+  },
+  search: {
+    query: (term: string) => ipcRenderer.invoke('search:query', term) as Promise<FileSearchResult[]>,
+    openFile: (filePath: string) => ipcRenderer.invoke('search:openFile', filePath) as Promise<boolean>,
+    revealFile: (filePath: string) => ipcRenderer.invoke('search:revealFile', filePath) as Promise<boolean>,
+    pickFolder: () => ipcRenderer.invoke('search:pickFolder') as Promise<string | null>,
+    getDefaultFolders: () => ipcRenderer.invoke('search:getDefaultFolders') as Promise<string[]>,
+  },
+  media: {
+    getState: () => ipcRenderer.invoke('media:getState') as Promise<MediaState>,
+    onStateChange: (cb: (state: MediaState) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, state: MediaState) => {
+        cb(state);
+      };
+      ipcRenderer.on('media:stateChanged', listener);
+      return () => {
+        ipcRenderer.removeListener('media:stateChanged', listener);
+      };
+    },
+    control: (command: MediaCommand) => ipcRenderer.invoke('media:control', command) as Promise<void>,
+  },
+  updater: {
+    getState: () => ipcRenderer.invoke('updater:getState') as Promise<UpdaterState>,
+    onStateChange: (cb: (state: UpdaterState) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, state: UpdaterState) => {
+        cb(state);
+      };
+      ipcRenderer.on('updater:stateChanged', listener);
+      return () => {
+        ipcRenderer.removeListener('updater:stateChanged', listener);
+      };
+    },
+    checkNow: () => ipcRenderer.invoke('updater:checkNow') as Promise<UpdaterState>,
+    installNow: () => ipcRenderer.invoke('updater:installNow') as Promise<void>,
   },
   settings: {
     get: () => {

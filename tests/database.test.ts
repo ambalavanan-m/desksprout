@@ -84,4 +84,31 @@ describe('ActivityDatabase', () => {
     expect(db.getReactionCooldowns()).toEqual({ 'sleepy-idle': 5000 });
     db.close();
   });
+
+  it('adds, lists, toggles, finds due, marks reminded, and deletes todos', async () => {
+    const dbPath = makeTempDbPath();
+    const db = new ActivityDatabase({ dbPath });
+    await db.init();
+
+    const now = 1_700_000_000_000;
+    const item = db.addTodo('Drink water', now - 1000, now - 5000);
+    expect(item.id).toBeGreaterThan(0);
+    expect(item.done).toBe(false);
+
+    const due = db.getDueTodos(now);
+    expect(due).toHaveLength(1);
+    expect(due[0].text).toBe('Drink water');
+
+    db.markTodoReminded(item.id, now);
+    expect(db.getDueTodos(now)).toHaveLength(0);
+
+    const toggled = db.toggleTodo(item.id);
+    expect(toggled?.done).toBe(true);
+
+    expect(db.listTodos()).toHaveLength(1);
+    expect(db.deleteTodo(item.id)).toBe(true);
+    expect(db.listTodos()).toHaveLength(0);
+
+    db.close();
+  });
 });

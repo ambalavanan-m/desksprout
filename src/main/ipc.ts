@@ -5,7 +5,15 @@ import {
   Contributor,
   DailySummaryEntry,
   ExternalLinkKey,
+  FileSearchResult,
+  MediaCommand,
+  MediaState,
   PetState,
+  PomodoroState,
+  ReactionRule,
+  ThemeId,
+  TodoItem,
+  UpdaterState,
 } from '../shared/types';
 import { sanitizeSettingsPatch } from '../shared/validation';
 
@@ -17,6 +25,35 @@ export interface IpcHandlersDeps {
   movePetBy: (dx: number, dy: number) => void;
   savePetPosition: (x: number, y: number) => void;
   setConsent: (accepted: boolean) => PetState;
+  showPet: () => void;
+  hidePet: () => void;
+  importCustomPet: () => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
+  clearCustomPet: () => void;
+  triggerWalkPreview: () => void;
+  listTodos: () => TodoItem[];
+  addTodo: (text: string, dueAt: number | null) => TodoItem;
+  toggleTodo: (id: number) => TodoItem | null;
+  deleteTodo: (id: number) => boolean;
+  setIslandIgnoreMouseEvents: (ignore: boolean) => void;
+  setIslandExpanded: (expanded: boolean) => void;
+  searchFiles: (term: string) => Promise<FileSearchResult[]>;
+  openFile: (filePath: string) => Promise<boolean>;
+  revealFile: (filePath: string) => boolean;
+  pickSearchFolder: () => Promise<string | null>;
+  getDefaultSearchFolders: () => string[];
+  getPomodoroState: () => PomodoroState;
+  startPausePomodoro: () => PomodoroState;
+  resetPomodoro: (mode?: 'focus' | 'break') => PomodoroState;
+  listRules: () => ReactionRule[];
+  saveRules: (rules: unknown) => { ok: boolean; errors?: string[]; rules?: ReactionRule[] };
+  exportDataJson: () => Promise<{ ok: boolean; path?: string }>;
+  clearHistory: () => boolean;
+  getEffectiveTheme: () => Exclude<ThemeId, 'system'>;
+  getMediaState: () => MediaState;
+  controlMedia: (command: MediaCommand) => Promise<void>;
+  getUpdaterState: () => UpdaterState;
+  checkUpdatesNow: () => Promise<UpdaterState>;
+  installUpdateNow: () => void;
   openSettings: () => void;
   togglePause: () => boolean;
   getRecentSummary: (days: number) => DailySummaryEntry[];
@@ -24,6 +61,8 @@ export interface IpcHandlersDeps {
   getContributors: () => Contributor[];
   openExternalLink: (key: ExternalLinkKey) => void;
 }
+
+const VALID_MEDIA_COMMANDS = new Set<string>(['playPause', 'next', 'previous']);
 
 export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   ipcMain.on('pet:setIgnoreMouseEvents', (_event, ignore: unknown) => {
@@ -64,6 +103,113 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
 
   ipcMain.handle('pet:setConsent', (_event, accepted: unknown) => {
     return deps.setConsent(accepted === true);
+  });
+
+  ipcMain.handle('pet:show', () => {
+    deps.showPet();
+  });
+
+  ipcMain.handle('pet:hide', () => {
+    deps.hidePet();
+  });
+
+  ipcMain.handle('pet:importCustomPet', () => {
+    return deps.importCustomPet();
+  });
+
+  ipcMain.handle('pet:clearCustomPet', () => {
+    deps.clearCustomPet();
+  });
+
+  ipcMain.handle('pet:triggerWalkPreview', () => {
+    deps.triggerWalkPreview();
+  });
+
+  ipcMain.handle('todos:list', () => deps.listTodos());
+
+  ipcMain.handle('todos:add', (_event, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) {
+      return { id: 0, text: '', dueAt: null, done: false, remindedAt: null, createdAt: Date.now() };
+    }
+    const text = typeof (payload as { text?: unknown }).text === 'string'
+      ? (payload as { text: string }).text
+      : '';
+    const dueAtRaw = (payload as { dueAt?: unknown }).dueAt;
+    const dueAt = typeof dueAtRaw === 'number' && Number.isFinite(dueAtRaw) ? dueAtRaw : null;
+    return deps.addTodo(text, dueAt);
+  });
+
+  ipcMain.handle('todos:toggle', (_event, id: unknown) => {
+    if (typeof id !== 'number' || !Number.isFinite(id)) return null;
+    return deps.toggleTodo(id);
+  });
+
+  ipcMain.handle('todos:remove', (_event, id: unknown) => {
+    if (typeof id !== 'number' || !Number.isFinite(id)) return false;
+    return deps.deleteTodo(id);
+  });
+
+  ipcMain.on('island:setIgnoreMouseEvents', (_event, ignore: unknown) => {
+    if (typeof ignore === 'boolean') {
+      deps.setIslandIgnoreMouseEvents(ignore);
+    }
+  });
+
+  ipcMain.on('island:setExpanded', (_event, expanded: unknown) => {
+    if (typeof expanded === 'boolean') {
+      deps.setIslandExpanded(expanded);
+    }
+  });
+
+  ipcMain.handle('search:query', (_event, term: unknown) => {
+    if (typeof term !== 'string') return [];
+    return deps.searchFiles(term);
+  });
+
+  ipcMain.handle('search:openFile', (_event, filePath: unknown) => {
+    if (typeof filePath !== 'string' || !filePath) return false;
+    return deps.openFile(filePath);
+  });
+
+  ipcMain.handle('search:revealFile', (_event, filePath: unknown) => {
+    if (typeof filePath !== 'string' || !filePath) return false;
+    return deps.revealFile(filePath);
+  });
+
+  ipcMain.handle('search:pickFolder', () => deps.pickSearchFolder());
+
+  ipcMain.handle('search:getDefaultFolders', () => deps.getDefaultSearchFolders());
+
+  ipcMain.handle('pomodoro:getState', () => deps.getPomodoroState());
+  ipcMain.handle('pomodoro:startPause', () => deps.startPausePomodoro());
+  ipcMain.handle('pomodoro:reset', (_event, mode: unknown) => {
+    const validMode = mode === 'focus' || mode === 'break' ? mode : undefined;
+    return deps.resetPomodoro(validMode);
+  });
+
+  ipcMain.handle('rules:list', () => deps.listRules());
+  ipcMain.handle('rules:save', (_event, rules: unknown) => deps.saveRules(rules));
+
+  ipcMain.handle('data:exportJson', () => deps.exportDataJson());
+  ipcMain.handle('data:clearHistory', () => deps.clearHistory());
+
+  ipcMain.handle('theme:getEffective', () => deps.getEffectiveTheme());
+
+  ipcMain.handle('media:getState', () => deps.getMediaState());
+
+  ipcMain.handle('media:control', (_event, command: unknown) => {
+    if (typeof command === 'string' && VALID_MEDIA_COMMANDS.has(command)) {
+      return deps.controlMedia(command as MediaCommand);
+    }
+    return undefined;
+  });
+
+  ipcMain.handle('updater:getState', () => deps.getUpdaterState());
+
+  ipcMain.handle('updater:checkNow', () => deps.checkUpdatesNow());
+
+  ipcMain.handle('updater:installNow', () => {
+    deps.installUpdateNow();
   });
 
   ipcMain.handle('settings:get', () => deps.getSettings());

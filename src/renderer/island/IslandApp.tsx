@@ -1,0 +1,400 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { FileSearchResult, MediaState, PomodoroState, UpdaterState } from '../../shared/types';
+import {
+  ExternalIcon,
+  FileIcon,
+  FolderIcon,
+  LeafIcon,
+  MusicIcon,
+  NextIcon,
+  PauseIcon,
+  PlayIcon,
+  PrevIcon,
+  ResetIcon,
+  SearchIcon,
+  SettingsIcon,
+  TimerIcon,
+} from '../components/Icons';
+import '../shared/themes.css';
+
+const EMPTY_MEDIA: MediaState = {
+  available: false,
+  title: '',
+  artist: '',
+  album: '',
+  playbackStatus: 'unknown',
+  appName: '',
+};
+
+const EMPTY_POMO: PomodoroState = {
+  mode: 'focus',
+  running: false,
+  remainingSeconds: 25 * 60,
+  totalSeconds: 25 * 60,
+};
+
+type IslandTab = 'search' | 'media' | 'focus';
+
+function formatClock(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export const IslandApp: React.FC = () => {
+  const [expanded, setExpanded] = useState(false);
+  const [tab, setTab] = useState<IslandTab>('search');
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<FileSearchResult[]>([]);
+  const [media, setMedia] = useState<MediaState>(EMPTY_MEDIA);
+  const [pomo, setPomo] = useState<PomodoroState>(EMPTY_POMO);
+  const [updater, setUpdater] = useState<UpdaterState | null>(null);
+  const [petVisible, setPetVisible] = useState(false);
+  const [autoMinMs, setAutoMinMs] = useState(1500);
+  const [inputFocused, setInputFocused] = useState(false);
+  const searchTimer = useRef<number | null>(null);
+  const collapseTimer = useRef<number | null>(null);
+
+  const clearCollapseTimer = () => {
+    if (collapseTimer.current) {
+      window.clearTimeout(collapseTimer.current);
+      collapseTimer.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const applyTheme = (effectiveTheme: string, glassyUi: boolean) => {
+      document.documentElement.setAttribute('data-theme', effectiveTheme);
+      document.documentElement.setAttribute('data-glass', String(glassyUi));
+    };
+
+    void Promise.all([
+      window.deskSprout.media.getState(),
+      window.deskSprout.pet.getState(),
+      window.deskSprout.updater.getState(),
+      window.deskSprout.pomodoro.getState(),
+      window.deskSprout.settings.get(),
+    ]).then(([m, p, u, pm, s]) => {
+      setMedia(m);
+      setPetVisible(p.petVisible);
+      setUpdater(u);
+      setPomo(pm);
+      setAutoMinMs(s.islandAutoMinimizeMs);
+      applyTheme(p.effectiveTheme, p.glassyUi);
+    });
+
+    const unsubMedia = window.deskSprout.media.onStateChange(setMedia);
+    const unsubPet = window.deskSprout.pet.onStateChange((s) => {
+      setPetVisible(s.petVisible);
+      applyTheme(s.effectiveTheme, s.glassyUi);
+    });
+    const unsubUpdater = window.deskSprout.updater.onStateChange(setUpdater);
+    const unsubPomo = window.deskSprout.pomodoro.onStateChange(setPomo);
+    const unsubSettings = window.deskSprout.settings.onChanged((s) => {
+      setAutoMinMs(s.islandAutoMinimizeMs);
+    });
+    const unsubTheme = window.deskSprout.theme.onChanged((t) => {
+      applyTheme(t.effectiveTheme, t.glassyUi);
+    });
+    const unsubCollapse = window.deskSprout.island.onRequestCollapse(() => {
+      clearCollapseTimer();
+      setExpanded(false);
+    });
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        clearCollapseTimer();
+        setExpanded(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      clearCollapseTimer();
+      unsubMedia();
+      unsubPet();
+      unsubUpdater();
+      unsubPomo();
+      unsubSettings();
+      unsubTheme();
+      unsubCollapse();
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    window.deskSprout.island.setExpanded(expanded);
+  }, [expanded]);
+
+  useEffect(() => {
+    if (searchTimer.current) window.clearTimeout(searchTimer.current);
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResults([]);
+      return;
+    }
+    searchTimer.current = window.setTimeout(() => {
+      void window.deskSprout.search.query(trimmed).then(setResults);
+    }, 140);
+    return () => {
+      if (searchTimer.current) window.clearTimeout(searchTimer.current);
+    };
+  }, [query]);
+
+  const enter = () => {
+    clearCollapseTimer();
+    window.deskSprout.island.setIgnoreMouseEvents(false);
+  };
+
+  const leave = () => {
+    window.deskSprout.island.setIgnoreMouseEvents(true);
+    if (expanded && !inputFocused) {
+      clearCollapseTimer();
+      collapseTimer.current = window.setTimeout(() => {
+        setExpanded(false);
+      }, autoMinMs);
+    }
+  };
+
+  const togglePet = () => {
+    if (petVisible) {
+      void window.deskSprout.pet.hide();
+    } else {
+      void window.deskSprout.pet.show();
+    }
+  };
+
+  const isPlaying = media.available && media.playbackStatus === 'playing';
+  const showUpdateDot = updater?.status === 'downloaded';
+
+  return (
+    <div className="island-stage">
+      <div
+        className={`island-shell ${expanded ? 'is-expanded' : ''}`}
+        onMouseEnter={enter}
+        onMouseLeave={leave}
+      >
+        <div className="island-pill" onClick={() => setExpanded((v) => !v)}>
+          <span className={`island-dot ${isPlaying ? 'is-playing' : pomo.running ? 'is-focus' : ''}`} />
+          <span className="island-title">
+            {pomo.running
+              ? `${pomo.mode === 'focus' ? 'Focus' : 'Break'} ${formatClock(pomo.remainingSeconds)}`
+              : isPlaying && media.title
+                ? media.title
+                : showUpdateDot
+                  ? `Update ${updater?.latestVersion ?? ''} ready`
+                  : 'DeskSprout'}
+          </span>
+          <button
+            type="button"
+            className="island-pet-btn"
+            title={petVisible ? 'Hide Pet' : 'Show Pet'}
+            onClick={(e) => {
+              e.stopPropagation();
+              togglePet();
+            }}
+          >
+            <LeafIcon size={13} />
+          </button>
+        </div>
+
+        {expanded && (
+          <div className="island-panel">
+            <div className="island-actions-row">
+              <button
+                type="button"
+                className={`island-tab ${tab === 'search' ? 'active' : ''}`}
+                onClick={() => setTab('search')}
+              >
+                <SearchIcon size={13} /> Files
+              </button>
+              <button
+                type="button"
+                className={`island-tab ${tab === 'media' ? 'active' : ''}`}
+                onClick={() => setTab('media')}
+              >
+                <MusicIcon size={13} /> Media
+              </button>
+              <button
+                type="button"
+                className={`island-tab ${tab === 'focus' ? 'active' : ''}`}
+                onClick={() => setTab('focus')}
+              >
+                <TimerIcon size={13} /> Focus
+              </button>
+              <button type="button" className="island-action-btn" onClick={togglePet} title={petVisible ? 'Hide Pet' : 'Open Pet'}>
+                <LeafIcon size={13} />
+              </button>
+              <button
+                type="button"
+                className="island-action-btn"
+                onClick={() => {
+                  setExpanded(false);
+                  void window.deskSprout.settings.open();
+                }}
+                title="Settings"
+              >
+                <SettingsIcon size={13} />
+              </button>
+            </div>
+
+            {showUpdateDot && (
+              <div className="island-update-bar">
+                <span>v{updater?.latestVersion} ready</span>
+                <button
+                  type="button"
+                  onClick={() => void window.deskSprout.updater.installNow()}
+                >
+                  Restart to Update
+                </button>
+              </div>
+            )}
+
+            {tab === 'search' && (
+              <div className="island-search-area">
+                <input
+                  type="text"
+                  className="island-search-input"
+                  placeholder="Search Desktop, Documents, Downloads..."
+                  value={query}
+                  autoFocus
+                  onFocus={() => {
+                    clearCollapseTimer();
+                    setInputFocused(true);
+                  }}
+                  onBlur={() => setInputFocused(false)}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                <div className="island-results">
+                  {query.trim() === '' ? (
+                    <p className="island-hint">Type a filename to search locally.</p>
+                  ) : results.length === 0 ? (
+                    <p className="island-hint">No matching files found.</p>
+                  ) : (
+                    results.map((item) => (
+                      <div key={item.path} className="island-result-row">
+                        <button
+                          type="button"
+                          className="island-result-main"
+                          onClick={() => {
+                            setExpanded(false);
+                            void window.deskSprout.search.openFile(item.path);
+                          }}
+                        >
+                          <span className="island-result-icon">
+                            {item.iconDataUrl ? (
+                              <img src={item.iconDataUrl} alt="" width={16} height={16} />
+                            ) : item.isDirectory ? (
+                              <FolderIcon size={15} />
+                            ) : (
+                              <FileIcon size={15} />
+                            )}
+                          </span>
+                          <span className="island-result-text">
+                            <span className="island-result-name">{item.name}</span>
+                            <span className="island-result-dir">{item.dir}</span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="island-reveal-btn"
+                          title="Show in folder"
+                          onClick={() => void window.deskSprout.search.revealFile(item.path)}
+                        >
+                          <ExternalIcon size={13} />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {tab === 'media' && (
+              <div className="island-media-area">
+                {media.available ? (
+                  <>
+                    <div className="island-media-meta">
+                      <p className="island-media-title">{media.title || 'Playing media'}</p>
+                      <p className="island-media-artist">
+                        {media.artist || media.album || media.appName || 'Active session'}
+                      </p>
+                    </div>
+                    <div className="island-media-controls">
+                      <button
+                        type="button"
+                        onClick={() => void window.deskSprout.media.control('previous')}
+                        aria-label="Previous track"
+                      >
+                        <PrevIcon size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="play-btn"
+                        onClick={() => void window.deskSprout.media.control('playPause')}
+                        aria-label={isPlaying ? 'Pause' : 'Play'}
+                      >
+                        {isPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void window.deskSprout.media.control('next')}
+                        aria-label="Next track"
+                      >
+                        <NextIcon size={16} />
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="island-hint">Nothing playing right now. Start music or video to control it here.</p>
+                )}
+              </div>
+            )}
+
+            {tab === 'focus' && (
+              <div className="island-focus-area">
+                <div className="focus-mode-row">
+                  <button
+                    type="button"
+                    className={`island-tab ${pomo.mode === 'focus' ? 'active' : ''}`}
+                    onClick={() => void window.deskSprout.pomodoro.reset('focus')}
+                  >
+                    Focus
+                  </button>
+                  <button
+                    type="button"
+                    className={`island-tab ${pomo.mode === 'break' ? 'active' : ''}`}
+                    onClick={() => void window.deskSprout.pomodoro.reset('break')}
+                  >
+                    Break
+                  </button>
+                </div>
+                <div className="focus-clock">{formatClock(pomo.remainingSeconds)}</div>
+                <div className="island-media-controls">
+                  <button
+                    type="button"
+                    className="play-btn"
+                    onClick={() => void window.deskSprout.pomodoro.startPause()}
+                    aria-label={pomo.running ? 'Pause timer' : 'Start timer'}
+                  >
+                    {pomo.running ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void window.deskSprout.pomodoro.reset(pomo.mode)}
+                    aria-label="Reset timer"
+                  >
+                    <ResetIcon size={16} />
+                  </button>
+                </div>
+                <p className="island-hint" style={{ margin: '2px 0 0' }}>
+                  Pet walks in when your session finishes.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

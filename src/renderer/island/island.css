@@ -1,0 +1,338 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0) !important;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  user-select: none;
+}
+
+.island-stage {
+  width: 100%;
+  height: 100%;
+  padding: 4px 10px 10px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  background: transparent;
+  pointer-events: none;
+}
+
+.island-shell {
+  pointer-events: auto;
+  width: 214px;
+  border-radius: 999px;
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border);
+  color: var(--text);
+  overflow: hidden;
+  transition: width 0.2s ease, border-radius 0.2s ease;
+}
+
+.island-shell.is-expanded {
+  width: 416px;
+  border-radius: 22px;
+}
+
+.island-pill {
+  height: 32px;
+  padding: 0 10px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.island-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-strong);
+  flex-shrink: 0;
+}
+
+.island-dot.is-playing {
+  background: var(--warning);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.island-dot.is-focus {
+  background: var(--accent-strong);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.island-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.island-pet-btn {
+  border: none;
+  background: var(--surface-alt);
+  color: var(--accent-strong);
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.island-pet-btn:hover {
+  background: var(--border);
+}
+
+.island-panel {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.island-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.island-tab,
+.island-action-btn {
+  border: none;
+  border-radius: 9px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--surface-alt);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.island-tab.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.island-action-btn:first-of-type {
+  margin-left: auto;
+}
+
+.island-update-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 11px;
+}
+
+.island-update-bar button {
+  border: none;
+  border-radius: 7px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--accent);
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+
+.island-search-input {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  color: var(--text);
+  padding: 7px 10px;
+  font-size: 12px;
+  outline: none;
+}
+
+.island-results {
+  margin-top: 6px;
+  max-height: 205px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.island-result-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.island-result-main {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: var(--surface-alt);
+  color: var(--text);
+  border-radius: 9px;
+  padding: 6px 8px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.island-result-main:hover {
+  outline: 1px solid var(--border);
+}
+
+.island-result-icon {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--accent-strong);
+}
+
+.island-result-icon img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.island-result-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.island-result-name {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.island-result-dir {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.island-reveal-btn {
+  border: none;
+  border-radius: 8px;
+  width: 28px;
+  height: 36px;
+  background: var(--surface-alt);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.island-hint {
+  margin: 14px 0;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.island-media-area,
+.island-focus-area {
+  padding: 10px 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.island-media-meta {
+  text-align: center;
+  width: 100%;
+}
+
+.island-media-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.island-media-artist {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.island-media-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.island-media-controls button {
+  border: none;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  background: var(--surface-alt);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.island-media-controls .play-btn {
+  width: 44px;
+  height: 44px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.focus-mode-row {
+  display: flex;
+  gap: 6px;
+}
+
+.focus-clock {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}

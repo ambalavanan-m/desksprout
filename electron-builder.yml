@@ -26,3 +26,7 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: DeskSprout
+publish:
+  provider: github
+  owner: ambalavanan-m
+  repo: desksprout

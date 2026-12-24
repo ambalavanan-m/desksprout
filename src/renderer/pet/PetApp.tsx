@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PetState } from '../../shared/types';
+import { DEFAULT_AVATAR_CONFIG, PetState } from '../../shared/types';
 import { SpeechBubble } from './SpeechBubble';
-import { SproutSvg } from './SproutSvg';
+import { TodoBubble } from './TodoBubble';
+import { PetCharacter } from './pets/PetCharacter';
+import '../shared/themes.css';
 
 const INITIAL_STATE: PetState = {
   animation: 'idle',
@@ -11,25 +13,51 @@ const INITIAL_STATE: PetState = {
   trackingConsent: false,
   trackingPaused: false,
   consentPromptDismissed: true,
+  selectedPet: 'sprout',
+  customPetDataUrl: null,
+  stickerPack: 'botanical',
+  walkPhase: 'none',
+  hideUntilReminder: true,
+  todos: [],
+  petVisible: true,
+  theme: 'emerald-dark',
+  effectiveTheme: 'emerald-dark',
+  glassyUi: true,
+  avatarConfig: DEFAULT_AVATAR_CONFIG,
 };
 
 export const PetApp: React.FC = () => {
   const [petState, setPetState] = useState<PetState>(INITIAL_STATE);
   const [hovered, setHovered] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [todoExpanded, setTodoExpanded] = useState(false);
   const dragOrigin = useRef<{ screenX: number; screenY: number; moved: boolean } | null>(null);
 
   useEffect(() => {
     let active = true;
+    const applyTheme = (effectiveTheme: string, glassyUi: boolean) => {
+      document.documentElement.setAttribute('data-theme', effectiveTheme);
+      document.documentElement.setAttribute('data-glass', String(glassyUi));
+    };
     window.deskSprout.pet.getState().then((state) => {
-      if (active) setPetState(state);
+      if (active) {
+        setPetState(state);
+        applyTheme(state.effectiveTheme, state.glassyUi);
+      }
     });
     const unsubscribe = window.deskSprout.pet.onStateChange((state) => {
-      if (active) setPetState(state);
+      if (active) {
+        setPetState(state);
+        applyTheme(state.effectiveTheme, state.glassyUi);
+      }
+    });
+    const unsubTheme = window.deskSprout.theme.onChanged((t) => {
+      if (active) applyTheme(t.effectiveTheme, t.glassyUi);
     });
     return () => {
       active = false;
       unsubscribe();
+      unsubTheme();
     };
   }, []);
 
@@ -94,6 +122,25 @@ export const PetApp: React.FC = () => {
     setPetState(next);
   };
 
+  const handleAddTodo = async (text: string, dueAt: number | null) => {
+    await window.deskSprout.todos.add(text, dueAt);
+  };
+
+  const handleToggleTodo = async (id: number) => {
+    await window.deskSprout.todos.toggle(id);
+  };
+
+  const handleDeleteTodo = async (id: number) => {
+    await window.deskSprout.todos.remove(id);
+  };
+
+  const walkClass =
+    petState.walkPhase === 'in'
+      ? 'walk-in'
+      : petState.walkPhase === 'out'
+        ? 'walk-out'
+        : '';
+
   return (
     <div className="pet-stage">
       {showConsentPrompt && (
@@ -104,7 +151,7 @@ export const PetApp: React.FC = () => {
         >
           <p className="consent-title">Hi! I&apos;m DeskSprout</p>
           <p className="consent-text">
-            Allow local-only app name &amp; idle reactions? No titles, no internet, off by default.
+            Allow local-only app name &amp; idle reactions? No titles, off by default.
           </p>
           <div className="consent-actions">
             <button
@@ -125,6 +172,19 @@ export const PetApp: React.FC = () => {
         </div>
       )}
 
+      {!showConsentPrompt && petState.walkPhase === 'none' && (
+        <TodoBubble
+          todos={petState.todos}
+          expanded={todoExpanded}
+          onToggleExpand={() => setTodoExpanded((v) => !v)}
+          onAdd={handleAddTodo}
+          onToggle={handleToggleTodo}
+          onDelete={handleDeleteTodo}
+          onMouseEnter={enterInteractive}
+          onMouseLeave={leaveInteractive}
+        />
+      )}
+
       {!showConsentPrompt && (
         <SpeechBubble
           text={petState.bubbleText}
@@ -135,7 +195,7 @@ export const PetApp: React.FC = () => {
       )}
 
       <div
-        className={`pet-hit-area ${dragging ? 'is-dragging' : ''}`}
+        className={`pet-hit-area ${dragging ? 'is-dragging' : ''} ${walkClass}`}
         style={{ transform: `scale(${petState.scale})` }}
         onMouseEnter={enterInteractive}
         onMouseLeave={leaveInteractive}
@@ -146,7 +206,13 @@ export const PetApp: React.FC = () => {
         onDoubleClick={() => window.deskSprout.settings.open()}
         title="Drag to move • Double-click for Settings"
       >
-        <SproutSvg animation={effectiveAnimation} />
+        <PetCharacter
+          petId={petState.selectedPet}
+          customPetDataUrl={petState.customPetDataUrl}
+          animation={effectiveAnimation}
+          stickerPack={petState.stickerPack}
+          avatarConfig={petState.avatarConfig}
+        />
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
-import { ActivityCategory, DailySummaryEntry } from '../shared/types';
+import { ActivityCategory, DailySummaryEntry, TodoItem } from '../shared/types';
 
 export interface ActivityDatabaseOptions {
   dbPath: string;
@@ -83,6 +83,15 @@ export class ActivityDatabase {
       CREATE TABLE IF NOT EXISTS reaction_log (
         rule_id TEXT PRIMARY KEY,
         last_triggered_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS todos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        text TEXT NOT NULL,
+        due_at INTEGER,
+        done INTEGER NOT NULL DEFAULT 0,
+        reminded_at INTEGER,
+        created_at INTEGER NOT NULL
       );
     `);
     this.flush();
@@ -166,6 +175,124 @@ export class ActivityDatabase {
     }
     stmt.free();
     return result;
+  }
+
+  private mapTodoRow(row: Record<string, unknown>): TodoItem {
+    return {
+      id: typeof row.id === 'number' ? row.id : 0,
+      text: typeof row.text === 'string' ? row.text : '',
+      dueAt: typeof row.due_at === 'number' && Number.isFinite(row.due_at) ? row.due_at : null,
+      done: row.done === 1 || row.done === true,
+      remindedAt: typeof row.reminded_at === 'number' && Number.isFinite(row.reminded_at) ? row.reminded_at : null,
+      createdAt: typeof row.created_at === 'number' && Number.isFinite(row.created_at) ? row.created_at : Date.now(),
+    };
+  }
+
+  public listTodos(): TodoItem[] {
+    if (!this.db) return [];
+    const items: TodoItem[] = [];
+    const stmt = this.db.prepare(
+      `SELECT id, text, due_at, done, reminded_at, created_at
+       FROM todos
+       ORDER BY done ASC, (due_at IS NULL) ASC, due_at ASC, created_at DESC`
+    );
+    while (stmt.step()) {
+      items.push(this.mapTodoRow(stmt.getAsObject() as Record<string, unknown>));
+    }
+    stmt.free();
+    return items;
+  }
+
+  public addTodo(text: string, dueAt: number | null, nowMs: number = Date.now()): TodoItem {
+    const cleanText = text.trim().slice(0, 160);
+    if (!this.db || !cleanText) {
+      return { id: 0, text: cleanText, dueAt: null, done: false, remindedAt: null, createdAt: nowMs };
+    }
+    const safeDue = typeof dueAt === 'number' && Number.isFinite(dueAt) ? Math.round(dueAt) : null;
+    this.db.run(
+      `INSERT INTO todos (text, due_at, done, reminded_at, created_at)
+       VALUES (?, ?, 0, NULL, ?)`,
+      [cleanText, safeDue, Math.round(nowMs)]
+    );
+    const idStmt = this.db.prepare(`SELECT last_insert_rowid() AS id`);
+    let newId = 0;
+    if (idStmt.step()) {
+      const row = idStmt.getAsObject() as { id?: unknown };
+      if (typeof row.id === 'number') newId = row.id;
+    }
+    idStmt.free();
+    this.dirty = true;
+    this.flush();
+    return {
+      id: newId,
+      text: cleanText,
+      dueAt: safeDue,
+      done: false,
+      remindedAt: null,
+      createdAt: Math.round(nowMs),
+    };
+  }
+
+  public toggleTodo(id: number): TodoItem | null {
+    if (!this.db || !Number.isFinite(id)) return null;
+    this.db.run(`UPDATE todos SET done = CASE WHEN done = 1 THEN 0 ELSE 1 END WHERE id = ?`, [Math.round(id)]);
+    const stmt = this.db.prepare(
+      `SELECT id, text, due_at, done, reminded_at, created_at FROM todos WHERE id = ?`
+    );
+    stmt.bind([Math.round(id)]);
+    let updated: TodoItem | null = null;
+    if (stmt.step()) {
+      updated = this.mapTodoRow(stmt.getAsObject() as Record<string, unknown>);
+    }
+    stmt.free();
+    if (updated) {
+      this.dirty = true;
+      this.flush();
+    }
+    return updated;
+  }
+
+  public deleteTodo(id: number): boolean {
+    if (!this.db || !Number.isFinite(id)) return false;
+    this.db.run(`DELETE FROM todos WHERE id = ?`, [Math.round(id)]);
+    const modified = this.db.getRowsModified() > 0;
+    if (modified) {
+      this.dirty = true;
+      this.flush();
+    }
+    return modified;
+  }
+
+  public getDueTodos(nowMs: number = Date.now()): TodoItem[] {
+    if (!this.db) return [];
+    const items: TodoItem[] = [];
+    const stmt = this.db.prepare(
+      `SELECT id, text, due_at, done, reminded_at, created_at
+       FROM todos
+       WHERE done = 0 AND due_at IS NOT NULL AND due_at <= ? AND reminded_at IS NULL
+       ORDER BY due_at ASC`
+    );
+    stmt.bind([Math.round(nowMs)]);
+    while (stmt.step()) {
+      items.push(this.mapTodoRow(stmt.getAsObject() as Record<string, unknown>));
+    }
+    stmt.free();
+    return items;
+  }
+
+  public markTodoReminded(id: number, remindedAtMs: number = Date.now()): void {
+    if (!this.db || !Number.isFinite(id)) return;
+    this.db.run(`UPDATE todos SET reminded_at = ? WHERE id = ?`, [Math.round(remindedAtMs), Math.round(id)]);
+    this.dirty = true;
+    this.flush();
+  }
+
+  public clearActivityHistory(): void {
+    if (!this.db) return;
+    this.db.run(`DELETE FROM daily_summary`);
+    this.db.run(`DELETE FROM reaction_log`);
+    this.dirty = true;
+    this.flush();
   }
 
   public flush(): void {

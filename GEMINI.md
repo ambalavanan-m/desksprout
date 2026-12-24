@@ -17,7 +17,7 @@
 
 ## 2. Non-Negotiable Requirements
 
-1. **100% local & offline:** No backend, server, API, cloud, accounts, auth, telemetry, analytics, external AI, online store, friend visits, or runtime network requests.
+1. **Local-first (version-only updater):** No backend, server, cloud accounts, auth, telemetry, analytics, external AI, online store, or activity uploads. The sole optional network call is checking [GitHub Releases](https://github.com/ambalavanan-m/desksprout/releases) for new app versions via `electron-updater` (toggleable in Settings).
 2. **Privacy by design:**
    - Tracking is **opt-in** (disabled by default on first run).
    - Permanently accessible **Pause / Resume** control (system tray + pet UI/settings).
@@ -256,12 +256,24 @@ Expose via `window.deskSprout` in `src/preload/index.ts`:
 - [x] Added `tests/database.test.ts` (3 tests) covering daily totals, missing-day padding, disk persistence across reopen, and cooldown updates.
 - **Verification completed:** `npm run typecheck` (0 errors), `npm test` (34/34 tests passed across 5 files), `npm run build` (passed).
 
+### v0.2.1: Floating Island, Todos, Walk-In Reminders, Avatars, Themes & Auto-Updater — ✅ Completed (2026-12-24)
+- [x] Fixed Win32 classic white caption bar on both pet and floating island via `src/main/windows/win32Borderless.ts` (`GWL_STYLE` & `GWL_EXSTYLE` stripping + `SWP_FRAMECHANGED`) and cleaned CSS transparency/box-shadow.
+- [x] New minimalist emerald-squircle sprout logo (`assets/logo.svg`, `assets/logo-wordmark.svg`, `assets/icon.png`, `assets/tray-icon.png`, `assets/icon.ico`).
+- [x] Inline SQLite-backed Todo tracker (`todos` table in `src/main/database.ts`, `TodoBubble.tsx`) attached above the pet with optional due time/date reminders.
+- [x] Hide-until-reminder mode (default ON) with left-to-right walk-in / pause / walk-out animations for todo reminders, Pomodoro timer completions, and rule reactions.
+- [x] Expanded SVG pet roster: **Sprout, Kitty, Bunny, Robot, Male, Female** (`HumanAvatarSvg.tsx` with customizable skin tone, hair style/color, outfit color, glasses/headphones), custom SVG/PNG import, and SVG-only sticker packs (`Botanical`, `Cozy`, `Sparkle`, `Off`).
+- [x] Replaced all UI emojis with crisp inline SVG icons (`src/renderer/components/Icons.tsx`).
+- [x] Top floating island (`islandWindow.ts`, `IslandApp.tsx`): Quick Pet toggle, auto-minimize (blur / `Escape` / mouse-leave delay), position selector (`Top Left`/`Center`/`Right`), cached local file search with native Windows icons (`app.getFileIcon`), Windows SMTC Now Playing media controls (`mediaTracker.ts`), and Focus/Pomodoro timer.
+- [x] 5 curated themes (`Emerald Dark`, `Daylight Light`, `Ocean Dusk`, `Sunset Blossom`, `Midnight Slate`) + `System` auto + **Glassy UI** toggle (`src/renderer/shared/themes.css`).
+- [x] Added Launch on Windows Startup, global hotkeys (`Alt+Space`, `Alt+P`), Custom Reaction Rules builder (`userData/custom-rules.json`), and Data Export JSON / Clear History controls.
+- [x] Added `electron-updater` GitHub Releases auto-updater (`src/main/updater.ts`, `publish: github ambalavanan-m/desksprout` in `electron-builder.yml`).
+- **Verification completed:** `npm run typecheck` (0 errors), `npm test` (38/38 tests passed across 6 files), `npm run build` (passed).
+
 ---
 
 ## 9. Working Rules for Next Session
 
-- Read this `GEMINI.md` first — do **not** re-interview the user or regenerate the plan.
-- Phase 1 is complete and built; **start on Phase 2** (active process detection via `get-windows` or safe process-only Win32 fallback, `powerMonitor` idle detection, `data/exclusions.json`, `data/categories.json`, `privacyFilter.ts`, and Vitest unit tests) once the user confirms `npm start` looks good.
+- Read this `GEMINI.md` first — v0.2.1 is complete and verified.
 - Keep responses brief: report only completed work, changed files, test results, and the next immediate step.
 - Do not print entire source files in responses.
-- Never introduce network calls, telemetry, backend code, or window-title storage.
+- Never introduce telemetry, analytics, or window-title storage. Keep GitHub Releases update checks strictly version-only.

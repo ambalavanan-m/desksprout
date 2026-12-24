@@ -13,6 +13,7 @@ export default defineConfig({
       input: {
         pet: path.resolve(__dirname, 'src/renderer/pet/index.html'),
         settings: path.resolve(__dirname, 'src/renderer/settings/index.html'),
+        island: path.resolve(__dirname, 'src/renderer/island/index.html'),
       },
     },
   },

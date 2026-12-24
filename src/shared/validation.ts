@@ -2,11 +2,21 @@ import {
   ANIMATION_STATES,
   AnimationState,
   AppSettings,
+  AvatarConfig,
+  DEFAULT_AVATAR_CONFIG,
   DEFAULT_SETTINGS,
+  ISLAND_POSITIONS,
+  IslandPosition,
+  PET_IDS,
+  PetId,
   PetPosition,
   RULE_CATEGORIES,
   ReactionRule,
   RuleCategory,
+  STICKER_PACKS,
+  StickerPack,
+  THEME_IDS,
+  ThemeId,
 } from './types';
 
 const RULE_ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -16,6 +26,10 @@ const ALLOWED_WHEN_KEYS = new Set(['category', 'minutes', 'onChange']);
 const ALLOWED_THEN_KEYS = new Set(['animation', 'say']);
 const ANIMATION_SET: ReadonlySet<string> = new Set(ANIMATION_STATES);
 const RULE_CATEGORY_SET: ReadonlySet<string> = new Set(RULE_CATEGORIES);
+const PET_ID_SET: ReadonlySet<string> = new Set(PET_IDS);
+const STICKER_PACK_SET: ReadonlySet<string> = new Set(STICKER_PACKS);
+const THEME_ID_SET: ReadonlySet<string> = new Set(THEME_IDS);
+const ISLAND_POS_SET: ReadonlySet<string> = new Set(ISLAND_POSITIONS);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -89,6 +103,88 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   if (typeof patch.locale === 'string' && /^[a-z]{2}(-[A-Z]{2})?$/.test(patch.locale.trim())) {
     clean.locale = patch.locale.trim();
   }
+  if (typeof patch.hideUntilReminder === 'boolean') {
+    clean.hideUntilReminder = patch.hideUntilReminder;
+  }
+  if (typeof patch.selectedPet === 'string' && PET_ID_SET.has(patch.selectedPet)) {
+    clean.selectedPet = patch.selectedPet as PetId;
+  }
+  if (typeof patch.stickerPack === 'string' && STICKER_PACK_SET.has(patch.stickerPack)) {
+    clean.stickerPack = patch.stickerPack as StickerPack;
+  }
+  if (typeof patch.islandEnabled === 'boolean') {
+    clean.islandEnabled = patch.islandEnabled;
+  }
+  if (Array.isArray(patch.searchFolders)) {
+    const seen = new Set<string>();
+    const folders: string[] = [];
+    for (const item of patch.searchFolders) {
+      if (typeof item !== 'string') continue;
+      const trimmed = item.trim();
+      if (!trimmed || trimmed.length > 512 || seen.has(trimmed.toLowerCase())) continue;
+      seen.add(trimmed.toLowerCase());
+      folders.push(trimmed);
+      if (folders.length >= 20) break;
+    }
+    clean.searchFolders = folders;
+  }
+  if (typeof patch.autoUpdateEnabled === 'boolean') {
+    clean.autoUpdateEnabled = patch.autoUpdateEnabled;
+  }
+  if (typeof patch.theme === 'string' && THEME_ID_SET.has(patch.theme)) {
+    clean.theme = patch.theme as ThemeId;
+  }
+  if (typeof patch.glassyUi === 'boolean') {
+    clean.glassyUi = patch.glassyUi;
+  }
+  if (typeof patch.islandPosition === 'string' && ISLAND_POS_SET.has(patch.islandPosition)) {
+    clean.islandPosition = patch.islandPosition as IslandPosition;
+  }
+  if (typeof patch.islandAutoMinimizeMs === 'number' && Number.isFinite(patch.islandAutoMinimizeMs)) {
+    clean.islandAutoMinimizeMs = Math.round(clamp(patch.islandAutoMinimizeMs, 500, 10000));
+  }
+  if (typeof patch.launchAtStartup === 'boolean') {
+    clean.launchAtStartup = patch.launchAtStartup;
+  }
+  if (typeof patch.hotkeysEnabled === 'boolean') {
+    clean.hotkeysEnabled = patch.hotkeysEnabled;
+  }
+  if (typeof patch.focusMinutes === 'number' && Number.isFinite(patch.focusMinutes)) {
+    clean.focusMinutes = Math.round(clamp(patch.focusMinutes, 5, 120));
+  }
+  if (typeof patch.focusBreakMinutes === 'number' && Number.isFinite(patch.focusBreakMinutes)) {
+    clean.focusBreakMinutes = Math.round(clamp(patch.focusBreakMinutes, 1, 60));
+  }
+  if (isRecord(patch.avatarConfig)) {
+    const hexRegex = /^#[0-9a-fA-F]{6}$/;
+    const validHairStyles = new Set<AvatarConfig['hairStyle']>(['short', 'quiff', 'curly', 'long', 'bob', 'bun']);
+    const validAccessories = new Set<AvatarConfig['accessory']>(['none', 'glasses', 'headphones']);
+    const cfg: AvatarConfig = {
+      skinTone:
+        typeof patch.avatarConfig.skinTone === 'string' && hexRegex.test(patch.avatarConfig.skinTone)
+          ? patch.avatarConfig.skinTone
+          : DEFAULT_AVATAR_CONFIG.skinTone,
+      hairStyle:
+        typeof patch.avatarConfig.hairStyle === 'string' &&
+        validHairStyles.has(patch.avatarConfig.hairStyle as AvatarConfig['hairStyle'])
+          ? (patch.avatarConfig.hairStyle as AvatarConfig['hairStyle'])
+          : DEFAULT_AVATAR_CONFIG.hairStyle,
+      hairColor:
+        typeof patch.avatarConfig.hairColor === 'string' && hexRegex.test(patch.avatarConfig.hairColor)
+          ? patch.avatarConfig.hairColor
+          : DEFAULT_AVATAR_CONFIG.hairColor,
+      outfitColor:
+        typeof patch.avatarConfig.outfitColor === 'string' && hexRegex.test(patch.avatarConfig.outfitColor)
+          ? patch.avatarConfig.outfitColor
+          : DEFAULT_AVATAR_CONFIG.outfitColor,
+      accessory:
+        typeof patch.avatarConfig.accessory === 'string' &&
+        validAccessories.has(patch.avatarConfig.accessory as AvatarConfig['accessory'])
+          ? (patch.avatarConfig.accessory as AvatarConfig['accessory'])
+          : DEFAULT_AVATAR_CONFIG.accessory,
+    };
+    clean.avatarConfig = cfg;
+  }
 
   return clean;
 }
@@ -100,6 +196,8 @@ export function mergeWithDefaults(raw: unknown): AppSettings {
     ...patch,
     petPosition: patch.petPosition ?? { ...DEFAULT_SETTINGS.petPosition },
     excludedApps: patch.excludedApps ?? [...DEFAULT_SETTINGS.excludedApps],
+    searchFolders: patch.searchFolders ?? [...DEFAULT_SETTINGS.searchFolders],
+    avatarConfig: patch.avatarConfig ?? { ...DEFAULT_AVATAR_CONFIG },
   };
 }
 

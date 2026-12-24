@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  A lightweight, open-source, <strong>100% offline</strong> animated desktop pet for Windows.
+  A lightweight, open-source, local-first animated desktop pet &amp; floating island for Windows.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/platform-Windows-4ade80?style=flat-square" alt="Platform: Windows" />
-  <img src="https://img.shields.io/badge/privacy-100%25%20offline-22c55e?style=flat-square" alt="100% Offline" />
-  <img src="https://img.shields.io/badge/status-v0.1.0%20Ready-86efac?style=flat-square" alt="Status: v0.1.0 Ready" />
-  <img src="https://img.shields.io/badge/license-MIT-8fa38e?style=flat-square" alt="License: MIT" />
+  <img src="https://img.shields.io/badge/platform-Windows-10b981?style=flat-square" alt="Platform: Windows" />
+  <img src="https://img.shields.io/badge/privacy-local--first-059669?style=flat-square" alt="Local-First" />
+  <img src="https://img.shields.io/badge/release-v0.2.1-34d399?style=flat-square" alt="Release: v0.2.1" />
+  <img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="License: MIT" />
   <a href="https://discord.gg/6cZUxZyX25"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord Community" /></a>
 </p>
 
@@ -18,42 +18,50 @@
 
 ## Privacy First
 
-DeskSprout is designed to keep you company **without watching you**:
+DeskSprout keeps you company **without watching you**:
 
-- **100% local & offline** — zero backend, accounts, telemetry, analytics, or runtime network requests.
-- **Opt-in by default** — tracking is **OFF** on first launch until you explicitly enable it.
+- **Local-first storage** — no backend, accounts, telemetry, or analytics. All settings, todos, rules, and activity summaries stay on your device in `userData`.
+- **Version-only auto-updater** — packaged builds automatically check [GitHub Releases](https://github.com/ambalavanan-m/desksprout/releases) for new app versions on launch (toggleable in Settings). Zero user activity, file names, or todos are ever sent.
+- **Opt-in by default** — activity tracking is **OFF** on first launch until you explicitly enable it.
 - **No surveillance** — never captures keystrokes, screenshots, or window titles.
 - **Minimal signals** — reads only the active app's **process name** and system idle duration.
 - **Always pausable** — Pause / Resume anytime from the system tray or Settings.
 - **Sensitive apps excluded** — password managers and finance apps are excluded by default, plus a user-editable exclusion list.
-- **Aggregated local storage** — SQLite (`userData/desksprout.db`) stores only daily category totals and rule cooldown timestamps.
 
-## Features
+## Features (v0.2.1)
 
-- Transparent, frameless, always-on-top animated **SVG sprout** character (`SproutSvg`).
-- Smart click-through (`setIgnoreMouseEvents(true, { forward: true })`) so empty space never blocks desktop clicks.
-- Drag-to-reposition with automatic display-bounds clamping and persistent position in `userData/settings.json`.
-- Lightweight CSS animations (breathing, leaf sway, blink, glasses, sleepy, yawn, stretch, wave, happy) with `prefers-reduced-motion` support.
-- System tray controls: **Show Pet**, **Hide Pet**, **Pause / Resume Tracking**, **Settings...**, and **Quit DeskSprout**.
-- Validated, data-only JSON reaction rules (`data/rules.json`) with configurable cooldowns and speech bubbles.
-- Full dark rounded **Settings** window: privacy/consent toggles, pause/resume (synced with tray), pet scale (`0.7x`–`1.6x`), mute toggle, break/session reminder intervals, custom app exclusions manager, 7-day local SQLite summary chart, and contributors panel.
-- Local SQLite persistence via `sql.js` (WASM) — zero native build steps required.
-
-## Preview
-
-> *Screenshot / GIF placeholders — add captures after desktop verification.*
-
-| Desktop Pet | First-Run Consent | Settings |
-| :---: | :---: | :---: |
-| *Coming soon* | *Coming soon* | *Coming soon* |
+- **Customizable Pet Roster & Human Avatars**
+  - Built-in animated SVG pets: **Sprout**, **Kitty**, **Bunny**, **Robot**, **Male**, and **Female** human avatars.
+  - Live **Avatar Customizer** for Male/Female avatars: skin tone, hair style (`short`, `quiff`, `curly`, `bob`, `bun`, `long`), hair color, outfit color, and accessories (`none`, `glasses`, `headphones`).
+  - Optional local **SVG/PNG custom pet import** (max 2 MB, saved in `userData/custom-pet.json`).
+  - Hand-crafted **SVG sticker packs** (`Botanical`, `Cozy`, `Sparkle`, `Off`) — zero emojis anywhere in the UI.
+- **Inline Todo List & Walk-In Reminders**
+  - Message-style **todo composer** attached directly above the pet with optional due date/time reminders, check-off, and delete (stored locally in SQLite).
+  - **Hide-until-reminder mode** (default ON): the pet stays hidden until a task reminder, focus timer, or reaction rule fires, then walks in from the left edge, pauses to remind, and walks out to the right.
+- **Top Floating Island (Dynamic Island Style)**
+  - Transparent, borderless pill with **auto-minimize** (window blur, `Escape`, or configurable mouse-leave delay) and selectable position (**Top Left**, **Top Center**, **Top Right**).
+  - **Quick Pet toggle** to show/hide the pet anytime.
+  - **Instant Local File Search** over user-selected folders (defaulting to Desktop, Documents, Downloads) with **native Windows file & software icons** via `app.getFileIcon`.
+  - **Now Playing Media Controls** via Windows SMTC (title, artist, play/pause, previous, next).
+  - **Focus / Pomodoro Timer** with configurable focus/break durations that walks the pet in when a session completes.
+- **Themes & Glassy UI**
+  - 5 curated themes (**Emerald Dark**, **Daylight Light**, **Ocean Dusk**, **Sunset Blossom**, **Midnight Slate**) + **System** auto mode.
+  - Toggleable **Glassy UI** frosted-glass styling synced live across Settings, Island, and Pet bubbles.
+- **Power Settings & Controls**
+  - **Launch on Windows startup** toggle (packaged builds).
+  - **Global hotkeys**: `Alt+Space` opens the Floating Island, `Alt+P` toggles the Pet.
+  - **Custom Reaction Rules** builder in Settings (strictly validated data-only JSON saved to `userData/custom-rules.json`).
+  - **Data controls**: Export local data (todos, summaries, rules) as JSON and clear activity history anytime.
+  - **Native Win32 borderless fix** (`stripWin32TitleBar`) eliminating the classic white caption bar on transparent Windows overlays.
+  - **New common logo** (geometric emerald squircle sprout mark) across app icon, tray, installer, and Settings header.
 
 ## Tech Stack
 
-- **Runtime:** Electron (`35.x`)
-- **UI:** React 19, TypeScript, Vite 6, plain CSS + inline SVG
-- **Persistence:** `sql.js` (WASM SQLite) for aggregated summaries & rule cooldowns; JSON for settings
+- **Runtime:** Electron (`35.x`) + `electron-updater`
+- **UI:** React 19, TypeScript, Vite 6, plain CSS + inline SVG icons/avatars/stickers
+- **Persistence:** `sql.js` (WASM SQLite) for summaries, rule cooldowns, and todos; JSON for settings and custom rules
 - **Testing:** Vitest
-- **Packaging:** `electron-builder` (Windows NSIS installer)
+- **Packaging:** `electron-builder` (Windows NSIS installer, GitHub Releases publishing)
 - **Security:** `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, strict CSP (`default-src 'self'`), narrow `contextBridge` API
 
 ## Development Setup
@@ -80,21 +88,12 @@ npm run dist
 
 The NSIS installer is written to `release/`.
 
-### Node v26 / npm 12 Troubleshooting
-
-1. **Install scripts blocked:** npm 12 blocks dependency lifecycle scripts by default. Approve `electron` and `esbuild` before building:
-   ```powershell
-   npm install-scripts approve electron esbuild
-   npm rebuild electron esbuild
-   ```
-2. **Missing `electron.exe`:** If `electron/install.js` exits early on Node v26 leaving `node_modules/electron/dist/electron.exe` missing, extract the cached zip from `%LOCALAPPDATA%\electron\Cache` into `node_modules\electron\dist` and write `electron.exe` to `node_modules\electron\path.txt`.
-
 ## Scripts
 
 | Command | Description |
 | --- | --- |
 | `npm run typecheck` | Type-check renderer, shared, main, and preload code |
-| `npm test` | Run Vitest unit tests (privacy filter, tracker, rules, validation, SQLite) |
+| `npm test` | Run Vitest unit tests (privacy filter, tracker, rules, validation, file search, SQLite) |
 | `npm run build` | Compile main/preload (`tsc`) and bundle renderers (`vite`) into `dist/` |
 | `npm start` | Launch the built Electron app |
 | `npm run dev` | Build and immediately launch DeskSprout |
@@ -104,28 +103,40 @@ The NSIS installer is written to `release/`.
 
 ```text
 DeskSprout/
-├── assets/               # logo.svg, logo-wordmark.svg, icon.png, tray-icon.png, icon.ico
-├── data/                 # Bundled categories, exclusions, rules, contributors, locales
+├── assets/                 # Emerald squircle logo.svg, wordmark, icon.png, tray-icon.png, icon.ico
+├── data/                   # Bundled categories, exclusions, rules, contributors, locales
 ├── src/
-│   ├── main/             # Electron lifecycle, tray, IPC, tracker, rule engine, SQLite DB
-│   ├── preload/          # Narrow contextBridge API (window.deskSprout)
+│   ├── main/
+│   │   ├── windows/        # petWindow, islandWindow, settingsWindow, win32Borderless
+│   │   ├── database.ts     # SQLite (daily_summary, reaction_log, todos)
+│   │   ├── fileSearch.ts   # Cached local file search
+│   │   ├── mediaTracker.ts # Windows SMTC media metadata & controls
+│   │   ├── updater.ts      # GitHub Releases auto-updater (electron-updater)
+│   │   ├── tracker.ts      # Process-only active app + idle polling
+│   │   ├── ruleEngine.ts   # Validated JSON reaction rules & cooldowns
+│   │   └── ...
+│   ├── preload/            # Narrow contextBridge API (window.deskSprout)
 │   ├── renderer/
-│   │   ├── pet/          # Transparent pet window, SproutSvg, SpeechBubble, consent UI
-│   │   └── settings/     # Full dark rounded Settings window
-│   └── shared/           # Shared types and runtime JSON validation
-├── tests/                # Vitest unit tests
-├── CONTRIBUTING.md       # Contributor guide
-├── LICENSE               # MIT License
-├── electron-builder.yml  # Windows NSIS installer config
-└── GEMINI.md             # Architecture & phased implementation plan
+│   │   ├── components/     # Shared inline SVG Icons.tsx
+│   │   ├── shared/         # themes.css (5 themes + System + Glassy UI)
+│   │   ├── pet/            # PetApp, TodoBubble, SpeechBubble, StickerSvg, pets/ (incl. HumanAvatarSvg)
+│   │   ├── island/         # Floating top island (Files, Media, Focus)
+│   │   └── settings/       # Full Settings, Avatar Customizer, Rules & Data UI
+│   └── shared/             # Shared types and runtime JSON validation
+├── tests/                  # Vitest unit tests
+├── CONTRIBUTING.md
+├── LICENSE
+├── electron-builder.yml    # Windows NSIS + GitHub Releases config
+└── GEMINI.md               # Architecture & phase log
 ```
 
 ## Roadmap
 
-- [x] **Phase 1:** Electron foundation, transparent click-through pet window, dragging, tray, SVG animations, logo & icons.
+- [x] **Phase 1:** Electron foundation, transparent click-through pet window, dragging, tray, SVG animations.
 - [x] **Phase 2:** Opt-in active process detection, idle detection, privacy filter & unit tests.
 - [x] **Phase 3:** Validated JSON rule engine, cooldowns, speech bubbles & default reactions.
-- [x] **Phase 4:** Full Settings UI, local SQLite summaries, `LICENSE`, `CONTRIBUTING.md`, locales, contributors & Windows NSIS installer config.
+- [x] **Phase 4:** Full Settings UI, local SQLite summaries, open-source files & NSIS installer config.
+- [x] **v0.2.1:** Win32 borderless transparency fix, emerald logo, inline Todo tracker & walk-in reminders, customizable pets & Male/Female human avatars, SVG icon/sticker packs, Floating Island (native file search icons, SMTC media controls, Pomodoro focus timer, auto-minimize), 5 themes + System + Glassy UI, startup toggle, global hotkeys, custom rules builder, data export/clear & GitHub Releases auto-updater.
 
 ## Contributing
 

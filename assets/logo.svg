@@ -1,66 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="DeskSprout Logo">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1d2c22" />
-      <stop offset="100%" stop-color="#111813" />
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#059669"/>
     </linearGradient>
-    <radialGradient id="bodyGrad" cx="42%" cy="30%" r="68%">
-      <stop offset="0%" stop-color="#c3f5a6" />
-      <stop offset="60%" stop-color="#7ed675" />
-      <stop offset="100%" stop-color="#4ea854" />
-    </radialGradient>
-    <linearGradient id="potGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#ea9f72" />
-      <stop offset="100%" stop-color="#bf6f47" />
+    <linearGradient id="bgDark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#065f46" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#064e3b" stop-opacity="0.32"/>
     </linearGradient>
-    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#f4b68e" />
-      <stop offset="100%" stop-color="#d48258" />
-    </linearGradient>
-    <linearGradient id="leafL" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#a1ea8b" />
-      <stop offset="100%" stop-color="#4ba956" />
-    </linearGradient>
-    <linearGradient id="leafR" x1="100%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#b6f399" />
-      <stop offset="100%" stop-color="#57b961" />
+    <linearGradient id="leafLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ecfdf5"/>
+      <stop offset="100%" stop-color="#a7f3d0"/>
     </linearGradient>
   </defs>
+  <!-- Rounded emerald squircle -->
+  <rect x="12" y="12" width="232" height="232" rx="64" fill="url(#bg)"/>
+  <rect x="12" y="12" width="232" height="232" rx="64" fill="url(#bgDark)"/>
+  <rect x="14" y="14" width="228" height="228" rx="62" fill="none" stroke="#d1fae5" stroke-opacity="0.28" stroke-width="4"/>
 
-  <!-- Rounded dark badge -->
-  <rect x="12" y="12" width="232" height="232" rx="56" fill="url(#bgGrad)" />
-  <rect x="15" y="15" width="226" height="226" rx="53" fill="none" stroke="rgba(168,239,150,0.22)" stroke-width="4" />
+  <!-- Geometric stem -->
+  <path d="M128 194 L128 118" stroke="#ecfdf5" stroke-width="18" stroke-linecap="round"/>
 
-  <!-- Subtle glow behind sprout -->
-  <circle cx="128" cy="134" r="78" fill="#7ed675" opacity="0.1" />
+  <!-- Left geometric leaf -->
+  <path d="M126 138 C76 138 56 106 60 68 C98 66 128 90 126 138 Z" fill="url(#leafLight)"/>
 
-  <!-- Shadow -->
-  <ellipse cx="128" cy="216" rx="54" ry="9" fill="rgba(0,0,0,0.32)" />
+  <!-- Right geometric leaf -->
+  <path d="M130 126 C180 126 200 94 196 56 C158 54 128 78 130 126 Z" fill="#ffffff"/>
 
-  <!-- Sprout leaves & stem -->
-  <path d="M128 84 Q128 58 129 46" fill="none" stroke="#459d50" stroke-width="8" stroke-linecap="round" />
-  <path d="M128 54 C104 28, 72 34, 76 62 C80 79, 110 70, 128 54 Z" fill="url(#leafL)" stroke="#2f6e37" stroke-width="4" stroke-linejoin="round" />
-  <path d="M129 50 C148 22, 184 26, 181 54 C178 73, 148 68, 129 50 Z" fill="url(#leafR)" stroke="#2f6e37" stroke-width="4" stroke-linejoin="round" />
-
-  <!-- Terracotta pot -->
-  <path d="M84 168 L172 168 L160 208 Q158 214 150 214 L106 214 Q98 214 96 208 Z" fill="url(#potGrad)" stroke="#7d4329" stroke-width="4.5" stroke-linejoin="round" />
-  <rect x="74" y="156" width="108" height="19" rx="9.5" fill="url(#rimGrad)" stroke="#7d4329" stroke-width="4.5" />
-  <path d="M94 186 L162 186" stroke="rgba(255,255,255,0.24)" stroke-width="4.5" stroke-linecap="round" />
-
-  <!-- Round sprout head -->
-  <ellipse cx="128" cy="124" rx="58" ry="47" fill="url(#bodyGrad)" stroke="#2f6e37" stroke-width="5" />
-  <ellipse cx="104" cy="99" rx="18" ry="9" fill="rgba(255,255,255,0.36)" transform="rotate(-18 104 99)" />
-
-  <!-- Blush cheeks -->
-  <ellipse cx="90" cy="133" rx="10" ry="6" fill="#f79bb0" opacity="0.62" />
-  <ellipse cx="166" cy="133" rx="10" ry="6" fill="#f79bb0" opacity="0.62" />
-
-  <!-- Eyes -->
-  <ellipse cx="105" cy="122" rx="8" ry="9.5" fill="#182f1b" />
-  <circle cx="102" cy="118.5" r="2.8" fill="#ffffff" />
-  <ellipse cx="151" cy="122" rx="8" ry="9.5" fill="#182f1b" />
-  <circle cx="148" cy="118.5" r="2.8" fill="#ffffff" />
-
-  <!-- Friendly smile -->
-  <path d="M115 139 Q128 150 141 139" fill="none" stroke="#182f1b" stroke-width="5" stroke-linecap="round" />
+  <!-- Ground/seed base dot -->
+  <rect x="92" y="186" width="72" height="16" rx="8" fill="#d1fae5" fill-opacity="0.9"/>
 </svg>

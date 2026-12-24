@@ -4,5 +4,11 @@
     "role": "Core & Community Maintainers",
     "note": "Thank you to everyone contributing SVG skins, reaction rules, translations, and privacy-first improvements.",
     "url": "https://discord.gg/6cZUxZyX25"
+  },
+  {
+    "name": "nikesh-murugappan",
+    "role": "Core Maintainer",
+    "note": "Maintains the core codebase, implements new features, and ensures the project runs smoothly.",
+    "url": "https://github.com/nikesh-murugappan"
   }
 ]

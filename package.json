@@ -1,7 +1,7 @@
 {
   "name": "desksprout",
-  "version": "0.1.0",
-  "description": "Lightweight, open-source, 100% offline animated desktop pet for Windows",
+  "version": "0.2.1",
+  "description": "Lightweight, open-source, animated desktop pet for Windows",
   "license": "MIT",
   "main": "dist/main/index.js",
   "scripts": {
@@ -15,6 +15,7 @@
     "dist": "npm run build && electron-builder --win nsis"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "sql.js": "^1.17.0"

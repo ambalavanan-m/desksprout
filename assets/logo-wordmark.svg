@@ -1,35 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160" role="img" aria-label="DeskSprout">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1d2c22" />
-      <stop offset="100%" stop-color="#111813" />
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#059669"/>
     </linearGradient>
-    <radialGradient id="body" cx="42%" cy="30%" r="68%">
-      <stop offset="0%" stop-color="#c3f5a6" />
-      <stop offset="60%" stop-color="#7ed675" />
-      <stop offset="100%" stop-color="#4ea854" />
-    </radialGradient>
-    <linearGradient id="pot" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#ea9f72" />
-      <stop offset="100%" stop-color="#bf6f47" />
+    <linearGradient id="leafLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ecfdf5"/>
+      <stop offset="100%" stop-color="#a7f3d0"/>
     </linearGradient>
   </defs>
-
-  <rect x="8" y="8" width="144" height="144" rx="34" fill="url(#bg)" stroke="rgba(168,239,150,0.28)" stroke-width="3" />
-  <path d="M80 54 Q80 38 81 30" fill="none" stroke="#459d50" stroke-width="5" stroke-linecap="round" />
-  <path d="M80 35 C65 18, 46 22, 48 39 C51 49, 69 44, 80 35 Z" fill="#8ce27d" stroke="#2f6e37" stroke-width="2.5" stroke-linejoin="round" />
-  <path d="M81 33 C93 15, 114 18, 112 35 C110 47, 92 43, 81 33 Z" fill="#a5eb8e" stroke="#2f6e37" stroke-width="2.5" stroke-linejoin="round" />
-  <path d="M53 105 L107 105 L100 129 Q98 133 93 133 L67 133 Q62 133 60 129 Z" fill="url(#pot)" stroke="#7d4329" stroke-width="2.8" stroke-linejoin="round" />
-  <rect x="47" y="97" width="66" height="12" rx="6" fill="#f0b088" stroke="#7d4329" stroke-width="2.8" />
-  <ellipse cx="80" cy="78" rx="35" ry="29" fill="url(#body)" stroke="#2f6e37" stroke-width="3" />
-  <ellipse cx="57" cy="83" rx="6" ry="3.6" fill="#f79bb0" opacity="0.6" />
-  <ellipse cx="103" cy="83" rx="6" ry="3.6" fill="#f79bb0" opacity="0.6" />
-  <ellipse cx="66" cy="77" rx="4.8" ry="5.6" fill="#182f1b" />
-  <circle cx="64.3" cy="74.8" r="1.7" fill="#ffffff" />
-  <ellipse cx="94" cy="77" rx="4.8" ry="5.6" fill="#182f1b" />
-  <circle cx="92.3" cy="74.8" r="1.7" fill="#ffffff" />
-  <path d="M72 87 Q80 94 88 87" fill="none" stroke="#182f1b" stroke-width="3" stroke-linecap="round" />
-
-  <text x="176" y="88" font-family="Segoe UI, system-ui, -apple-system, sans-serif" font-size="60" font-weight="700" fill="#a8ef96">Desk<tspan fill="#edf7eb">Sprout</tspan></text>
-  <text x="178" y="122" font-family="Segoe UI, system-ui, -apple-system, sans-serif" font-size="20" font-weight="500" fill="#8fa38e">100% offline animated desktop pet</text>
+  <g transform="translate(16, 16) scale(0.5)">
+    <rect x="12" y="12" width="232" height="232" rx="64" fill="url(#bg)"/>
+    <rect x="14" y="14" width="228" height="228" rx="62" fill="none" stroke="#d1fae5" stroke-opacity="0.28" stroke-width="4"/>
+    <path d="M128 194 L128 118" stroke="#ecfdf5" stroke-width="18" stroke-linecap="round"/>
+    <path d="M126 138 C76 138 56 106 60 68 C98 66 128 90 126 138 Z" fill="url(#leafLight)"/>
+    <path d="M130 126 C180 126 200 94 196 56 C158 54 128 78 130 126 Z" fill="#ffffff"/>
+    <rect x="92" y="186" width="72" height="16" rx="8" fill="#d1fae5" fill-opacity="0.9"/>
+  </g>
+  <text x="166" y="96" font-family="Segoe UI, system-ui, -apple-system, sans-serif" font-size="64" font-weight="700" letter-spacing="-1.5" fill="#ecfdf5">Desk<tspan fill="#34d399">Sprout</tspan></text>
 </svg>

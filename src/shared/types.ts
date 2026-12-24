@@ -19,6 +19,47 @@ export const RULE_CATEGORIES = ['coding', 'general', 'idle', 'any'] as const;
 
 export type RuleCategory = (typeof RULE_CATEGORIES)[number];
 
+export const PET_IDS = ['sprout', 'kitty', 'bunny', 'robot', 'male', 'female', 'custom'] as const;
+
+export type PetId = (typeof PET_IDS)[number];
+
+export interface AvatarConfig {
+  skinTone: string;
+  hairStyle: 'short' | 'quiff' | 'curly' | 'long' | 'bob' | 'bun';
+  hairColor: string;
+  outfitColor: string;
+  accessory: 'none' | 'glasses' | 'headphones';
+}
+
+export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
+  skinTone: '#f1c29b',
+  hairStyle: 'short',
+  hairColor: '#2c1e16',
+  outfitColor: '#10b981',
+  accessory: 'none',
+};
+
+export const STICKER_PACKS = ['botanical', 'cozy', 'sparkle', 'none'] as const;
+
+export type StickerPack = (typeof STICKER_PACKS)[number];
+
+export const THEME_IDS = [
+  'system',
+  'emerald-dark',
+  'daylight-light',
+  'ocean-dusk',
+  'sunset-blossom',
+  'midnight-slate',
+] as const;
+
+export type ThemeId = (typeof THEME_IDS)[number];
+
+export const ISLAND_POSITIONS = ['top-left', 'top-center', 'top-right'] as const;
+
+export type IslandPosition = (typeof ISLAND_POSITIONS)[number];
+
+export type WalkPhase = 'none' | 'in' | 'stay' | 'out';
+
 export interface RuleCondition {
   category: RuleCategory;
   minutes: number;
@@ -67,6 +108,59 @@ export interface Contributor {
   url?: string;
 }
 
+export interface TodoItem {
+  id: number;
+  text: string;
+  dueAt: number | null;
+  done: boolean;
+  remindedAt: number | null;
+  createdAt: number;
+}
+
+export interface FileSearchResult {
+  name: string;
+  path: string;
+  dir: string;
+  isDirectory: boolean;
+  sizeBytes: number;
+  modifiedAt: number;
+  iconDataUrl?: string;
+}
+
+export interface MediaState {
+  available: boolean;
+  title: string;
+  artist: string;
+  album: string;
+  playbackStatus: 'playing' | 'paused' | 'stopped' | 'unknown';
+  appName: string;
+}
+
+export type MediaCommand = 'playPause' | 'next' | 'previous';
+
+export interface PomodoroState {
+  mode: 'focus' | 'break';
+  running: boolean;
+  remainingSeconds: number;
+  totalSeconds: number;
+}
+
+export interface UpdaterState {
+  status:
+    | 'idle'
+    | 'checking'
+    | 'available'
+    | 'downloading'
+    | 'downloaded'
+    | 'up-to-date'
+    | 'error'
+    | 'dev';
+  currentVersion: string;
+  latestVersion?: string;
+  progress?: number;
+  error?: string;
+}
+
 export interface PetPosition {
   x: number | null;
   y: number | null;
@@ -84,6 +178,21 @@ export interface AppSettings {
   breakReminderMinutes: number;
   excludedApps: string[];
   locale: string;
+  hideUntilReminder: boolean;
+  selectedPet: PetId;
+  stickerPack: StickerPack;
+  islandEnabled: boolean;
+  islandPosition: IslandPosition;
+  islandAutoMinimizeMs: number;
+  searchFolders: string[];
+  autoUpdateEnabled: boolean;
+  theme: ThemeId;
+  glassyUi: boolean;
+  launchAtStartup: boolean;
+  hotkeysEnabled: boolean;
+  focusMinutes: number;
+  focusBreakMinutes: number;
+  avatarConfig: AvatarConfig;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -98,6 +207,21 @@ export const DEFAULT_SETTINGS: AppSettings = {
   breakReminderMinutes: 5,
   excludedApps: [],
   locale: 'en',
+  hideUntilReminder: true,
+  selectedPet: 'sprout',
+  stickerPack: 'botanical',
+  islandEnabled: true,
+  islandPosition: 'top-center',
+  islandAutoMinimizeMs: 1500,
+  searchFolders: [],
+  autoUpdateEnabled: true,
+  theme: 'emerald-dark',
+  glassyUi: true,
+  launchAtStartup: false,
+  hotkeysEnabled: true,
+  focusMinutes: 25,
+  focusBreakMinutes: 5,
+  avatarConfig: DEFAULT_AVATAR_CONFIG,
 };
 
 export interface PetState {
@@ -108,6 +232,17 @@ export interface PetState {
   trackingConsent: boolean;
   trackingPaused: boolean;
   consentPromptDismissed: boolean;
+  selectedPet: PetId;
+  customPetDataUrl: string | null;
+  stickerPack: StickerPack;
+  walkPhase: WalkPhase;
+  hideUntilReminder: boolean;
+  todos: TodoItem[];
+  petVisible: boolean;
+  theme: ThemeId;
+  effectiveTheme: Exclude<ThemeId, 'system'>;
+  glassyUi: boolean;
+  avatarConfig: AvatarConfig;
 }
 
 export const COMMUNITY_LINKS = {
@@ -124,12 +259,64 @@ export interface DeskSproutAPI {
     getState: () => Promise<PetState>;
     onStateChange: (cb: (state: PetState) => void) => () => void;
     setConsent: (accepted: boolean) => Promise<PetState>;
+    show: () => Promise<void>;
+    hide: () => Promise<void>;
+    importCustomPet: () => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
+    clearCustomPet: () => Promise<void>;
+    triggerWalkPreview: () => Promise<void>;
+  };
+  todos: {
+    list: () => Promise<TodoItem[]>;
+    add: (text: string, dueAt: number | null) => Promise<TodoItem>;
+    toggle: (id: number) => Promise<TodoItem | null>;
+    remove: (id: number) => Promise<boolean>;
+  };
+  island: {
+    setIgnoreMouseEvents: (ignore: boolean) => void;
+    setExpanded: (expanded: boolean) => void;
+    onRequestCollapse: (cb: () => void) => () => void;
+  };
+  pomodoro: {
+    getState: () => Promise<PomodoroState>;
+    onStateChange: (cb: (state: PomodoroState) => void) => () => void;
+    startPause: () => Promise<PomodoroState>;
+    reset: (mode?: 'focus' | 'break') => Promise<PomodoroState>;
+  };
+  rules: {
+    list: () => Promise<ReactionRule[]>;
+    save: (rules: ReactionRule[]) => Promise<{ ok: boolean; errors?: string[]; rules?: ReactionRule[] }>;
+  };
+  data: {
+    exportJson: () => Promise<{ ok: boolean; path?: string }>;
+    clearHistory: () => Promise<boolean>;
+  };
+  search: {
+    query: (term: string) => Promise<FileSearchResult[]>;
+    openFile: (filePath: string) => Promise<boolean>;
+    revealFile: (filePath: string) => Promise<boolean>;
+    pickFolder: () => Promise<string | null>;
+    getDefaultFolders: () => Promise<string[]>;
+  };
+  media: {
+    getState: () => Promise<MediaState>;
+    onStateChange: (cb: (state: MediaState) => void) => () => void;
+    control: (command: MediaCommand) => Promise<void>;
+  };
+  updater: {
+    getState: () => Promise<UpdaterState>;
+    onStateChange: (cb: (state: UpdaterState) => void) => () => void;
+    checkNow: () => Promise<UpdaterState>;
+    installNow: () => Promise<void>;
   };
   settings: {
     get: () => Promise<AppSettings>;
     update: (patch: Partial<AppSettings>) => Promise<AppSettings>;
     onChanged: (cb: (settings: AppSettings) => void) => () => void;
     open: () => Promise<void>;
+  };
+  theme: {
+    getEffective: () => Promise<Exclude<ThemeId, 'system'>>;
+    onChanged: (cb: (payload: { theme: ThemeId; effectiveTheme: Exclude<ThemeId, 'system'>; glassyUi: boolean }) => void) => () => void;
   };
   tracking: {
     togglePause: () => Promise<boolean>;
