@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PetState } from '../../shared/types';
+import { SpeechBubble } from './SpeechBubble';
 import { SproutSvg } from './SproutSvg';
 
 const INITIAL_STATE: PetState = {
@@ -124,14 +125,13 @@ export const PetApp: React.FC = () => {
         </div>
       )}
 
-      {!showConsentPrompt && !petState.muted && petState.bubbleText && (
-        <div
-          className="speech-bubble"
+      {!showConsentPrompt && (
+        <SpeechBubble
+          text={petState.bubbleText}
+          muted={petState.muted}
           onMouseEnter={enterInteractive}
           onMouseLeave={leaveInteractive}
-        >
-          {petState.bubbleText}
-        </div>
+        />
       )}
 
       <div

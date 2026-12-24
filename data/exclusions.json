@@ -1,0 +1,20 @@
+{
+  "description": "Default sensitive apps excluded from DeskSprout local observation. Process names are matched case-insensitively with or without a .exe suffix.",
+  "passwordManagers": [
+    "1password",
+    "bitwarden",
+    "keepass",
+    "keepassxc",
+    "dashlane",
+    "lastpass",
+    "protonpass",
+    "enpass",
+    "nordpass",
+    "roboform"
+  ],
+  "finance": [
+    "quicken",
+    "gnucash",
+    "ledger"
+  ]
+}

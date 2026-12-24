@@ -1,0 +1,28 @@
+appId: org.desksprout.app
+productName: DeskSprout
+copyright: Copyright © 2026 DeskSprout Contributors
+directories:
+  output: release
+files:
+  - dist/**/*
+  - data/**/*
+  - assets/**/*
+  - package.json
+extraResources:
+  - from: data
+    to: data
+  - from: node_modules/sql.js/dist/sql-wasm.wasm
+    to: sql-wasm.wasm
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: DeskSprout

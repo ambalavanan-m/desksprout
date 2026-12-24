@@ -1,0 +1,93 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { validateRules } from '../src/shared/validation';
+
+describe('validateRules', () => {
+  it('validates the bundled data/rules.json with the 3 default reactions', () => {
+    const raw = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'data/rules.json'), 'utf-8')
+    );
+    const result = validateRules(raw);
+    expect(result.valid).toBe(true);
+    if (!result.valid) return;
+    const ids = result.rules.map((r) => r.id);
+    expect(ids).toEqual(['deep-focus', 'take-a-break', 'sleepy-idle']);
+  });
+
+  it('rejects non-array root values', () => {
+    expect(validateRules({})).toMatchObject({ valid: false });
+    expect(validateRules(null)).toMatchObject({ valid: false });
+    expect(validateRules('rules')).toMatchObject({ valid: false });
+  });
+
+  it('rejects unknown keys at rule, when, and then levels', () => {
+    const result = validateRules([
+      {
+        id: 'bad-rule',
+        exec: 'calc.exe',
+        when: { category: 'coding', minutes: 10, extra: true },
+        then: { animation: 'wave', say: 'Hi!', shell: 'nope' },
+        cooldownMinutes: 5,
+      },
+    ]);
+    expect(result.valid).toBe(false);
+    if (result.valid) return;
+    expect(result.errors.some((e) => e.includes('unknown key "exec"'))).toBe(true);
+    expect(result.errors.some((e) => e.includes('unknown key "extra"'))).toBe(true);
+    expect(result.errors.some((e) => e.includes('unknown key "shell"'))).toBe(true);
+  });
+
+  it('rejects invalid animations, categories, negative cooldowns, and non-positive minutes', () => {
+    const result = validateRules([
+      {
+        id: 'invalid-values',
+        when: { category: 'gaming', minutes: 0, onChange: 'yes' },
+        then: { animation: 'explode', say: '' },
+        cooldownMinutes: -1,
+      },
+    ]);
+    expect(result.valid).toBe(false);
+    if (result.valid) return;
+    expect(result.errors.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('rejects duplicate rule ids and invalid slug ids', () => {
+    const result = validateRules([
+      {
+        id: 'dup-id',
+        when: { category: 'coding', minutes: 5 },
+        then: { animation: 'glasses', say: 'One' },
+        cooldownMinutes: 10,
+      },
+      {
+        id: 'dup-id',
+        when: { category: 'general', minutes: 5 },
+        then: { animation: 'wave', say: 'Two' },
+        cooldownMinutes: 10,
+      },
+      {
+        id: 'Bad Space ID',
+        when: { category: 'idle', minutes: 5 },
+        then: { animation: 'sleepy', say: 'Three' },
+        cooldownMinutes: 10,
+      },
+    ]);
+    expect(result.valid).toBe(false);
+    if (result.valid) return;
+    expect(result.errors.some((e) => e.includes('duplicate rule id "dup-id"'))).toBe(true);
+    expect(result.errors.some((e) => e.includes('lowercase slug'))).toBe(true);
+  });
+
+  it('rejects overly long say messages', () => {
+    const result = validateRules([
+      {
+        id: 'too-long',
+        when: { category: 'coding', minutes: 1 },
+        then: { animation: 'happy', say: 'a'.repeat(161) },
+        cooldownMinutes: 0,
+      },
+    ]);
+    expect(result.valid).toBe(false);
+  });
+});

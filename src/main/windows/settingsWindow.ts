@@ -3,10 +3,10 @@ import { BrowserWindow } from 'electron';
 
 export function createSettingsWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 640,
-    height: 520,
-    minWidth: 520,
-    minHeight: 420,
+    width: 680,
+    height: 700,
+    minWidth: 540,
+    minHeight: 480,
     backgroundColor: '#111613',
     title: 'DeskSprout Settings',
     icon: path.join(__dirname, '../../../assets/icon.png'),

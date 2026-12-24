@@ -1,0 +1,87 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ActivityDatabase, formatLocalDay } from '../src/main/database';
+
+const tempDirs: string[] = [];
+
+function makeTempDbPath(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desksprout-db-'));
+  tempDirs.push(dir);
+  return path.join(dir, 'desksprout.db');
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('ActivityDatabase', () => {
+  it('accumulates daily category totals and fills missing days with zeros', async () => {
+    const dbPath = makeTempDbPath();
+    const db = new ActivityDatabase({ dbPath });
+    await db.init();
+
+    const today = new Date(2026, 11, 24);
+    const todayKey = formatLocalDay(today);
+    const yesterdayKey = formatLocalDay(new Date(2026, 11, 23));
+
+    db.addActivitySeconds('coding', 120, todayKey);
+    db.addActivitySeconds('coding', 60, todayKey);
+    db.addActivitySeconds('general', 45, todayKey);
+    db.addActivitySeconds('idle', 300, yesterdayKey);
+    // Non-positive or non-finite values should be ignored safely.
+    db.addActivitySeconds('coding', 0, todayKey);
+    db.addActivitySeconds('coding', -15, todayKey);
+
+    const recent = db.getRecentSummaries(3, today);
+    expect(recent).toHaveLength(3);
+    expect(recent[0]).toEqual({ day: '2026-12-22', coding: 0, general: 0, idle: 0 });
+    expect(recent[1]).toEqual({ day: '2026-12-23', coding: 0, general: 0, idle: 300 });
+    expect(recent[2]).toEqual({ day: '2026-12-24', coding: 180, general: 45, idle: 0 });
+
+    db.close();
+  });
+
+  it('persists summaries and reaction cooldowns across reopen', async () => {
+    const dbPath = makeTempDbPath();
+    const db1 = new ActivityDatabase({ dbPath });
+    await db1.init();
+
+    db1.addActivitySeconds('coding', 90, '2026-12-24');
+    db1.setReactionCooldown('deep-focus', 1700000000000);
+    db1.setReactionCooldown('take-a-break', 1700000500000);
+    db1.close();
+
+    expect(fs.existsSync(dbPath)).toBe(true);
+
+    const db2 = new ActivityDatabase({ dbPath });
+    await db2.init();
+
+    const summaries = db2.getRecentSummaries(1, new Date(2026, 11, 24));
+    expect(summaries).toEqual([{ day: '2026-12-24', coding: 90, general: 0, idle: 0 }]);
+
+    const cooldowns = db2.getReactionCooldowns();
+    expect(cooldowns).toEqual({
+      'deep-focus': 1700000000000,
+      'take-a-break': 1700000500000,
+    });
+
+    db2.close();
+  });
+
+  it('updates existing reaction cooldown timestamp in place', async () => {
+    const dbPath = makeTempDbPath();
+    const db = new ActivityDatabase({ dbPath });
+    await db.init();
+
+    db.setReactionCooldown('sleepy-idle', 1000);
+    db.setReactionCooldown('sleepy-idle', 5000);
+
+    expect(db.getReactionCooldowns()).toEqual({ 'sleepy-idle': 5000 });
+    db.close();
+  });
+});

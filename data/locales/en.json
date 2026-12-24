@@ -1,0 +1,35 @@
+{
+  "app": {
+    "name": "DeskSprout",
+    "tagline": "100% offline desktop pet",
+    "localOnly": "Local Only"
+  },
+  "tray": {
+    "showPet": "Show Pet",
+    "hidePet": "Hide Pet",
+    "pauseTracking": "Pause Tracking",
+    "resumeTracking": "Resume Tracking",
+    "settings": "Settings...",
+    "quit": "Quit DeskSprout"
+  },
+  "reactions": {
+    "deepFocus": "Deep focus!",
+    "takeABreak": "Time for a quick stretch?",
+    "sleepyIdle": "Zzz... resting a bit.",
+    "paused": "Paused.",
+    "resumed": "Back!",
+    "trackingOn": "Yay! Tracking on.",
+    "trackingOff": "Okay, staying idle!"
+  },
+  "settings": {
+    "title": "DeskSprout",
+    "subtitle": "100% offline desktop pet",
+    "privacySection": "Privacy & Tracking",
+    "appearanceSection": "Appearance",
+    "remindersSection": "Session & Break Reminders",
+    "exclusionsSection": "Excluded Apps",
+    "activitySection": "Local Activity Summary",
+    "communitySection": "Community",
+    "aboutSection": "About & Contributors"
+  }
+}

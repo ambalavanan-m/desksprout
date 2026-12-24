@@ -1,4 +1,21 @@
-import { AppSettings, DEFAULT_SETTINGS, PetPosition } from './types';
+import {
+  ANIMATION_STATES,
+  AnimationState,
+  AppSettings,
+  DEFAULT_SETTINGS,
+  PetPosition,
+  RULE_CATEGORIES,
+  ReactionRule,
+  RuleCategory,
+} from './types';
+
+const RULE_ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const MAX_RULE_SAY_LENGTH = 160;
+const ALLOWED_RULE_KEYS = new Set(['id', 'when', 'then', 'cooldownMinutes']);
+const ALLOWED_WHEN_KEYS = new Set(['category', 'minutes', 'onChange']);
+const ALLOWED_THEN_KEYS = new Set(['animation', 'say']);
+const ANIMATION_SET: ReadonlySet<string> = new Set(ANIMATION_STATES);
+const RULE_CATEGORY_SET: ReadonlySet<string> = new Set(RULE_CATEGORIES);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -84,4 +101,153 @@ export function mergeWithDefaults(raw: unknown): AppSettings {
     petPosition: patch.petPosition ?? { ...DEFAULT_SETTINGS.petPosition },
     excludedApps: patch.excludedApps ?? [...DEFAULT_SETTINGS.excludedApps],
   };
+}
+
+export type RulesValidationResult =
+  | { valid: true; rules: ReactionRule[] }
+  | { valid: false; errors: string[] };
+
+function findUnknownKeys(obj: Record<string, unknown>, allowed: ReadonlySet<string>): string[] {
+  return Object.keys(obj).filter((key) => !allowed.has(key));
+}
+
+function validateSingleRule(raw: unknown, index: number): { rule?: ReactionRule; errors: string[] } {
+  const prefix = `rules[${index}]`;
+  const errors: string[] = [];
+
+  if (!isRecord(raw)) {
+    return { errors: [`${prefix}: rule must be an object`] };
+  }
+
+  for (const key of findUnknownKeys(raw, ALLOWED_RULE_KEYS)) {
+    errors.push(`${prefix}: unknown key "${key}"`);
+  }
+
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  if (!RULE_ID_REGEX.test(id)) {
+    errors.push(`${prefix}.id: must be a lowercase slug (a-z, 0-9, -, _)`);
+  }
+
+  if (typeof raw.cooldownMinutes !== 'number' || !Number.isFinite(raw.cooldownMinutes) || raw.cooldownMinutes < 0) {
+    errors.push(`${prefix}.cooldownMinutes: must be a non-negative finite number`);
+  }
+
+  let validatedWhen: ReactionRule['when'] | null = null;
+  if (!isRecord(raw.when)) {
+    errors.push(`${prefix}.when: must be an object`);
+  } else {
+    for (const key of findUnknownKeys(raw.when, ALLOWED_WHEN_KEYS)) {
+      errors.push(`${prefix}.when: unknown key "${key}"`);
+    }
+
+    const category = raw.when.category;
+    if (typeof category !== 'string' || !RULE_CATEGORY_SET.has(category)) {
+      errors.push(`${prefix}.when.category: must be one of ${RULE_CATEGORIES.join(', ')}`);
+    }
+
+    const minutes = raw.when.minutes;
+    if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) {
+      errors.push(`${prefix}.when.minutes: must be a positive finite number`);
+    }
+
+    if (raw.when.onChange !== undefined && typeof raw.when.onChange !== 'boolean') {
+      errors.push(`${prefix}.when.onChange: must be a boolean if provided`);
+    }
+
+    if (
+      typeof category === 'string' &&
+      RULE_CATEGORY_SET.has(category) &&
+      typeof minutes === 'number' &&
+      Number.isFinite(minutes) &&
+      minutes > 0 &&
+      (raw.when.onChange === undefined || typeof raw.when.onChange === 'boolean')
+    ) {
+      validatedWhen = {
+        category: category as RuleCategory,
+        minutes,
+        ...(raw.when.onChange !== undefined ? { onChange: raw.when.onChange } : {}),
+      };
+    }
+  }
+
+  let validatedThen: ReactionRule['then'] | null = null;
+  if (!isRecord(raw.then)) {
+    errors.push(`${prefix}.then: must be an object`);
+  } else {
+    for (const key of findUnknownKeys(raw.then, ALLOWED_THEN_KEYS)) {
+      errors.push(`${prefix}.then: unknown key "${key}"`);
+    }
+
+    const animation = raw.then.animation;
+    if (typeof animation !== 'string' || !ANIMATION_SET.has(animation)) {
+      errors.push(`${prefix}.then.animation: must be one of ${ANIMATION_STATES.join(', ')}`);
+    }
+
+    const say = typeof raw.then.say === 'string' ? raw.then.say.trim() : '';
+    if (!say || say.length > MAX_RULE_SAY_LENGTH) {
+      errors.push(`${prefix}.then.say: must be a non-empty string up to ${MAX_RULE_SAY_LENGTH} chars`);
+    }
+
+    if (
+      typeof animation === 'string' &&
+      ANIMATION_SET.has(animation) &&
+      say.length > 0 &&
+      say.length <= MAX_RULE_SAY_LENGTH
+    ) {
+      validatedThen = {
+        animation: animation as AnimationState,
+        say,
+      };
+    }
+  }
+
+  if (errors.length > 0 || !validatedWhen || !validatedThen) {
+    return { errors };
+  }
+
+  return {
+    rule: {
+      id,
+      when: validatedWhen,
+      then: validatedThen,
+      cooldownMinutes: raw.cooldownMinutes as number,
+    },
+    errors: [],
+  };
+}
+
+/**
+ * Strictly validates a parsed JSON array of data-only reaction rules.
+ * Rejects unknown keys, invalid types, non-enum animations, duplicate IDs,
+ * and negative cooldowns. Never executes code or shell commands.
+ */
+export function validateRules(raw: unknown): RulesValidationResult {
+  if (!Array.isArray(raw)) {
+    return { valid: false, errors: ['rules: root value must be an array'] };
+  }
+
+  const errors: string[] = [];
+  const rules: ReactionRule[] = [];
+  const seenIds = new Set<string>();
+
+  for (let i = 0; i < raw.length; i += 1) {
+    const result = validateSingleRule(raw[i], i);
+    if (result.errors.length > 0) {
+      errors.push(...result.errors);
+      continue;
+    }
+    if (result.rule) {
+      if (seenIds.has(result.rule.id)) {
+        errors.push(`rules[${i}].id: duplicate rule id "${result.rule.id}"`);
+        continue;
+      }
+      seenIds.add(result.rule.id);
+      rules.push(result.rule);
+    }
+  }
+
+  if (errors.length > 0) {
+    return { valid: false, errors };
+  }
+  return { valid: true, rules };
 }

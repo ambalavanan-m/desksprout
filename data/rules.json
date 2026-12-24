@@ -1,0 +1,38 @@
+[
+  {
+    "id": "deep-focus",
+    "when": {
+      "category": "coding",
+      "minutes": 30
+    },
+    "then": {
+      "animation": "glasses",
+      "say": "Deep focus!"
+    },
+    "cooldownMinutes": 60
+  },
+  {
+    "id": "take-a-break",
+    "when": {
+      "category": "any",
+      "minutes": 50
+    },
+    "then": {
+      "animation": "stretch",
+      "say": "Time for a quick stretch?"
+    },
+    "cooldownMinutes": 60
+  },
+  {
+    "id": "sleepy-idle",
+    "when": {
+      "category": "idle",
+      "minutes": 5
+    },
+    "then": {
+      "animation": "yawn",
+      "say": "Zzz... resting a bit."
+    },
+    "cooldownMinutes": 30
+  }
+]

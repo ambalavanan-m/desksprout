@@ -1,5 +1,12 @@
 import { ipcMain } from 'electron';
-import { AppSettings, COMMUNITY_LINKS, ExternalLinkKey, PetState } from '../shared/types';
+import {
+  AppSettings,
+  COMMUNITY_LINKS,
+  Contributor,
+  DailySummaryEntry,
+  ExternalLinkKey,
+  PetState,
+} from '../shared/types';
 import { sanitizeSettingsPatch } from '../shared/validation';
 
 export interface IpcHandlersDeps {
@@ -12,6 +19,9 @@ export interface IpcHandlersDeps {
   setConsent: (accepted: boolean) => PetState;
   openSettings: () => void;
   togglePause: () => boolean;
+  getRecentSummary: (days: number) => DailySummaryEntry[];
+  getDefaultExclusions: () => string[];
+  getContributors: () => Contributor[];
   openExternalLink: (key: ExternalLinkKey) => void;
 }
 
@@ -69,6 +79,19 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
 
   ipcMain.handle('tracking:togglePause', () => {
     return deps.togglePause();
+  });
+
+  ipcMain.handle('summary:getRecent', (_event, days: unknown) => {
+    const parsed = typeof days === 'number' && Number.isFinite(days) ? days : 7;
+    return deps.getRecentSummary(parsed);
+  });
+
+  ipcMain.handle('exclusions:getDefaults', () => {
+    return deps.getDefaultExclusions();
+  });
+
+  ipcMain.handle('contributors:get', () => {
+    return deps.getContributors();
   });
 
   ipcMain.handle('links:openExternal', (_event, key: unknown) => {

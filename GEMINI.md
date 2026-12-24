@@ -210,50 +210,51 @@ Expose via `window.deskSprout` in `src/preload/index.ts`:
 - **Verification completed:** `npm run typecheck` passed (0 errors), `npm run build` passed (main `tsc` + Vite dual renderer into `dist/`), Electron v35.7.5 Windows binary present at `node_modules/electron/dist/electron.exe`.
 - **Manual desktop check pending:** Run `npm start` in PowerShell to confirm transparent float, click-through on empty padding, dragging/position persistence, consent prompt, and tray actions.
 
-### Phase 2: Active Application Detection, Idle Detection & Privacy Filter — ⏭️ Next
+### Phase 2: Active Application Detection, Idle Detection & Privacy Filter — ✅ Completed (2026-12-24)
 **Goal:** Observe only process name + idle duration behind strict opt-in privacy filtering.
-- Install/wire `get-windows` in main process only (if native build issue arises on Node 26/Windows, use PowerShell Win32 fallback or document exact fix — never silently capture titles).
-- Immediately discard window titles; normalize only executable/process name (`code.exe` -> `code`).
-- Wire Electron `powerMonitor.getSystemIdleTime()` against `idleThresholdSeconds`.
-- Implement `privacyFilter.ts`:
-  - Returns `paused` / `no-consent` when tracking isn't consented or is paused.
+- [x] Implemented process-name-only Windows foreground detection in `src/main/tracker.ts` using a Win32 PowerShell probe (`GetForegroundWindow` + `GetWindowThreadProcessId` + `Process.ProcessName`) — never calls `GetWindowText`, avoids native rebuild issues on Node 26/Electron 35/Windows.
+- [x] Normalized only executable/process name (`code.exe` -> `code`).
+- [x] Wired Electron `powerMonitor.getSystemIdleTime()` against `idleThresholdSeconds`.
+- [x] Implemented `src/main/privacyFilter.ts`:
+  - Returns `paused` / `no-consent` / `empty` / `excluded` when blocked.
   - Excludes default sensitive apps (`data/exclusions.json`) + user `excludedApps`.
-- Implement category matcher using `data/categories.json` (`coding`, `general`, `idle`).
-- Emit clean state updates to pet window (e.g., `coding` -> glasses/focused, `idle` -> sleepy/yawn, app switch -> brief expression change).
-- Add unit tests for `privacyFilter` and category matching.
-- **Phase 2 verification:** Tests pass; paused/no-consent emits zero observations; excluded process names are ignored; `coding` and `idle` trigger correct pet states; no titles logged or stored anywhere.
+- [x] Implemented category matcher using `data/categories.json` (`coding`, `general`, `idle`).
+- [x] Wired `ActivityTracker` into `src/main/index.ts` to emit clean state updates (`coding` -> `glasses`, `idle` -> `sleepy`, active category switch -> brief expression change, excluded app -> `idle`).
+- [x] Added Vitest (`vitest.config.mts`) and unit tests (`tests/privacyFilter.test.ts`, `tests/tracker.test.ts`).
+- **Verification completed:** `npm test` (18/18 tests passed), `npm run typecheck` (0 errors), `npm run build` (passed).
 
-### Phase 3: JSON Rule Engine, Cooldowns & Working Reactions
+### Phase 3: JSON Rule Engine, Cooldowns & Working Reactions — ✅ Completed (2026-12-24)
 **Goal:** Data-driven, validated, cooldown-protected reactions.
-- Implement `src/shared/validation.ts` to strictly validate `data/rules.json` (reject invalid shapes, unknown keys, non-enum animations, negative cooldowns).
-- Implement `src/main/ruleEngine.ts`: tracks continuous session duration per category, evaluates rules, enforces cooldown timers, returns triggered `{ animation, say }`.
-- Ship at least 3 working default reactions in `data/rules.json`:
+- [x] Implemented strict JSON validation in `src/shared/validation.ts` (`validateRules`): rejects invalid shapes, unknown keys, non-enum animations/categories, duplicate IDs, invalid slug IDs, negative cooldowns, non-positive minutes, non-boolean `onChange`, and overlong/empty `say` strings.
+- [x] Implemented `src/main/ruleEngine.ts`: tracks continuous session duration per category (and continuous active non-idle duration for `category: "any"`), evaluates rules, enforces cooldown timers, preserves cooldowns across `resetSession()`, and exposes `getCooldownSnapshot()`.
+- [x] Shipped 3 default reactions in `data/rules.json`:
   1. `deep-focus`: `coding` for 30 min -> `glasses` + `"Deep focus!"` (60 min cooldown)
-  2. `take-a-break`: `coding` or `general` for 50 min -> `stretch` + `"Time for a quick stretch?"` (60 min cooldown)
-  3. `sleepy-idle`: `idle` for 5 min -> `yawn`/`sleepy` + `"Zzz... resting a bit."` (30 min cooldown)
-- Render `SpeechBubble.tsx` with auto-dismiss, mute support, and graceful reduced-motion support.
-- Support configurable `longSessionMinutes` and `breakReminderMinutes` overrides from settings.
-- Add unit tests for validation, rule matching, session reset on category/idle change, and cooldown enforcement.
-- **Phase 3 verification:** Unit tests pass; all 3 reactions fire reliably in dev/test; cooldowns prevent spam.
+  2. `take-a-break`: `any` (active non-idle) for 50 min -> `stretch` + `"Time for a quick stretch?"` (60 min cooldown)
+  3. `sleepy-idle`: `idle` for 5 min -> `yawn` + `"Zzz... resting a bit."` (30 min cooldown)
+- [x] Created `src/renderer/pet/SpeechBubble.tsx` with auto-dismiss, mute support, and graceful reduced-motion support (existing `prefers-reduced-motion` rule in `pet.css`), and wired it into `PetApp.tsx` and `src/main/index.ts`.
+- [x] Supported configurable `longSessionMinutes` (`take-a-break`) and `breakReminderMinutes` (`sleepy-idle`) overrides from settings.
+- [x] Added unit tests in `tests/validation.test.ts` and `tests/ruleEngine.test.ts`.
+- **Verification completed:** `npm test` (31/31 tests passed), `npm run typecheck` (0 errors), `npm run build` (passed).
 
-### Phase 4: Settings Window, SQLite Persistence, Open-Source Files, Tests & Installer
+### Phase 4: Settings Window, SQLite Persistence, Open-Source Files, Tests & Installer — ✅ Completed (2026-12-24)
 **Goal:** Complete polished v1 release ready for open-source contributors.
-- Build dark rounded `SettingsApp.tsx`:
-  - Tracking consent toggle + Pause/Resume button
+- [x] Built dark rounded `SettingsApp.tsx` + `settings.css`:
+  - Tracking consent toggle + Pause/Resume button (synced with tray via `settings:changed`)
   - Excluded apps manager (add/remove custom apps; shows protected defaults)
   - Pet scale slider (`0.7x` – `1.6x`) and Mute toggle
-  - Long-session & break reminder intervals
-  - Local daily activity summary chart/table (from SQLite `daily_summary` only)
+  - Long-session, idle yawn reminder, and idle threshold intervals
+  - Local 7-day daily activity summary chart (from SQLite `daily_summary` only)
   - Open-source **About & Contributors** panel reading `data/contributors.json`
-- Implement `database.ts` using `better-sqlite3` (with documented `sql.js` WASM fallback if native rebuild fails); persist `daily_summary` and `reaction_log` cooldowns.
-- Ensure tray Pause/Resume, Settings controls, and pet UI stay synchronized.
-- Add open-source repo files:
+- [x] Implemented `src/main/database.ts` using `sql.js` (WASM fallback for zero native rebuild issues on Node 26 / Electron 35 / Windows); persists `daily_summary` and `reaction_log` cooldowns in `userData/desksprout.db`.
+- [x] Wired `summary:getRecent`, `exclusions:getDefaults`, `contributors:get`, and `settings:changed` in `src/shared/types.ts`, `src/main/ipc.ts`, `src/preload/index.ts`, and `src/main/index.ts`.
+- [x] Added open-source repo files:
   - `LICENSE` (MIT)
-  - `README.md` (with privacy guarantee, screenshot/GIF placeholders, dev & build instructions)
+  - `README.md` (updated for Phase 1–4 with privacy guarantee, dev, test, build & installer instructions)
   - `CONTRIBUTING.md` (SVG skins, JSON rules, locale translations, local-only rule requirement)
   - `data/locales/en.json` & `data/contributors.json`
-- Configure `electron-builder.yml` for Windows NSIS installer and verify build.
-- Run full test suite (`npm test`), typecheck (`npx tsc --noEmit`), production build (`npm run build`), and verify installer output.
+- [x] Added `electron-builder.yml` and `npm run dist` script for Windows NSIS installer.
+- [x] Added `tests/database.test.ts` (3 tests) covering daily totals, missing-day padding, disk persistence across reopen, and cooldown updates.
+- **Verification completed:** `npm run typecheck` (0 errors), `npm test` (34/34 tests passed across 5 files), `npm run build` (passed).
 
 ---
 

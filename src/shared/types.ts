@@ -1,12 +1,71 @@
-export type AnimationState =
-  | 'idle'
-  | 'coding'
-  | 'glasses'
-  | 'sleepy'
-  | 'yawn'
-  | 'stretch'
-  | 'wave'
-  | 'happy';
+export const ANIMATION_STATES = [
+  'idle',
+  'coding',
+  'glasses',
+  'sleepy',
+  'yawn',
+  'stretch',
+  'wave',
+  'happy',
+] as const;
+
+export type AnimationState = (typeof ANIMATION_STATES)[number];
+
+export const ACTIVITY_CATEGORIES = ['coding', 'general', 'idle'] as const;
+
+export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
+
+export const RULE_CATEGORIES = ['coding', 'general', 'idle', 'any'] as const;
+
+export type RuleCategory = (typeof RULE_CATEGORIES)[number];
+
+export interface RuleCondition {
+  category: RuleCategory;
+  minutes: number;
+  onChange?: boolean;
+}
+
+export interface RuleAction {
+  animation: AnimationState;
+  say: string;
+}
+
+export interface ReactionRule {
+  id: string;
+  when: RuleCondition;
+  then: RuleAction;
+  cooldownMinutes: number;
+}
+
+export interface TriggeredReaction {
+  ruleId: string;
+  animation: AnimationState;
+  say: string;
+  triggeredAt: number;
+}
+
+export type PrivacySkipReason = 'no-consent' | 'paused' | 'excluded' | 'empty';
+
+export interface ActivityObservation {
+  category: ActivityCategory;
+  processName: string | null;
+  idleSeconds: number;
+  timestamp: number;
+}
+
+export interface DailySummaryEntry {
+  day: string;
+  coding: number;
+  general: number;
+  idle: number;
+}
+
+export interface Contributor {
+  name: string;
+  role: string;
+  note?: string;
+  url?: string;
+}
 
 export interface PetPosition {
   x: number | null;
@@ -69,10 +128,20 @@ export interface DeskSproutAPI {
   settings: {
     get: () => Promise<AppSettings>;
     update: (patch: Partial<AppSettings>) => Promise<AppSettings>;
+    onChanged: (cb: (settings: AppSettings) => void) => () => void;
     open: () => Promise<void>;
   };
   tracking: {
     togglePause: () => Promise<boolean>;
+  };
+  summary: {
+    getRecent: (days?: number) => Promise<DailySummaryEntry[]>;
+  };
+  exclusions: {
+    getDefaults: () => Promise<string[]>;
+  };
+  contributors: {
+    get: () => Promise<Contributor[]>;
   };
   links: {
     openExternal: (key: ExternalLinkKey) => Promise<void>;

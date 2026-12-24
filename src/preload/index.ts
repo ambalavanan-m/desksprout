@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { AppSettings, DeskSproutAPI, ExternalLinkKey, PetState } from '../shared/types';
+import {
+  AppSettings,
+  Contributor,
+  DailySummaryEntry,
+  DeskSproutAPI,
+  ExternalLinkKey,
+  PetState,
+} from '../shared/types';
 
 const api: DeskSproutAPI = {
   pet: {
@@ -35,6 +42,15 @@ const api: DeskSproutAPI = {
     update: (patch: Partial<AppSettings>) => {
       return ipcRenderer.invoke('settings:update', patch) as Promise<AppSettings>;
     },
+    onChanged: (cb: (settings: AppSettings) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, settings: AppSettings) => {
+        cb(settings);
+      };
+      ipcRenderer.on('settings:changed', listener);
+      return () => {
+        ipcRenderer.removeListener('settings:changed', listener);
+      };
+    },
     open: () => {
       return ipcRenderer.invoke('settings:open') as Promise<void>;
     },
@@ -42,6 +58,21 @@ const api: DeskSproutAPI = {
   tracking: {
     togglePause: () => {
       return ipcRenderer.invoke('tracking:togglePause') as Promise<boolean>;
+    },
+  },
+  summary: {
+    getRecent: (days?: number) => {
+      return ipcRenderer.invoke('summary:getRecent', days) as Promise<DailySummaryEntry[]>;
+    },
+  },
+  exclusions: {
+    getDefaults: () => {
+      return ipcRenderer.invoke('exclusions:getDefaults') as Promise<string[]>;
+    },
+  },
+  contributors: {
+    get: () => {
+      return ipcRenderer.invoke('contributors:get') as Promise<Contributor[]>;
     },
   },
   links: {
