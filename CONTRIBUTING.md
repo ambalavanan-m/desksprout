@@ -34,6 +34,50 @@ npm start
   - `cooldownMinutes`: non-negative number
 - Unknown keys and invalid types are rejected automatically.
 
+#### Example Reaction Rules (Copy-Paste Ready)
+
+```json
+[
+  {
+    "id": "hydration-reminder",
+    "when": {
+      "category": "any",
+      "minutes": 45
+    },
+    "then": {
+      "animation": "stretch",
+      "say": "Time for a quick sip of water!"
+    },
+    "cooldownMinutes": 45
+  },
+  {
+    "id": "eye-rest-20-20-20",
+    "when": {
+      "category": "coding",
+      "minutes": 20
+    },
+    "then": {
+      "animation": "glasses",
+      "say": "20-20-20 rule: look 20 feet away for 20 seconds!"
+    },
+    "cooldownMinutes": 20
+  },
+  {
+    "id": "welcome-back-wave",
+    "when": {
+      "category": "general",
+      "minutes": 1,
+      "onChange": true
+    },
+    "then": {
+      "animation": "wave",
+      "say": "Welcome back! Ready when you are."
+    },
+    "cooldownMinutes": 15
+  }
+]
+```
+
 ### 3. Add Translations
 - Copy `data/locales/en.json` to `data/locales/<code>.json` (e.g., `es.json`, `fr.json`).
 - Keep keys identical to `en.json`.
