@@ -16,6 +16,18 @@
 
 ---
 
+## Preview
+
+| Desktop Pet | Custom Avatar & Gear |
+| :---: | :---: |
+| <img src="assets/pet-desktop.png" alt="DeskSprout Pet on Desktop" width="400" /> | <img src="assets/pet-goggles.png" alt="DeskSprout Avatar with Glasses" width="400" /> |
+
+| Opt-In Consent Card | Settings Window |
+| :---: | :---: |
+| <img src="assets/consent-card.png" alt="Opt-In Consent Card" width="400" /> | <img src="assets/settings-daylight.png" alt="DeskSprout Settings Window" width="400" /> |
+
+---
+
 ## Privacy First
 
 DeskSprout keeps you company **without watching you**:
@@ -107,7 +119,7 @@ and includes only the English Electron locale to reduce the installer download.
 
 ```text
 DeskSprout/
-├── assets/                 # Emerald squircle logo.svg, wordmark, icon.png, tray-icon.png, icon.ico
+├── assets/                 # Emerald squircle logo.svg, wordmark, icon.png, tray-icon.png, icon.ico & preview screenshots
 ├── data/                   # Bundled categories, exclusions, rules, contributors, locales
 ├── src/
 │   ├── main/
