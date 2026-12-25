@@ -20,7 +20,7 @@
 
 | Desktop Pet | Custom Avatar & Gear |
 | :---: | :---: |
-| <img src="assets/pet-desktop.png" alt="DeskSprout Pet on Desktop" width="400" /> | <img src="assets/pet-goggles.png" alt="DeskSprout Avatar with Glasses" width="400" /> |
+| <img src="assets/pet-desktop.png" alt="DeskSprout Pet on Desktop" width="400" /> | <img src="assets/pet-with-goggles-desktop.png" alt="DeskSprout Avatar with Glasses" width="400" /> |
 
 | Opt-In Consent Card | Settings Window |
 | :---: | :---: |
