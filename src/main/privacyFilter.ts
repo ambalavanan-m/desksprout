@@ -65,7 +65,7 @@ export function normalizeProcessName(raw: string | null | undefined): string {
   if (!trimmed) return '';
   const segments = trimmed.split(/[\\/]/);
   const base = segments[segments.length - 1] ?? '';
-  return base.trim().toLowerCase().replace(/\.exe$/i, '');
+  return base.trim().toLowerCase().replace(/\.exe\.*$/i, '');
 }
 
 export function getDefaultExcludedApps(data?: ExclusionsData): string[] {

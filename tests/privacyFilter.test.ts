@@ -13,6 +13,9 @@ describe('normalizeProcessName', () => {
     expect(normalizeProcessName('C:\\Program Files\\Microsoft VS Code\\Code.exe')).toBe('code');
     expect(normalizeProcessName('/usr/bin/bitwarden')).toBe('bitwarden');
     expect(normalizeProcessName('  KeePassXC.EXE  ')).toBe('keepassxc');
+    expect(normalizeProcessName('BITWARDEN.EXE')).toBe('bitwarden');
+    expect(normalizeProcessName('BITWARDEN.EXE...')).toBe('bitwarden');
+    
   });
 
   it('returns empty string for null, undefined, or blank input', () => {
@@ -86,7 +89,7 @@ describe('checkPrivacyFilter', () => {
         trackingConsent: true,
         trackingPaused: false,
         processName: 'SecretBank.exe',
-        userExcludedApps: ['secretbank'],
+        userExcludedApps: ['sEcRetBaNk'],
       })
     ).toEqual({ allowed: false, reason: 'excluded' });
   });
