@@ -1,0 +1,35 @@
+{
+  "app": {
+    "name": "DeskSprout",
+    "tagline": "100% ઑફલાઇન ડેસ્કટોપ પેટ",
+    "localOnly": "ફક્ત લોકલ"
+  },
+  "tray": {
+    "showPet": "પેટ બતાવો",
+    "hidePet": "પેટ છુપાવો",
+    "pauseTracking": "ટ્રેકિંગ થોભાવો",
+    "resumeTracking": "ટ્રેકિંગ ફરી શરૂ કરો",
+    "settings": "સેટિંગ્સ...",
+    "quit": "DeskSprout બંધ કરો"
+  },
+  "reactions": {
+    "deepFocus": "ઊંડું ફોકસ!",
+    "takeABreak": "થોડો સ્ટ્રેચ કરવાનો સમય?",
+    "sleepyIdle": "Zzz... થોડો આરામ કરું છું.",
+    "paused": "થોભાવેલ છે.",
+    "resumed": "પાછો આવી ગયો!",
+    "trackingOn": "વાહ! ટ્રેકિંગ ચાલુ છે.",
+    "trackingOff": "બરાબર, શાંત રહીશ!"
+  },
+  "settings": {
+    "title": "DeskSprout",
+    "subtitle": "100% ઑફલાઇન ડેસ્કટોપ પેટ",
+    "privacySection": "પ્રાઇવસી અને ટ્રેકિંગ",
+    "appearanceSection": "દેખાવ (Appearance)",
+    "remindersSection": "સેશન અને બ્રેક રિમાઇન્ડર",
+    "exclusionsSection": "બાકાત રાખેલ એપ્સ",
+    "activitySection": "લોકલ એક્ટિવિટી સારાંશ",
+    "communitySection": "કોમ્યુનિટી",
+    "aboutSection": "પરિચય અને યોગદાનકર્તાઓ"
+  }
+}
