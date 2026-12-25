@@ -381,6 +381,14 @@ body,
   animation: float-zzz 2.4s ease-in-out infinite;
 }
 
+.sprout-sparkles {
+  animation: sparkle-twinkle 1.6s ease-in-out infinite;
+}
+
+.sprout-mug-steam {
+  animation: steam-rise 2.2s ease-in-out infinite;
+}
+
 @keyframes breathe {
   0%, 100% {
     transform: translateY(0) scaleY(1);
@@ -446,6 +454,28 @@ body,
   }
 }
 
+@keyframes sparkle-twinkle {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes steam-rise {
+  0%, 100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateY(-2.5px);
+  }
+}
+
 @keyframes bubble-pop {
   from {
     opacity: 0;
@@ -463,6 +493,8 @@ body,
   .sprout-eyes,
   .sprout-arm-right,
   .sprout-zzz,
+  .sprout-sparkles,
+  .sprout-mug-steam,
   .speech-bubble {
     animation: none !important;
   }
