@@ -7,6 +7,7 @@ interface SproutSvgProps {
 
 export const SproutSvg: React.FC<SproutSvgProps> = ({ animation }) => {
   const showGlasses = animation === 'glasses' || animation === 'coding';
+  const showCoffeeMug = animation === 'coding';
   const isSleepy = animation === 'sleepy' || animation === 'yawn';
   const isHappy = animation === 'happy' || animation === 'wave';
 
@@ -40,6 +41,10 @@ export const SproutSvg: React.FC<SproutSvgProps> = ({ animation }) => {
         <linearGradient id="leafRightGrad" x1="100%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stopColor="#a9ec8e" />
           <stop offset="100%" stopColor="#58b962" />
+        </linearGradient>
+        <linearGradient id="mugGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#fffdf7" />
+          <stop offset="100%" stopColor="#e2e8f0" />
         </linearGradient>
       </defs>
 
@@ -94,6 +99,14 @@ export const SproutSvg: React.FC<SproutSvgProps> = ({ animation }) => {
             strokeLinejoin="round"
           />
         </g>
+
+        {/* Subtle leaf sparkles when happy or waving */}
+        {isHappy && (
+          <g className="sprout-sparkles" fill="#fde68a" stroke="#ca8a04" strokeWidth="0.9" strokeLinejoin="round">
+            <path d="M36 18 L37.8 22.2 L42 24 L37.8 25.8 L36 30 L34.2 25.8 L30 24 L34.2 22.2 Z" />
+            <path d="M106 16 L107.4 19.2 L110.6 20.6 L107.4 22 L106 25.2 L104.6 22 L101.4 20.6 L104.6 19.2 Z" />
+          </g>
+        )}
 
         {/* Left & right tiny arms */}
         <path
@@ -200,6 +213,38 @@ export const SproutSvg: React.FC<SproutSvgProps> = ({ animation }) => {
             <path d="M67 68 L73 68" stroke="#243a29" strokeWidth="2.4" />
             <path d="M40 66 L47 67" stroke="#243a29" strokeWidth="2" strokeLinecap="round" />
             <path d="M93 67 L100 66" stroke="#243a29" strokeWidth="2" strokeLinecap="round" />
+          </g>
+        )}
+
+        {/* Tiny steaming coffee mug during coding sessions */}
+        {showCoffeeMug && (
+          <g className="sprout-coffee-mug">
+            <path
+              d="M27 81 Q33 77 33 83 Q33 89 27 86"
+              fill="none"
+              stroke="#475569"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            <rect
+              x="14"
+              y="78"
+              width="14"
+              height="13"
+              rx="3"
+              fill="url(#mugGrad)"
+              stroke="#475569"
+              strokeWidth="1.8"
+            />
+            <circle cx="21" cy="84.5" r="2.2" fill="#34d399" />
+            <path
+              className="sprout-mug-steam"
+              d="M18 75 Q16.5 71 18.5 68 M23 75 Q21.5 71 23.5 68"
+              fill="none"
+              stroke="#cbd5e1"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
           </g>
         )}
 
