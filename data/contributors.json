@@ -10,5 +10,11 @@
     "role": "Core Maintainer",
     "note": "Maintains the core codebase, implements new features, and ensures the project runs smoothly.",
     "url": "https://github.com/nikesh-murugappan"
+  },
+  {
+    "name": "Het Sakariya",
+    "role": "Documentation Contributor",
+    "note": "Added clean desktop preview screenshots and improved README visual documentation.",
+    "url": "https://github.com/hetsakariya0111-gi"
   }
 ]
