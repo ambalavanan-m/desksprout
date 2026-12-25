@@ -2,19 +2,30 @@
   "description": "Default sensitive apps excluded from DeskSprout local observation. Process names are matched case-insensitively with or without a .exe suffix.",
   "passwordManagers": [
     "1password",
+    "authy",
     "bitwarden",
+    "dashlane",
+    "enpass",
+    "enteauth",
     "keepass",
     "keepassxc",
-    "dashlane",
+    "keeperpasswordmanager",
     "lastpass",
-    "protonpass",
-    "enpass",
     "nordpass",
+    "protonauthenticator",
+    "protonpass",
     "roboform"
   ],
   "finance": [
-    "quicken",
+    "electrum",
+    "exodus",
     "gnucash",
-    "ledger"
+    "homebank",
+    "kmymoney",
+    "ledger",
+    "ledger live",
+    "moneymanagerex",
+    "quicken",
+    "trezor-suite"
   ]
 }
