@@ -13,7 +13,7 @@ export const HumanAvatarSvg: React.FC<HumanAvatarSvgProps> = ({
   config,
 }) => {
   const { skinTone, hairStyle, hairColor, outfitColor, accessory } = config;
-  const showZzz = animation === 'sleepy' || animation === 'yawn';
+  const showZzz = animation === 'sleepy' || animation === 'yawn' || animation === 'low-battery';
   const showGlasses =
     accessory === 'glasses' || animation === 'glasses' || animation === 'coding';
   const showHeadphones = accessory === 'headphones';

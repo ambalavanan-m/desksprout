@@ -7,7 +7,7 @@ interface PetSvgProps {
 
 export const KittySvg: React.FC<PetSvgProps> = ({ animation }) => {
   const showGlasses = animation === 'glasses' || animation === 'coding';
-  const showZzz = animation === 'sleepy' || animation === 'yawn';
+  const showZzz = animation === 'sleepy' || animation === 'yawn' || animation === 'low-battery';
   const isHappy = animation === 'happy' || animation === 'wave';
 
   return (
