@@ -52,6 +52,7 @@ DeskSprout keeps you company **without watching you**:
   - **Hide-until-reminder mode** (default ON): the pet stays hidden until a task reminder, focus timer, or reaction rule fires, then walks in from the left edge, pauses to remind, and walks out to the right.
 - **Top Floating Island (Dynamic Island Style)**
   - Transparent, borderless pill with **auto-minimize** (window blur, `Escape`, or configurable mouse-leave delay) and selectable position (**Top Left**, **Top Center**, **Top Right**).
+  - Choose a target display for the Pet and Island; saved pet placement follows the selected monitor and recovers when displays are unplugged or their resolution/scaling changes.
   - **Quick Pet toggle** to show/hide the pet anytime.
   - **Instant Local File Search** over user-selected folders (defaulting to Desktop, Documents, Downloads) with **native Windows file & software icons** via `app.getFileIcon`.
   - **Now Playing Media Controls** via Windows SMTC (title, artist, play/pause, previous, next).

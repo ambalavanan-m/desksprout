@@ -1,7 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { validateRules } from '../src/shared/validation';
+import { sanitizeSettingsPatch, validateRules } from '../src/shared/validation';
+
+describe('sanitizeSettingsPatch display targets', () => {
+  it('accepts primary and numeric display IDs while rejecting invalid IDs', () => {
+    expect(sanitizeSettingsPatch({ petDisplayId: 'primary', islandDisplayId: '-12345' })).toEqual({
+      petDisplayId: 'primary',
+      islandDisplayId: '-12345',
+    });
+    expect(sanitizeSettingsPatch({ petDisplayId: '../display', islandDisplayId: '' })).toEqual({});
+  });
+});
 
 describe('validateRules', () => {
   it('validates the bundled data/rules.json with the 3 default reactions', () => {

@@ -3,6 +3,7 @@ import {
   AppSettings,
   Contributor,
   DailySummaryEntry,
+  DisplayOption,
   DeskSproutAPI,
   ExternalLinkKey,
   FileSearchResult,
@@ -162,6 +163,12 @@ const api: DeskSproutAPI = {
   settings: {
     get: () => {
       return ipcRenderer.invoke('settings:get') as Promise<AppSettings>;
+    },
+    getDisplays: () => ipcRenderer.invoke('settings:getDisplays') as Promise<DisplayOption[]>,
+    onDisplaysChanged: (cb: (displays: DisplayOption[]) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, displays: DisplayOption[]) => cb(displays);
+      ipcRenderer.on('displays:changed', listener);
+      return () => ipcRenderer.removeListener('displays:changed', listener);
     },
     update: (patch: Partial<AppSettings>) => {
       return ipcRenderer.invoke('settings:update', patch) as Promise<AppSettings>;

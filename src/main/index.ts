@@ -7,6 +7,7 @@ import {
   AppSettings,
   COMMUNITY_LINKS,
   Contributor,
+  DisplayOption,
   ExternalLinkKey,
   FileSearchResult,
   MediaCommand,
@@ -30,8 +31,17 @@ import { ActivityTracker, DEFAULT_POLL_INTERVAL_MS } from './tracker';
 import { AppTray } from './tray';
 import { AppUpdater } from './updater';
 import { createIslandWindow, setIslandExpandedBounds } from './windows/islandWindow';
-import { PET_HEIGHT, PET_WIDTH, clampPositionToDisplays, createPetWindow } from './windows/petWindow';
+import {
+  PET_HEIGHT,
+  PET_WIDTH,
+  clampPositionToDisplay,
+  clampPositionToDisplays,
+  createPetWindow,
+  getDefaultPetPosition,
+  resolveDisplay,
+} from './windows/petWindow';
 import { createSettingsWindow } from './windows/settingsWindow';
+import { stripWin32TitleBar } from './windows/win32Borderless';
 
 const REACTION_BUBBLE_MS = 6000;
 const STATUS_BUBBLE_MS = 3500;
@@ -374,6 +384,22 @@ function broadcastSettings(): void {
   appTray?.updateMenu(settings.trackingPaused, petVisible, settings.locale);
 }
 
+function getDisplayOptions(): DisplayOption[] {
+  const primaryId = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((display, index) => ({
+    id: String(display.id),
+    label: display.id === primaryId ? 'Primary display' : `Display ${index + 1}`,
+    isPrimary: display.id === primaryId,
+    scaleFactor: display.scaleFactor,
+  }));
+}
+
+function broadcastDisplayOptions(): void {
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.webContents.send('displays:changed', getDisplayOptions());
+  }
+}
+
 function broadcastMediaState(state: MediaState): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('media:stateChanged', state);
@@ -403,7 +429,8 @@ function stopWalkAnimation(): void {
 
 function ensurePetWindow(): BrowserWindow {
   if (!petWindow || petWindow.isDestroyed()) {
-    petWindow = createPetWindow(store.get().petPosition);
+    const settings = store.get();
+    petWindow = createPetWindow(settings.petPosition, settings.petDisplayId);
     petWindow.on('closed', () => {
       petWindow = null;
     });
@@ -414,9 +441,10 @@ function ensurePetWindow(): BrowserWindow {
 function showPet(): void {
   stopWalkAnimation();
   const win = ensurePetWindow();
-  const saved = store.get().petPosition;
+  const settings = store.get();
+  const saved = settings.petPosition;
   if (saved.x !== null && saved.y !== null) {
-    const clamped = clampPositionToDisplays(saved.x, saved.y);
+    const clamped = clampPositionToDisplay(saved.x, saved.y, resolveDisplay(settings.petDisplayId));
     win.setPosition(clamped.x, clamped.y, false);
   }
   win.showInactive();
@@ -437,12 +465,12 @@ function syncIslandWindow(): void {
   const s = store.get();
   if (s.islandEnabled) {
     if (!islandWindow || islandWindow.isDestroyed()) {
-      islandWindow = createIslandWindow(s.islandPosition);
+      islandWindow = createIslandWindow(s.islandPosition, s.islandDisplayId);
       islandWindow.on('closed', () => {
         islandWindow = null;
       });
     } else {
-      setIslandExpandedBounds(islandWindow, islandExpandedState, s.islandPosition);
+      setIslandExpandedBounds(islandWindow, islandExpandedState, s.islandPosition, s.islandDisplayId);
       islandWindow.showInactive();
     }
   } else if (islandWindow && !islandWindow.isDestroyed()) {
@@ -498,7 +526,8 @@ function triggerWalkReminder(
   const win = ensurePetWindow();
   stopWalkAnimation();
 
-  const area = screen.getPrimaryDisplay().workArea;
+  const activeDisplay = resolveDisplay(store.get().petDisplayId);
+  const area = activeDisplay.workArea;
   const startX = area.x - PET_WIDTH;
   const restX = Math.round(area.x + (area.width - PET_WIDTH) / 2);
   const exitX = area.x + area.width + 20;
@@ -531,7 +560,7 @@ function triggerWalkReminder(
           const fallbackX = Math.round(area.x + area.width - PET_WIDTH - 24);
           const pos =
             saved.x !== null && saved.y !== null
-              ? clampPositionToDisplays(saved.x, saved.y)
+              ? clampPositionToDisplay(saved.x, saved.y, activeDisplay)
               : { x: fallbackX, y };
           win.setPosition(pos.x, pos.y, false);
           petVisible = true;
@@ -714,7 +743,20 @@ function togglePause(): boolean {
 
 function updateSettings(patch: Partial<AppSettings>): AppSettings {
   const prev = store.get();
-  const updated = store.update(patch);
+  let settingsPatch = patch;
+  if (patch.petDisplayId !== undefined && patch.petDisplayId !== prev.petDisplayId) {
+    settingsPatch = {
+      ...patch,
+      petPosition: getDefaultPetPosition(resolveDisplay(patch.petDisplayId)),
+    };
+  }
+  const updated = store.update(settingsPatch);
+  if (patch.petDisplayId !== undefined && patch.petDisplayId !== prev.petDisplayId) {
+    const position = updated.petPosition;
+    if (petWindow && !petWindow.isDestroyed() && position.x !== null && position.y !== null) {
+      petWindow.setPosition(position.x, position.y, false);
+    }
+  }
   if (!updated.trackingConsent || updated.trackingPaused) {
     clearBriefExpressionTimer();
     lastCategory = null;
@@ -732,7 +774,10 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   if (patch.islandEnabled !== undefined && patch.islandEnabled !== prev.islandEnabled) {
     syncIslandWindow();
   }
-  if (patch.islandPosition !== undefined && patch.islandPosition !== prev.islandPosition) {
+  if (
+    (patch.islandPosition !== undefined && patch.islandPosition !== prev.islandPosition) ||
+    (patch.islandDisplayId !== undefined && patch.islandDisplayId !== prev.islandDisplayId)
+  ) {
     syncIslandWindow();
   }
   if (patch.theme !== undefined || patch.glassyUi !== undefined) {
@@ -831,6 +876,7 @@ async function initApp(): Promise<void> {
 
   registerIpcHandlers({
     getSettings: () => store.get(),
+    getDisplays: getDisplayOptions,
     updateSettings,
     getPetState: buildPetState,
     setIgnoreMouseEvents: (ignore: boolean) => {
@@ -847,8 +893,18 @@ async function initApp(): Promise<void> {
     savePetPosition: (x: number, y: number) => {
       if (!petWindow || petWindow.isDestroyed()) return;
       const clamped = clampPositionToDisplays(x, y);
+      const display = screen.getDisplayMatching({
+        x: clamped.x,
+        y: clamped.y,
+        width: PET_WIDTH,
+        height: PET_HEIGHT,
+      });
       petWindow.setPosition(clamped.x, clamped.y, false);
-      store.update({ petPosition: clamped });
+      store.update({
+        petPosition: clamped,
+        petDisplayId: display.id === screen.getPrimaryDisplay().id ? 'primary' : String(display.id),
+      });
+      broadcastSettings();
     },
     setConsent: (accepted: boolean) => {
       store.update({
@@ -910,7 +966,8 @@ async function initApp(): Promise<void> {
     setIslandExpanded: (expanded: boolean) => {
       islandExpandedState = expanded;
       if (islandWindow && !islandWindow.isDestroyed()) {
-        setIslandExpandedBounds(islandWindow, expanded, store.get().islandPosition);
+        const settings = store.get();
+        setIslandExpandedBounds(islandWindow, expanded, settings.islandPosition, settings.islandDisplayId);
       }
     },
     searchFiles: async (term: string) => {
@@ -978,7 +1035,7 @@ async function initApp(): Promise<void> {
     },
   });
 
-  petWindow = createPetWindow(store.get().petPosition);
+  petWindow = createPetWindow(store.get().petPosition, store.get().petDisplayId);
   petWindow.on('closed', () => {
     petWindow = null;
   });
@@ -992,6 +1049,45 @@ async function initApp(): Promise<void> {
   }
 
   syncIslandWindow();
+
+  const recoverWindowPlacement = () => {
+    const settings = store.get();
+    if (petWindow && !petWindow.isDestroyed()) {
+      if (walkPhase !== 'none') {
+        stopWalkAnimation();
+        currentBubbleText = null;
+        currentAnimation = 'idle';
+      }
+      const target = resolveDisplay(settings.petDisplayId);
+      const targetIsConnected =
+        settings.petDisplayId === 'primary' ||
+        screen.getAllDisplays().some((display) => String(display.id) === settings.petDisplayId);
+      const saved = settings.petPosition;
+      const pos =
+        targetIsConnected && saved.x !== null && saved.y !== null
+          ? clampPositionToDisplay(saved.x, saved.y, target)
+          : getDefaultPetPosition(target);
+      petWindow.setPosition(pos.x, pos.y, false);
+      stripWin32TitleBar(petWindow);
+      if (targetIsConnected && (pos.x !== saved.x || pos.y !== saved.y)) {
+        store.update({ petPosition: pos });
+      }
+      if (petVisible && !petWindow.isVisible()) petWindow.showInactive();
+      broadcastPetState();
+    }
+    if (islandWindow && !islandWindow.isDestroyed()) {
+      setIslandExpandedBounds(
+        islandWindow,
+        islandExpandedState,
+        settings.islandPosition,
+        settings.islandDisplayId
+      );
+    }
+    broadcastDisplayOptions();
+  };
+  screen.on('display-added', recoverWindowPlacement);
+  screen.on('display-removed', recoverWindowPlacement);
+  screen.on('display-metrics-changed', recoverWindowPlacement);
 
   appTray = new AppTray(
     {

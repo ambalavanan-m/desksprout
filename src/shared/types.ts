@@ -171,6 +171,13 @@ export interface PetPosition {
   y: number | null;
 }
 
+export interface DisplayOption {
+  id: string;
+  label: string;
+  isPrimary: boolean;
+  scaleFactor: number;
+}
+
 export interface AppSettings {
   trackingConsent: boolean;
   trackingPaused: boolean;
@@ -178,6 +185,7 @@ export interface AppSettings {
   muted: boolean;
   petScale: number;
   petPosition: PetPosition;
+  petDisplayId: string;
   idleThresholdSeconds: number;
   longSessionMinutes: number;
   breakReminderMinutes: number;
@@ -188,6 +196,7 @@ export interface AppSettings {
   stickerPack: StickerPack;
   islandEnabled: boolean;
   islandPosition: IslandPosition;
+  islandDisplayId: string;
   islandAutoMinimizeMs: number;
   searchFolders: string[];
   autoUpdateEnabled: boolean;
@@ -207,6 +216,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   muted: false,
   petScale: 1.0,
   petPosition: { x: null, y: null },
+  petDisplayId: 'primary',
   idleThresholdSeconds: 180,
   longSessionMinutes: 50,
   breakReminderMinutes: 5,
@@ -217,6 +227,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   stickerPack: 'botanical',
   islandEnabled: true,
   islandPosition: 'top-center',
+  islandDisplayId: 'primary',
   islandAutoMinimizeMs: 1500,
   searchFolders: [],
   autoUpdateEnabled: true,
@@ -315,6 +326,8 @@ export interface DeskSproutAPI {
   };
   settings: {
     get: () => Promise<AppSettings>;
+    getDisplays: () => Promise<DisplayOption[]>;
+    onDisplaysChanged: (cb: (displays: DisplayOption[]) => void) => () => void;
     update: (patch: Partial<AppSettings>) => Promise<AppSettings>;
     onChanged: (cb: (settings: AppSettings) => void) => () => void;
     open: () => Promise<void>;

@@ -4,6 +4,7 @@ import {
   COMMUNITY_LINKS,
   Contributor,
   DailySummaryEntry,
+  DisplayOption,
   ExternalLinkKey,
   FileSearchResult,
   MediaCommand,
@@ -19,6 +20,7 @@ import { sanitizeSettingsPatch } from '../shared/validation';
 
 export interface IpcHandlersDeps {
   getSettings: () => AppSettings;
+  getDisplays: () => DisplayOption[];
   updateSettings: (patch: Partial<AppSettings>) => AppSettings;
   getPetState: () => PetState;
   setIgnoreMouseEvents: (ignore: boolean) => void;
@@ -213,6 +215,7 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   });
 
   ipcMain.handle('settings:get', () => deps.getSettings());
+  ipcMain.handle('settings:getDisplays', () => deps.getDisplays());
 
   ipcMain.handle('settings:update', (_event, patch: unknown) => {
     const clean = sanitizeSettingsPatch(patch);

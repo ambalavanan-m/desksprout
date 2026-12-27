@@ -7,6 +7,7 @@ import {
   COMMUNITY_LINKS,
   Contributor,
   DailySummaryEntry,
+  DisplayOption,
   IslandPosition,
   PetId,
   RULE_CATEGORIES,
@@ -188,6 +189,7 @@ export const SettingsApp: React.FC = () => {
   const [summaries, setSummaries] = useState<DailySummaryEntry[]>([]);
   const [contributors, setContributors] = useState<Contributor[]>([]);
   const [defaultFolders, setDefaultFolders] = useState<string[]>([]);
+  const [displays, setDisplays] = useState<DisplayOption[]>([]);
   const [rules, setRules] = useState<ReactionRule[]>([]);
   const [updater, setUpdater] = useState<UpdaterState | null>(null);
   const [importStatus, setImportStatus] = useState<string | null>(null);
@@ -232,7 +234,8 @@ export const SettingsApp: React.FC = () => {
       window.deskSprout.updater.getState(),
       window.deskSprout.rules.list(),
       window.deskSprout.theme.getEffective(),
-    ]).then(([s, defaults, recent, contribs, folders, upd, loadedRules, effectiveTheme]) => {
+      window.deskSprout.settings.getDisplays(),
+    ]).then(([s, defaults, recent, contribs, folders, upd, loadedRules, effectiveTheme, availableDisplays]) => {
       setSettings(s);
       setDefaultExclusions(defaults);
       setSummaries(recent);
@@ -240,16 +243,19 @@ export const SettingsApp: React.FC = () => {
       setDefaultFolders(folders);
       setUpdater(upd);
       setRules(loadedRules);
+      setDisplays(availableDisplays);
       applyTheme(effectiveTheme, s.glassyUi);
     });
 
     const unsubSettings = window.deskSprout.settings.onChanged((next) => setSettings(next));
     const unsubUpdater = window.deskSprout.updater.onStateChange((next) => setUpdater(next));
     const unsubTheme = window.deskSprout.theme.onChanged((t) => applyTheme(t.effectiveTheme, t.glassyUi));
+    const unsubDisplays = window.deskSprout.settings.onDisplaysChanged(setDisplays);
     return () => {
       unsubSettings();
       unsubUpdater();
       unsubTheme();
+      unsubDisplays();
     };
   }, []);
 
@@ -653,6 +659,29 @@ export const SettingsApp: React.FC = () => {
           </div>
         )}
 
+        <div className="row">
+          <div>
+            <strong>{t('ui.petDisplay')}</strong>
+            <p className="muted">{t('ui.petDisplayDescription')}</p>
+          </div>
+          <select
+            className="text-input"
+            style={{ width: 'auto' }}
+            value={settings.petDisplayId}
+            onChange={(e) => void update({ petDisplayId: e.target.value })}
+          >
+            <option value="primary">{t('ui.primaryDisplay')}</option>
+            {settings.petDisplayId !== 'primary' && !displays.some((display) => display.id === settings.petDisplayId) && (
+              <option value={settings.petDisplayId}>{t('ui.disconnectedDisplay')}</option>
+            )}
+            {displays.filter((display) => !display.isPrimary).map((display) => (
+              <option key={display.id} value={display.id}>
+                {display.label} ({Math.round(display.scaleFactor * 100)}%)
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div className="row" style={{ marginTop: 12 }}>
           <div>
             <strong>{t('ui.stickerPack')}</strong>
@@ -758,6 +787,29 @@ export const SettingsApp: React.FC = () => {
             {ISLAND_POS_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>
                 {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>{t('ui.islandDisplay')}</strong>
+            <p className="muted">{t('ui.islandDisplayDescription')}</p>
+          </div>
+          <select
+            className="text-input"
+            style={{ width: 'auto' }}
+            value={settings.islandDisplayId}
+            onChange={(e) => void update({ islandDisplayId: e.target.value })}
+          >
+            <option value="primary">{t('ui.primaryDisplay')}</option>
+            {settings.islandDisplayId !== 'primary' && !displays.some((display) => display.id === settings.islandDisplayId) && (
+              <option value={settings.islandDisplayId}>{t('ui.disconnectedDisplay')}</option>
+            )}
+            {displays.filter((display) => !display.isPrimary).map((display) => (
+              <option key={display.id} value={display.id}>
+                {display.label} ({Math.round(display.scaleFactor * 100)}%)
               </option>
             ))}
           </select>
