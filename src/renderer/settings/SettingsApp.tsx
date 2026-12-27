@@ -23,6 +23,8 @@ import { KittySvg } from '../pet/pets/KittySvg';
 import { RobotSvg } from '../pet/pets/RobotSvg';
 import { SproutSvg } from '../pet/SproutSvg';
 import '../shared/themes.css';
+import { useTranslation } from '../shared/useTranslation';
+import { normalizeLocale } from '../../shared/i18n';
 
 const PET_OPTIONS: Array<{ id: PetId; label: string }> = [
   { id: 'sprout', label: 'Sprout' },
@@ -119,24 +121,35 @@ const SETTINGS_TABS: Array<{ id: SettingsTabId; label: string; icon: React.React
   },
 ];
 
+const TAB_LABEL_KEYS: Record<SettingsTabId, string> = {
+  general: 'ui.tabGeneral',
+  appearance: 'ui.tabAppearance',
+  island: 'ui.tabIsland',
+  privacy: 'ui.tabPrivacy',
+  rules: 'ui.tabRules',
+  activity: 'ui.tabActivity',
+  about: 'ui.tabAbout',
+};
+
 const SETTINGS_SEARCH_ENTRIES: Array<{
   label: string;
+  labelKey: string;
   keywords: string;
   tab: SettingsTabId;
   target: string;
 }> = [
-  { label: 'Theme and Glassy UI', keywords: 'theme color appearance glass blur', tab: 'appearance', target: 'settings-themes' },
-  { label: 'Pet, avatar and stickers', keywords: 'pet character avatar skin hair outfit accessories stickers import image', tab: 'appearance', target: 'settings-pet' },
-  { label: 'Pet size, mute and visibility', keywords: 'scale size speech mute hide reminder walk', tab: 'appearance', target: 'settings-pet' },
-  { label: 'Floating island position', keywords: 'top island position minimize delay', tab: 'island', target: 'settings-island' },
-  { label: 'Focus timer and search folders', keywords: 'pomodoro focus break folders file search', tab: 'island', target: 'settings-island' },
-  { label: 'Startup and keyboard shortcuts', keywords: 'launch login startup hotkey shortcut alt space', tab: 'general', target: 'settings-general' },
-  { label: 'Automatic updates', keywords: 'update github releases version', tab: 'general', target: 'settings-updates' },
-  { label: 'Tracking consent and pause', keywords: 'privacy tracking opt in pause resume', tab: 'privacy', target: 'settings-privacy' },
-  { label: 'Excluded apps', keywords: 'privacy process password banking exclusion', tab: 'privacy', target: 'settings-exclusions' },
-  { label: 'Custom reaction rules', keywords: 'rule reaction message animation cooldown', tab: 'rules', target: 'settings-rules' },
-  { label: 'Activity summary and data controls', keywords: 'activity history export clear database summary', tab: 'activity', target: 'settings-activity' },
-  { label: 'Contributors and community', keywords: 'about contributors discord community', tab: 'about', target: 'settings-about' },
+  { label: 'Theme and Glassy UI', labelKey: 'ui.searchTheme', keywords: 'theme color appearance glass blur', tab: 'appearance', target: 'settings-themes' },
+  { label: 'Pet, avatar and stickers', labelKey: 'ui.searchPets', keywords: 'pet character avatar skin hair outfit accessories stickers import image', tab: 'appearance', target: 'settings-pet' },
+  { label: 'Pet size, mute and visibility', labelKey: 'ui.searchPetOptions', keywords: 'scale size speech mute hide reminder walk', tab: 'appearance', target: 'settings-pet' },
+  { label: 'Floating island position', labelKey: 'ui.searchIsland', keywords: 'top island position minimize delay', tab: 'island', target: 'settings-island' },
+  { label: 'Focus timer and search folders', labelKey: 'ui.searchFocus', keywords: 'pomodoro focus break folders file search', tab: 'island', target: 'settings-island' },
+  { label: 'Startup and keyboard shortcuts', labelKey: 'ui.searchStartup', keywords: 'launch login startup hotkey shortcut alt space', tab: 'general', target: 'settings-general' },
+  { label: 'Automatic updates', labelKey: 'ui.searchUpdates', keywords: 'update github releases version', tab: 'general', target: 'settings-updates' },
+  { label: 'Tracking consent and pause', labelKey: 'ui.searchTracking', keywords: 'privacy tracking opt in pause resume', tab: 'privacy', target: 'settings-privacy' },
+  { label: 'Excluded apps', labelKey: 'ui.searchExclusions', keywords: 'privacy process password banking exclusion', tab: 'privacy', target: 'settings-exclusions' },
+  { label: 'Custom reaction rules', labelKey: 'ui.searchRules', keywords: 'rule reaction message animation cooldown', tab: 'rules', target: 'settings-rules' },
+  { label: 'Activity summary and data controls', labelKey: 'ui.searchActivity', keywords: 'activity history export clear database summary', tab: 'activity', target: 'settings-activity' },
+  { label: 'Contributors and community', labelKey: 'ui.searchCommunity', keywords: 'about contributors discord community', tab: 'about', target: 'settings-about' },
 ];
 
 function formatDuration(totalSeconds: number): string {
@@ -147,11 +160,12 @@ function formatDuration(totalSeconds: number): string {
   return rem > 0 ? `${hours}h ${rem}m` : `${hours}h`;
 }
 
-function formatDayLabel(day: string): string {
+function formatDayLabel(day: string, locale: string): string {
   const parts = day.split('-').map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return day;
   const date = new Date(parts[0], parts[1] - 1, parts[2]);
-  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const dateLocale = locale === 'hi' ? 'hi-IN' : locale === 'gu' ? 'gu-IN' : 'en-US';
+  return date.toLocaleDateString(dateLocale, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function normalizeExclusionInput(raw: string): string {
@@ -168,6 +182,7 @@ const PetPreview: React.FC<{ id: PetId; avatarConfig: AvatarConfig }> = ({ id, a
 };
 
 export const SettingsApp: React.FC = () => {
+  const { t, locale } = useTranslation();
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [defaultExclusions, setDefaultExclusions] = useState<string[]>([]);
   const [summaries, setSummaries] = useState<DailySummaryEntry[]>([]);
@@ -300,7 +315,7 @@ export const SettingsApp: React.FC = () => {
       .replace(/[^a-z0-9_-]+/g, '-')
       .replace(/^-+|-+$/g, '');
     if (!slug || !ruleSay.trim()) {
-      setRuleStatus('Please enter a rule name and message.');
+      setRuleStatus(t('ui.ruleNameMessageRequired'));
       return;
     }
     const nextRules: ReactionRule[] = [
@@ -317,9 +332,9 @@ export const SettingsApp: React.FC = () => {
       setRules(res.rules);
       setRuleId('');
       setRuleSay('');
-      setRuleStatus('Rule saved.');
+      setRuleStatus(t('ui.ruleSaved'));
     } else {
-      setRuleStatus(res.errors?.join('; ') ?? 'Could not save rule.');
+      setRuleStatus(res.errors?.join('; ') ?? t('ui.couldNotSaveRule'));
     }
   };
 
@@ -328,7 +343,7 @@ export const SettingsApp: React.FC = () => {
     const res = await window.deskSprout.rules.save(nextRules);
     if (res.ok && res.rules) {
       setRules(res.rules);
-      setRuleStatus('Rule removed.');
+      setRuleStatus(t('ui.ruleRemoved'));
     }
   };
 
@@ -349,7 +364,7 @@ export const SettingsApp: React.FC = () => {
   if (!settings) {
     return (
       <div className="settings-shell">
-        <p className="muted">Loading settings...</p>
+        <p className="muted">{t('ui.loadingSettings')}</p>
       </div>
     );
   }
@@ -361,10 +376,23 @@ export const SettingsApp: React.FC = () => {
           <SproutLogoIcon size={38} />
           <div>
             <h1>DeskSprout</h1>
-            <p className="subtitle">Lightweight desktop pet &bull; v0.2.1</p>
+            <p className="subtitle">{t('app.tagline')} &bull; v0.2.1</p>
           </div>
         </div>
-        <span className="privacy-badge">Local-First</span>
+        <label className="language-picker">
+          <span>{t('ui.language')}</span>
+          <select
+            className="text-input"
+            aria-label={t('ui.language')}
+            value={settings.locale}
+            onChange={(event) => void update({ locale: normalizeLocale(event.target.value) })}
+          >
+            <option value="en">{t('ui.english')}</option>
+            <option value="hi">{t('ui.hindi')}</option>
+            <option value="gu">{t('ui.gujarati')}</option>
+          </select>
+        </label>
+        <span className="privacy-badge">{t('ui.localFirst')}</span>
       </header>
 
       <div className="settings-layout">
@@ -385,13 +413,13 @@ export const SettingsApp: React.FC = () => {
                     setSettingsSearch('');
                   }
                 }}
-                placeholder="Find a setting..."
-                aria-label="Find a setting"
+                placeholder={t('ui.findSetting')}
+                aria-label={t('ui.findSetting')}
                 aria-controls="settings-search-results"
               />
             </label>
             {settingsSearch.trim() && (
-              <div className="settings-search-results" id="settings-search-results" role="group" aria-label="Settings search results">
+              <div className="settings-search-results" id="settings-search-results" role="group" aria-label={t('ui.settingsSearchResults')}>
                 {searchResults.length > 0 ? searchResults.map((result) => (
                   <button
                     type="button"
@@ -403,17 +431,17 @@ export const SettingsApp: React.FC = () => {
                       setSettingsSearch('');
                     }}
                   >
-                    <span>{result.label}</span>
-                    <small>{SETTINGS_TABS.find((tab) => tab.id === result.tab)?.label}</small>
+                    <span>{t(result.labelKey)}</span>
+                    <small>{t(TAB_LABEL_KEYS[result.tab])}</small>
                   </button>
-                )) : <p className="settings-search-empty">No matching settings</p>}
+                )) : <p className="settings-search-empty">{t('ui.noMatchingSettings')}</p>}
               </div>
             )}
           </div>
           <nav
             className="settings-tabs"
             role="tablist"
-            aria-label="Settings sections"
+            aria-label={t('ui.settingsSections')}
             aria-orientation={compactNav ? 'horizontal' : 'vertical'}
           >
             {SETTINGS_TABS.map((tab, index) => (
@@ -431,11 +459,11 @@ export const SettingsApp: React.FC = () => {
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">{tab.icon}</svg>
-                <span>{tab.label}</span>
+                <span>{t(TAB_LABEL_KEYS[tab.id])}</span>
               </button>
             ))}
           </nav>
-          <p className="sidebar-note">Your settings stay on this device.</p>
+          <p className="sidebar-note">{t('ui.yourSettingsStayLocal')}</p>
         </aside>
 
         <main
@@ -446,7 +474,7 @@ export const SettingsApp: React.FC = () => {
           tabIndex={0}
         >
       <section className="card" id="settings-themes" hidden={activeTab !== 'appearance'}>
-        <h2>Themes &amp; Glassy UI</h2>
+        <h2>{t('ui.themesGlassy')}</h2>
         <div className="theme-grid">
           {THEME_OPTIONS.map((t) => (
             <button
@@ -463,7 +491,7 @@ export const SettingsApp: React.FC = () => {
         <div className="row" style={{ marginTop: 12 }}>
           <div>
             <strong>Glassy UI</strong>
-            <p className="muted">Translucent frosted-glass styling across Settings, Island, and Pet bubbles.</p>
+            <p className="muted">{t('ui.glassyDescription')}</p>
           </div>
           <label className="switch">
             <input
@@ -477,7 +505,7 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       <section className="card" id="settings-pet" hidden={activeTab !== 'appearance'}>
-        <h2>Custom Pets &amp; Stickers</h2>
+        <h2>{t('ui.customPetsStickers')}</h2>
         <div className="pet-grid">
           {PET_OPTIONS.map((pet) => (
             <button
@@ -497,7 +525,7 @@ export const SettingsApp: React.FC = () => {
             className={`pet-option ${settings.selectedPet === 'custom' ? 'active' : ''}`}
             onClick={async () => {
               const res = await window.deskSprout.pet.importCustomPet();
-              if (res.ok) setImportStatus('Custom pet imported!');
+              if (res.ok) setImportStatus(t('ui.customPetImported'));
               else if (res.error) setImportStatus(res.error);
             }}
           >
@@ -519,7 +547,7 @@ export const SettingsApp: React.FC = () => {
             </div>
             <div className="avatar-controls">
               <div className="avatar-row">
-                <span className="group-label">Skin</span>
+                <span className="group-label">{t('ui.skin')}</span>
                 <div className="swatch-row">
                   {SKIN_TONES.map((tone) => (
                     <button
@@ -536,7 +564,7 @@ export const SettingsApp: React.FC = () => {
                 </div>
               </div>
               <div className="avatar-row">
-                <span className="group-label">Hair</span>
+                <span className="group-label">{t('ui.hair')}</span>
                 <select
                   className="text-input"
                   style={{ width: 'auto' }}
@@ -570,7 +598,7 @@ export const SettingsApp: React.FC = () => {
                 </div>
               </div>
               <div className="avatar-row">
-                <span className="group-label">Outfit</span>
+                <span className="group-label">{t('ui.outfit')}</span>
                 <div className="swatch-row">
                   {OUTFIT_COLORS.map((color) => (
                     <button
@@ -587,7 +615,7 @@ export const SettingsApp: React.FC = () => {
                 </div>
               </div>
               <div className="avatar-row">
-                <span className="group-label">Gear</span>
+                <span className="group-label">{t('ui.gear')}</span>
                 <select
                   className="text-input"
                   style={{ width: 'auto' }}
@@ -611,7 +639,7 @@ export const SettingsApp: React.FC = () => {
         )}
         {settings.selectedPet === 'custom' && (
           <div className="row">
-            <span className="muted">Using your custom imported image.</span>
+            <span className="muted">{t('ui.usingCustomImage')}</span>
             <button
               type="button"
               className="pill-btn small"
@@ -620,15 +648,15 @@ export const SettingsApp: React.FC = () => {
                 void window.deskSprout.pet.clearCustomPet();
               }}
             >
-              Reset to Sprout
+              {t('ui.resetToSprout')}
             </button>
           </div>
         )}
 
         <div className="row" style={{ marginTop: 12 }}>
           <div>
-            <strong>SVG Sticker Pack</strong>
-            <p className="muted">Custom vector mood badges next to your pet during reactions.</p>
+            <strong>{t('ui.stickerPack')}</strong>
+            <p className="muted">{t('ui.stickerDescription')}</p>
           </div>
           <select
             className="text-input"
@@ -646,8 +674,8 @@ export const SettingsApp: React.FC = () => {
 
         <div className="row">
           <div>
-            <strong>Pet size ({settings.petScale.toFixed(1)}x)</strong>
-            <p className="muted">Scale your pet from 0.7x to 1.6x.</p>
+            <strong>{t('ui.petSize', { scale: settings.petScale.toFixed(1) })}</strong>
+            <p className="muted">{t('ui.scaleDescription')}</p>
           </div>
           <input
             type="range"
@@ -661,8 +689,8 @@ export const SettingsApp: React.FC = () => {
 
         <div className="row">
           <div>
-            <strong>Mute speech bubbles</strong>
-            <p className="muted">Hide text popups while keeping animations active.</p>
+            <strong>{t('ui.muteSpeech')}</strong>
+            <p className="muted">{t('ui.muteDescription')}</p>
           </div>
           <label className="switch">
             <input
@@ -676,8 +704,8 @@ export const SettingsApp: React.FC = () => {
 
         <div className="row">
           <div>
-            <strong>Hide pet until reminder</strong>
-            <p className="muted">Pet walks in from left to right when a task, focus timer, or rule reminds you.</p>
+            <strong>{t('ui.hideUntilReminder')}</strong>
+            <p className="muted">{t('ui.hideReminderDescription')}</p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <button
@@ -685,7 +713,7 @@ export const SettingsApp: React.FC = () => {
               className="pill-btn small"
               onClick={() => void window.deskSprout.pet.triggerWalkPreview()}
             >
-              Preview Walk-In
+              {t('ui.previewWalkIn')}
             </button>
             <label className="switch">
               <input
@@ -700,11 +728,11 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       <section className="card" id="settings-island" hidden={activeTab !== 'island'}>
-        <h2>Top Island, Focus Timer &amp; File Search</h2>
+        <h2>{t('ui.floatingIsland')}</h2>
         <div className="row">
           <div>
             <strong>Show top quick-access island</strong>
-            <p className="muted">Auto-minimizes when you click outside or move your cursor away.</p>
+            <p className="muted">{t('ui.islandDescription')}</p>
           </div>
           <label className="switch">
             <input
@@ -719,7 +747,7 @@ export const SettingsApp: React.FC = () => {
         <div className="row">
           <div>
             <strong>Island position</strong>
-            <p className="muted">Choose where the floating pill sits along the top edge.</p>
+            <p className="muted">{t('ui.islandPositionDescription')}</p>
           </div>
           <select
             className="text-input"
@@ -738,7 +766,7 @@ export const SettingsApp: React.FC = () => {
         <div className="row">
           <div>
             <strong>Auto-minimize delay ({(settings.islandAutoMinimizeMs / 1000).toFixed(1)}s)</strong>
-            <p className="muted">Time after mouse leaves the expanded island before it collapses.</p>
+            <p className="muted">{t('ui.autoMinimizeDescription')}</p>
           </div>
           <input
             type="range"
@@ -753,7 +781,7 @@ export const SettingsApp: React.FC = () => {
         <div className="row">
           <div>
             <strong>Focus / Break minutes</strong>
-            <p className="muted">Pomodoro durations shown in the Island Focus tab.</p>
+            <p className="muted">{t('ui.pomodoroDescription')}</p>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <input
@@ -763,7 +791,7 @@ export const SettingsApp: React.FC = () => {
               max={120}
               value={settings.focusMinutes}
               onChange={(e) => void update({ focusMinutes: Number(e.target.value) })}
-              title="Focus minutes"
+              title={t('ui.focusMinutes')}
             />
             <input
               type="number"
@@ -772,14 +800,14 @@ export const SettingsApp: React.FC = () => {
               max={60}
               value={settings.focusBreakMinutes}
               onChange={(e) => void update({ focusBreakMinutes: Number(e.target.value) })}
-              title="Break minutes"
+              title={t('ui.breakMinutes')}
             />
           </div>
         </div>
 
         <div className="chip-group">
           <div className="card-head-row">
-            <span className="group-label">Search folders</span>
+            <span className="group-label">{t('ui.searchFolders')}</span>
             <button
               type="button"
               className="pill-btn small"
@@ -789,7 +817,7 @@ export const SettingsApp: React.FC = () => {
                 await update({ searchFolders: [...settings.searchFolders, picked] });
               }}
             >
-              + Add Folder
+              {t('ui.addFolder')}
             </button>
           </div>
           <div className="chips">
@@ -816,11 +844,11 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       <section className="card" id="settings-general" hidden={activeTab !== 'general'}>
-        <h2>Startup &amp; Global Hotkeys</h2>
+        <h2>{t('ui.startupHotkeys')}</h2>
         <div className="row">
           <div>
             <strong>Launch on Windows startup</strong>
-            <p className="muted">Start DeskSprout automatically when you sign in (packaged app).</p>
+            <p className="muted">{t('ui.startupDescription')}</p>
           </div>
           <label className="switch">
             <input
@@ -835,7 +863,7 @@ export const SettingsApp: React.FC = () => {
           <div>
             <strong>Enable global hotkeys</strong>
             <p className="muted">
-              <code>Alt+Space</code> opens Island &bull; <code>Alt+P</code> toggles Pet.
+              <code>Alt+Space</code> {t('ui.hotkeysDescription').split(' • ')[0]} &bull; <code>Alt+P</code> {t('ui.hotkeysDescription').split(' • ')[1]}.
             </p>
           </div>
           <label className="switch">
@@ -850,11 +878,11 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       <section className="card" id="settings-privacy" hidden={activeTab !== 'privacy'}>
-        <h2>Privacy &amp; Tracking</h2>
+        <h2>{t('ui.privacyTracking')}</h2>
         <div className="row">
           <div>
-            <strong>Opt-in tracking</strong>
-            <p className="muted">Reads active process name &amp; idle time only. Never captures window titles or keystrokes.</p>
+            <strong>{t('ui.trackingConsent')}</strong>
+            <p className="muted">{t('ui.localOnlyTracking')}</p>
           </div>
           <label className="switch">
             <input
@@ -873,27 +901,27 @@ export const SettingsApp: React.FC = () => {
         </div>
         <div className="row">
           <div>
-            <strong>Pause reactions</strong>
-            <p className="muted">Temporarily pause activity tracking (synced with system tray).</p>
+            <strong>{t('ui.pauseReactions')}</strong>
+            <p className="muted">{t('ui.pauseDescription')}</p>
           </div>
           <button
             type="button"
             className={`pill-btn ${settings.trackingPaused ? 'active' : ''}`}
             onClick={() => void window.deskSprout.tracking.togglePause()}
           >
-            {settings.trackingPaused ? 'Resume' : 'Pause'}
+            {settings.trackingPaused ? t('ui.resume') : t('ui.pause')}
           </button>
         </div>
       </section>
 
       <section className="card" id="settings-rules" hidden={activeTab !== 'rules'}>
         <h2>Custom Reaction Rules</h2>
-        <p className="muted section-desc">Data-only JSON rules stored locally. No scripts or external code allowed.</p>
+        <p className="muted section-desc">{t('ui.rulesDescription')}</p>
         <form className="rule-form" onSubmit={(e) => void handleAddRule(e)}>
           <input
             type="text"
             className="text-input"
-            placeholder="rule-id (e.g. hydrate)"
+            placeholder={t('ui.ruleIdPlaceholder')}
             value={ruleId}
             onChange={(e) => setRuleId(e.target.value)}
           />
@@ -913,7 +941,7 @@ export const SettingsApp: React.FC = () => {
             max={240}
             value={ruleMinutes}
             onChange={(e) => setRuleMinutes(Number(e.target.value))}
-            title="Minutes"
+            title={t('ui.minutes')}
           />
           <select
             className="text-input"
@@ -931,17 +959,17 @@ export const SettingsApp: React.FC = () => {
             max={720}
             value={ruleCooldown}
             onChange={(e) => setRuleCooldown(Number(e.target.value))}
-            title="Cooldown minutes"
+            title={t('ui.cooldownMinutes')}
           />
           <input
             type="text"
             className="text-input rule-say-input"
-            placeholder="Reminder message..."
+            placeholder={t('ui.reminderMessagePlaceholder')}
             value={ruleSay}
             maxLength={160}
             onChange={(e) => setRuleSay(e.target.value)}
           />
-          <button type="submit" className="pill-btn small">Add Rule</button>
+          <button type="submit" className="pill-btn small">{t('ui.addRule')}</button>
         </form>
         {ruleStatus && <p className="muted" style={{ marginTop: 6 }}>{ruleStatus}</p>}
         <div className="chips" style={{ marginTop: 8 }}>
@@ -951,7 +979,7 @@ export const SettingsApp: React.FC = () => {
               <button
                 type="button"
                 className="chip-remove"
-                aria-label={`Remove ${r.id}`}
+                aria-label={t('ui.removeRule', { id: r.id })}
                 onClick={() => void handleDeleteRule(r.id)}
               >
                 &times;
@@ -962,22 +990,22 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       <section className="card" id="settings-exclusions" hidden={activeTab !== 'privacy'}>
-        <h2>Excluded Apps</h2>
+        <h2>{t('ui.excludedApps')}</h2>
         <form className="inline-form" onSubmit={(e) => void handleAddExclusion(e)}>
           <input
             type="text"
             className="text-input"
-            placeholder="Add app name (e.g. mybankapp)"
+            placeholder={t('ui.addAppPlaceholder')}
             value={newApp}
             onChange={(e) => setNewApp(e.target.value)}
             maxLength={100}
           />
-          <button type="submit" className="pill-btn">Add</button>
+          <button type="submit" className="pill-btn">{t('ui.add')}</button>
         </form>
         <div className="chip-group">
-          <span className="group-label">Your exclusions</span>
+          <span className="group-label">{t('ui.yourExclusions')}</span>
           {settings.excludedApps.length === 0 ? (
-            <p className="muted">No custom exclusions added yet.</p>
+            <p className="muted">{t('ui.noExclusions')}</p>
           ) : (
             <div className="chips">
               {settings.excludedApps.map((appName) => (
@@ -998,7 +1026,7 @@ export const SettingsApp: React.FC = () => {
           )}
         </div>
         <div className="chip-group">
-          <span className="group-label">Protected defaults</span>
+          <span className="group-label">{t('ui.protectedDefaults')}</span>
           <div className="chips">
             {defaultExclusions.map((appName) => (
               <span key={appName} className="chip protected">{appName}</span>
@@ -1009,10 +1037,10 @@ export const SettingsApp: React.FC = () => {
 
       <section className="card" id="settings-activity" hidden={activeTab !== 'activity'}>
         <div className="card-head-row">
-          <h2>Local Activity Summary &amp; Data</h2>
+          <h2>{t('ui.localActivitySummary')}</h2>
           <div style={{ display: 'flex', gap: 6 }}>
             <button type="button" className="pill-btn small" onClick={() => void refreshSummary()}>
-              Refresh
+              {t('ui.refresh')}
             </button>
             <button
               type="button"
@@ -1022,7 +1050,7 @@ export const SettingsApp: React.FC = () => {
                 if (res.ok && res.path) setDataStatus(`Exported to ${res.path}`);
               }}
             >
-              Export JSON
+              {t('ui.exportJson')}
             </button>
             <button
               type="button"
@@ -1030,25 +1058,25 @@ export const SettingsApp: React.FC = () => {
               onClick={async () => {
                 await window.deskSprout.data.clearHistory();
                 await refreshSummary();
-                setDataStatus('Activity history cleared.');
+                setDataStatus(t('ui.activityHistoryCleared'));
               }}
             >
-              Clear History
+              {t('ui.clearHistory')}
             </button>
           </div>
         </div>
         {dataStatus && <p className="muted" style={{ marginTop: 6 }}>{dataStatus}</p>}
         <div className="summary-legend" style={{ marginTop: 8 }}>
-          <span><i className="dot coding" /> Coding</span>
-          <span><i className="dot general" /> General</span>
-          <span><i className="dot idle" /> Idle</span>
+          <span><i className="dot coding" /> {t('ui.coding')}</span>
+          <span><i className="dot general" /> {t('ui.general')}</span>
+          <span><i className="dot idle" /> {t('ui.idle')}</span>
         </div>
         <div className="summary-list">
           {summaries.map((row) => {
             const total = row.coding + row.general + row.idle;
             return (
               <div key={row.day} className="summary-row">
-                <span className="summary-day">{formatDayLabel(row.day)}</span>
+                <span className="summary-day">{formatDayLabel(row.day, locale)}</span>
                 <div className="bar-track">
                   {row.coding > 0 && <div className="bar-seg coding" style={{ width: `${(row.coding / maxTotalSeconds) * 100}%` }} />}
                   {row.general > 0 && <div className="bar-seg general" style={{ width: `${(row.general / maxTotalSeconds) * 100}%` }} />}
@@ -1062,25 +1090,25 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       <section className="card" id="settings-updates" hidden={activeTab !== 'general'}>
-        <h2>Updates (GitHub Releases)</h2>
+        <h2>{t('ui.updatesTitle')}</h2>
         <div className="row">
           <div>
-            <strong>Automatic update checks on launch</strong>
+            <strong>{t('ui.autoUpdates')}</strong>
             <p className="muted">
-              Current: v{updater?.currentVersion ?? '0.2.1'} &bull;{' '}
+              {t('ui.currentVersion', { version: updater?.currentVersion ?? '0.2.1' })}{' '}
               {updater?.status === 'dev'
-                ? 'Disabled in dev mode'
+                ? t('ui.disabledDevMode')
                 : updater?.status === 'downloaded'
                   ? `v${updater.latestVersion} ready`
                   : updater?.status === 'downloading'
                     ? `Downloading (${updater.progress ?? 0}%)`
                     : updater?.status === 'up-to-date'
-                      ? 'Up to date'
+                      ? t('ui.upToDate')
                       : updater?.status === 'checking'
-                        ? 'Checking...'
+                        ? t('ui.checking')
                         : updater?.status === 'error'
-                          ? updater.error ?? 'Error'
-                          : 'Idle'}
+                          ? updater.error ?? t('ui.error')
+                          : t('ui.idle')}
             </p>
           </div>
           <label className="switch">
@@ -1093,14 +1121,14 @@ export const SettingsApp: React.FC = () => {
           </label>
         </div>
         <div className="row">
-          <span className="muted">Source: github.com/ambalavanan-m/desksprout</span>
+          <span className="muted">{t('ui.source')} github.com/ambalavanan-m/desksprout</span>
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               type="button"
               className="pill-btn small"
               onClick={async () => setUpdater(await window.deskSprout.updater.checkNow())}
             >
-              Check Now
+              {t('ui.checkNow')}
             </button>
             {updater?.status === 'downloaded' && (
               <button
@@ -1116,10 +1144,10 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       <section className="card" id="settings-about" hidden={activeTab !== 'about'}>
-        <h2>About &amp; Contributors</h2>
+        <h2>{t('ui.aboutContributors')}</h2>
         <div className="contributors-list">
           {contributors.length === 0 ? (
-            <p className="muted">No contributors listed yet.</p>
+            <p className="muted">{t('ui.contributorsEmpty')}</p>
           ) : (
             contributors.map((person) => (
               <div key={`${person.name}-${person.role}`} className="contributor-item">
@@ -1132,7 +1160,7 @@ export const SettingsApp: React.FC = () => {
         </div>
         <div className="row community-row">
           <div>
-            <strong>Community Discord</strong>
+            <strong>{t('ui.communityDiscord')}</strong>
             <p className="muted"><span className="link-url">{COMMUNITY_LINKS.discord}</span></p>
           </div>
           <button
@@ -1140,12 +1168,12 @@ export const SettingsApp: React.FC = () => {
             className="pill-btn"
             onClick={() => void window.deskSprout.links.openExternal('discord')}
           >
-            Join Discord
+            {t('ui.joinDiscord')}
           </button>
         </div>
       </section>
 
-      <p className="footer-note">DeskSprout &bull; MIT License &bull; Local-first desktop companion.</p>
+      <p className="footer-note">{t('ui.footer')}</p>
         </main>
       </div>
     </div>

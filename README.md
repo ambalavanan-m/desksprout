@@ -60,6 +60,7 @@ DeskSprout keeps you company **without watching you**:
   - 5 curated themes (**Emerald Dark**, **Daylight Light**, **Ocean Dusk**, **Sunset Blossom**, **Midnight Slate**) + **System** auto mode.
   - Toggleable **Glassy UI** frosted-glass styling synced live across Settings, Island, and Pet bubbles.
 - **Power Settings & Controls**
+  - **English, Hindi, and Gujarati UI** with live language switching in Settings and fallback to English for missing strings.
   - **Launch on Windows startup** toggle (packaged builds).
   - **Global hotkeys**: `Alt+Space` opens the Floating Island, `Alt+P` toggles the Pet.
   - **Custom Reaction Rules** builder in Settings (strictly validated data-only JSON saved to `userData/custom-rules.json`).
@@ -69,7 +70,7 @@ DeskSprout keeps you company **without watching you**:
 
 ## Tech Stack
 
-- **Runtime:** Electron (`35.x`) + `electron-updater`
+- **Runtime:** Electron (`45.x`) + `electron-updater`
 - **UI:** React 19, TypeScript, Vite 6, plain CSS + inline SVG icons/avatars/stickers
 - **Persistence:** `sql.js` (WASM SQLite) for summaries, rule cooldowns, and todos; JSON for settings and custom rules
 - **Testing:** Vitest

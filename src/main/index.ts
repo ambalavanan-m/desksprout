@@ -18,6 +18,7 @@ import {
   UpdaterState,
 } from '../shared/types';
 import { validateRules } from '../shared/validation';
+import { translate } from '../shared/i18n';
 import { ActivityDatabase } from './database';
 import { LocalFileSearch, getDefaultSearchFolders } from './fileSearch';
 import { registerIpcHandlers } from './ipc';
@@ -229,8 +230,9 @@ function startPausePomodoro(): PomodoroState {
         pomodoroTimer = null;
       }
       const wasFocus = pomodoroState.mode === 'focus';
+      const locale = store.get().locale;
       triggerWalkReminder(
-        wasFocus ? 'Focus done! Time for a short break.' : 'Break finished! Ready to focus?',
+        translate(locale, wasFocus ? 'ui.focusDone' : 'ui.breakFinished'),
         wasFocus ? 'stretch' : 'happy',
         5500
       );
@@ -359,13 +361,17 @@ function broadcastPetState(): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('pet:stateChanged', state);
   }
-  appTray?.updateMenu(state.trackingPaused, petVisible);
+  appTray?.updateMenu(state.trackingPaused, petVisible, store.get().locale);
 }
 
 function broadcastSettings(): void {
-  if (settingsWindow && !settingsWindow.isDestroyed()) {
-    settingsWindow.webContents.send('settings:changed', store.get());
+  const settings = store.get();
+  for (const win of [petWindow, islandWindow, settingsWindow]) {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('settings:changed', settings);
+    }
   }
+  appTray?.updateMenu(settings.trackingPaused, petVisible, settings.locale);
 }
 
 function broadcastMediaState(state: MediaState): void {
@@ -602,7 +608,7 @@ function checkDueTodos(): void {
   if (due.length === 0) return;
   const next = due[0];
   activityDb.markTodoReminded(next.id, Date.now());
-  triggerWalkReminder(`Reminder: ${next.text}`, 'wave', 5000);
+  triggerWalkReminder(translate(store.get().locale, 'ui.todoReminder', { text: next.text }), 'wave', 5000);
 }
 
 function handleObservation(observation: ActivityObservation): void {
@@ -625,8 +631,15 @@ function handleObservation(observation: ActivityObservation): void {
   if (reaction) {
     activityDb?.setReactionCooldown(reaction.ruleId, reaction.triggeredAt);
     clearBriefExpressionTimer();
+    const say = reaction.ruleId === 'deep-focus'
+      ? translate(s.locale, 'reactions.deepFocus')
+      : reaction.ruleId === 'take-a-break'
+        ? translate(s.locale, 'reactions.takeABreak')
+        : reaction.ruleId === 'sleepy-idle'
+          ? translate(s.locale, 'reactions.sleepyIdle')
+          : reaction.say;
     if (s.hideUntilReminder || !petVisible) {
-      triggerWalkReminder(s.muted ? '' : reaction.say, reaction.animation, REACTION_BUBBLE_MS);
+      triggerWalkReminder(s.muted ? '' : say, reaction.animation, REACTION_BUBBLE_MS);
       return;
     }
     currentAnimation = reaction.animation;
@@ -641,7 +654,7 @@ function handleObservation(observation: ActivityObservation): void {
         broadcastPetState();
       }, REACTION_BUBBLE_MS);
     } else {
-      showBubble(reaction.say, REACTION_BUBBLE_MS, steadyAnimation);
+      showBubble(say, REACTION_BUBBLE_MS, steadyAnimation);
     }
     broadcastPetState();
     return;
@@ -693,7 +706,7 @@ function togglePause(): boolean {
     ruleEngine?.resetSession();
     activityDb?.flushIfDirty();
   }
-  showBubble(next.trackingPaused ? 'Paused.' : 'Back!', STATUS_BUBBLE_MS);
+  showBubble(translate(next.locale, next.trackingPaused ? 'reactions.paused' : 'reactions.resumed'), STATUS_BUBBLE_MS);
   broadcastPetState();
   broadcastSettings();
   return next.trackingPaused;
@@ -871,7 +884,7 @@ async function initApp(): Promise<void> {
       broadcastSettings();
     },
     triggerWalkPreview: () => {
-      triggerWalkReminder('Hi! Walk-in reminder preview!', 'happy', 3500);
+      triggerWalkReminder(translate(store.get().locale, 'ui.walkPreview'), 'happy', 3500);
     },
     listTodos: () => activityDb?.listTodos() ?? [],
     addTodo: (text: string, dueAt: number | null) => {
@@ -993,7 +1006,8 @@ async function initApp(): Promise<void> {
       },
     },
     store.get().trackingPaused,
-    petVisible
+    petVisible,
+    store.get().locale
   );
 
   tracker = new ActivityTracker({

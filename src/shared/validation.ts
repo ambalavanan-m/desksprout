@@ -13,10 +13,12 @@ import {
   RULE_CATEGORIES,
   ReactionRule,
   RuleCategory,
+  SUPPORTED_LOCALES,
   STICKER_PACKS,
   StickerPack,
   THEME_IDS,
   ThemeId,
+  Locale,
 } from './types';
 
 const RULE_ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -30,6 +32,7 @@ const PET_ID_SET: ReadonlySet<string> = new Set(PET_IDS);
 const STICKER_PACK_SET: ReadonlySet<string> = new Set(STICKER_PACKS);
 const THEME_ID_SET: ReadonlySet<string> = new Set(THEME_IDS);
 const ISLAND_POS_SET: ReadonlySet<string> = new Set(ISLAND_POSITIONS);
+const LOCALE_SET: ReadonlySet<string> = new Set(SUPPORTED_LOCALES);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -100,8 +103,11 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   if (patch.excludedApps !== undefined) {
     clean.excludedApps = sanitizeExcludedApps(patch.excludedApps);
   }
-  if (typeof patch.locale === 'string' && /^[a-z]{2}(-[A-Z]{2})?$/.test(patch.locale.trim())) {
-    clean.locale = patch.locale.trim();
+  if (typeof patch.locale === 'string') {
+    const locale = patch.locale.trim();
+    if (LOCALE_SET.has(locale)) {
+      clean.locale = locale as Locale;
+    }
   }
   if (typeof patch.hideUntilReminder === 'boolean') {
     clean.hideUntilReminder = patch.hideUntilReminder;

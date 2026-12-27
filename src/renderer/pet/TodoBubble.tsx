@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { TodoItem } from '../../shared/types';
 import { CheckIcon, ClockIcon, CloseIcon, SendIcon } from '../components/Icons';
+import { useTranslation } from '../shared/useTranslation';
 
 interface TodoBubbleProps {
   todos: TodoItem[];
@@ -13,18 +14,19 @@ interface TodoBubbleProps {
   onToggleExpand: () => void;
 }
 
-function formatDue(dueAt: number | null): string | null {
+function formatDue(dueAt: number | null, locale: string): string | null {
   if (!dueAt) return null;
   const date = new Date(dueAt);
   const now = new Date();
+  const dateLocale = locale === 'hi' ? 'hi-IN' : locale === 'gu' ? 'gu-IN' : 'en-US';
   const sameDay =
     date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate();
   if (sameDay) {
-    return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' });
   }
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export const TodoBubble: React.FC<TodoBubbleProps> = ({
@@ -37,6 +39,7 @@ export const TodoBubble: React.FC<TodoBubbleProps> = ({
   expanded,
   onToggleExpand,
 }) => {
+  const { t, locale } = useTranslation();
   const [text, setText] = useState('');
   const [dueInput, setDueInput] = useState('');
   const [showDuePicker, setShowDuePicker] = useState(false);
@@ -68,7 +71,7 @@ export const TodoBubble: React.FC<TodoBubbleProps> = ({
         <input
           type="text"
           className="todo-input"
-          placeholder="Message a task..."
+          placeholder={t('ui.taskPlaceholder')}
           value={text}
           maxLength={160}
           onChange={(e) => setText(e.target.value)}
@@ -76,7 +79,7 @@ export const TodoBubble: React.FC<TodoBubbleProps> = ({
         <button
           type="button"
           className={`todo-icon-btn ${dueInput ? 'has-due' : ''}`}
-          title="Set reminder time"
+          title={t('ui.setReminderTime')}
           onClick={() => setShowDuePicker((v) => !v)}
         >
           <ClockIcon size={13} />
@@ -84,12 +87,12 @@ export const TodoBubble: React.FC<TodoBubbleProps> = ({
         <button
           type="button"
           className="todo-icon-btn todo-count-btn"
-          title={expanded ? 'Collapse tasks' : 'Show tasks'}
+          title={expanded ? t('ui.collapseTasks') : t('ui.showTasks')}
           onClick={onToggleExpand}
         >
           {pendingCount}
         </button>
-        <button type="submit" className="todo-send-btn" title="Add task" aria-label="Add task">
+        <button type="submit" className="todo-send-btn" title={t('ui.addTask')} aria-label={t('ui.addTask')}>
           <SendIcon size={12} />
         </button>
       </form>
@@ -104,7 +107,7 @@ export const TodoBubble: React.FC<TodoBubbleProps> = ({
           />
           {dueInput && (
             <button type="button" className="todo-clear-due" onClick={() => setDueInput('')}>
-              Clear
+              {t('ui.clear')}
             </button>
           )}
         </div>
@@ -113,10 +116,10 @@ export const TodoBubble: React.FC<TodoBubbleProps> = ({
       {expanded && (
         <div className="todo-list">
           {todos.length === 0 ? (
-            <p className="todo-empty">No tasks yet. Type one above!</p>
+            <p className="todo-empty">{t('ui.noTasks')}</p>
           ) : (
             todos.slice(0, 6).map((item) => {
-              const dueLabel = formatDue(item.dueAt);
+              const dueLabel = formatDue(item.dueAt, locale);
               const isOverdue = !item.done && item.dueAt !== null && item.dueAt <= Date.now();
               return (
                 <div key={item.id} className={`todo-item ${item.done ? 'is-done' : ''}`}>
@@ -124,7 +127,7 @@ export const TodoBubble: React.FC<TodoBubbleProps> = ({
                     type="button"
                     className="todo-check"
                     onClick={() => void onToggle(item.id)}
-                    aria-label={item.done ? 'Mark incomplete' : 'Mark complete'}
+                    aria-label={item.done ? t('ui.markIncomplete') : t('ui.markComplete')}
                   >
                     {item.done ? <CheckIcon size={10} /> : null}
                   </button>
@@ -140,7 +143,7 @@ export const TodoBubble: React.FC<TodoBubbleProps> = ({
                     type="button"
                     className="todo-delete"
                     onClick={() => void onDelete(item.id)}
-                    aria-label="Delete task"
+                    aria-label={t('ui.deleteTask')}
                   >
                     <CloseIcon size={12} />
                   </button>

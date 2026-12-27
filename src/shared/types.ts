@@ -55,6 +55,10 @@ export const THEME_IDS = [
 
 export type ThemeId = (typeof THEME_IDS)[number];
 
+export const SUPPORTED_LOCALES = ['en', 'hi', 'gu'] as const;
+
+export type Locale = (typeof SUPPORTED_LOCALES)[number];
+
 export const ISLAND_POSITIONS = ['top-left', 'top-center', 'top-right'] as const;
 
 export type IslandPosition = (typeof ISLAND_POSITIONS)[number];
@@ -178,7 +182,7 @@ export interface AppSettings {
   longSessionMinutes: number;
   breakReminderMinutes: number;
   excludedApps: string[];
-  locale: string;
+  locale: Locale;
   hideUntilReminder: boolean;
   selectedPet: PetId;
   stickerPack: StickerPack;
