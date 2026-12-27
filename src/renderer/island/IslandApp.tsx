@@ -16,6 +16,7 @@ import {
   TimerIcon,
 } from '../components/Icons';
 import '../shared/themes.css';
+import { useTranslation } from '../shared/useTranslation';
 
 const EMPTY_MEDIA: MediaState = {
   available: false,
@@ -70,6 +71,7 @@ const ProgressRing: React.FC<{ pomo: PomodoroState; size: number }> = ({ pomo, s
 };
 
 export const IslandApp: React.FC = () => {
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [tab, setTab] = useState<IslandTab>('search');
   const [query, setQuery] = useState('');
@@ -259,7 +261,7 @@ export const IslandApp: React.FC = () => {
         <div className="island-pill" onClick={() => setExpanded((v) => !v)}>
           {showProgressRing && <ProgressRing pomo={pomo} size={20} />}
           {isPlaying ? (
-            <span className="island-playback-indicator" role="img" aria-label="Media playing">
+            <span className="island-playback-indicator" role="img" aria-label={t('ui.mediaPlaying')}>
               <span />
               <span />
               <span />
@@ -269,17 +271,17 @@ export const IslandApp: React.FC = () => {
           ) : null}
           <span className="island-title">
             {pomo.running
-              ? `${pomo.mode === 'focus' ? 'Focus' : 'Break'} ${formatClock(pomo.remainingSeconds)}`
+              ? `${pomo.mode === 'focus' ? t('ui.focus') : t('ui.break')} ${formatClock(pomo.remainingSeconds)}`
               : isPlaying && media.title
                 ? media.title
                 : showUpdateDot
-                  ? `Update ${updater?.latestVersion ?? ''} ready`
+                  ? t('ui.updateReady', { version: updater?.latestVersion ?? '' })
                   : 'DeskSprout'}
           </span>
           <button
             type="button"
             className="island-pet-btn"
-            title={petVisible ? 'Hide Pet' : 'Show Pet'}
+            title={petVisible ? t('ui.hidePet') : t('ui.showPet')}
             onClick={(e) => {
               e.stopPropagation();
               togglePet();
@@ -298,23 +300,23 @@ export const IslandApp: React.FC = () => {
                 className={`island-tab ${tab === 'search' ? 'active' : ''}`}
                 onClick={() => setTab('search')}
               >
-                <SearchIcon size={13} /> Files
+                <SearchIcon size={13} /> {t('ui.files')}
               </button>
               <button
                 type="button"
                 className={`island-tab ${tab === 'media' ? 'active' : ''}`}
                 onClick={() => setTab('media')}
               >
-                <MusicIcon size={13} /> Media
+                <MusicIcon size={13} /> {t('ui.media')}
               </button>
               <button
                 type="button"
                 className={`island-tab ${tab === 'focus' ? 'active' : ''}`}
                 onClick={() => setTab('focus')}
               >
-                <TimerIcon size={13} /> Focus
+                <TimerIcon size={13} /> {t('ui.focus')}
               </button>
-              <button type="button" className="island-action-btn" onClick={togglePet} title={petVisible ? 'Hide Pet' : 'Open Pet'}>
+              <button type="button" className="island-action-btn" onClick={togglePet} title={petVisible ? t('ui.hidePet') : t('ui.openPet')}>
                 <LeafIcon size={13} />
               </button>
               <button
@@ -324,7 +326,7 @@ export const IslandApp: React.FC = () => {
                   setExpanded(false);
                   void window.deskSprout.settings.open();
                 }}
-                title="Settings"
+                title={t('ui.settings')}
               >
                 <SettingsIcon size={13} />
               </button>
@@ -337,7 +339,7 @@ export const IslandApp: React.FC = () => {
                   type="button"
                   onClick={() => void window.deskSprout.updater.installNow()}
                 >
-                  Restart to Update
+                  {t('ui.restartToUpdate')}
                 </button>
               </div>
             )}
@@ -347,8 +349,8 @@ export const IslandApp: React.FC = () => {
                 <input
                   type="text"
                   className="island-search-input"
-                  placeholder="Search Desktop, Documents, Downloads..."
-                  aria-label="Search files"
+                  placeholder={t('ui.searchFilesPlaceholder')}
+                  aria-label={t('ui.searchFiles')}
                   value={query}
                   autoFocus
                   onFocus={() => {
@@ -361,13 +363,13 @@ export const IslandApp: React.FC = () => {
                 />
                 <div className="island-results">
                   {query.trim() === '' ? (
-                    <p className="island-hint">Type a filename to search locally.</p>
+                    <p className="island-hint">{t('ui.typeFilename')}</p>
                   ) : searching ? (
-                    <p className="island-hint">Searching your files...</p>
+                    <p className="island-hint">{t('ui.searchingFiles')}</p>
                   ) : searchError ? (
-                    <p className="island-hint island-error">File search failed: {searchError}</p>
+                    <p className="island-hint island-error">{t('ui.searchFailed', { error: searchError })}</p>
                   ) : results.length === 0 ? (
-                    <p className="island-hint">No files found. Try a different name.</p>
+                    <p className="island-hint">{t('ui.noFilesFound')}</p>
                   ) : (
                     results.map((item, index) => (
                       <div
@@ -398,7 +400,7 @@ export const IslandApp: React.FC = () => {
                         <button
                           type="button"
                           className="island-reveal-btn"
-                          title="Show in folder"
+                          title={t('ui.showInFolder')}
                           onClick={() => revealResult(item)}
                         >
                           <ExternalIcon size={13} />
@@ -415,21 +417,21 @@ export const IslandApp: React.FC = () => {
                 {media.available ? (
                   <>
                     <div className="island-media-meta">
-                      <p className="island-media-title" title={media.title || 'Playing media'}>
-                        {media.title || 'Playing media'}
+                      <p className="island-media-title" title={media.title || t('ui.playingMedia')}>
+                        {media.title || t('ui.playingMedia')}
                       </p>
                       <p
                         className="island-media-artist"
-                        title={media.artist || media.album || media.appName || 'Active session'}
+                        title={media.artist || media.album || media.appName || t('ui.activeSession')}
                       >
-                        {media.artist || media.album || media.appName || 'Active session'}
+                        {media.artist || media.album || media.appName || t('ui.activeSession')}
                       </p>
                     </div>
                     <div className="island-media-controls">
                       <button
                         type="button"
                         onClick={() => void window.deskSprout.media.control('previous')}
-                        aria-label="Previous track"
+                        aria-label={t('ui.previousTrack')}
                       >
                         <PrevIcon size={16} />
                       </button>
@@ -437,21 +439,21 @@ export const IslandApp: React.FC = () => {
                         type="button"
                         className="play-btn"
                         onClick={() => void window.deskSprout.media.control('playPause')}
-                        aria-label={isPlaying ? 'Pause' : 'Play'}
+                        aria-label={isPlaying ? t('ui.pause') : t('ui.play')}
                       >
                         {isPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
                       </button>
                       <button
                         type="button"
                         onClick={() => void window.deskSprout.media.control('next')}
-                        aria-label="Next track"
+                        aria-label={t('ui.nextTrack')}
                       >
                         <NextIcon size={16} />
                       </button>
                     </div>
                   </>
                 ) : (
-                  <p className="island-hint">Nothing playing right now. Start music or video to control it here.</p>
+                  <p className="island-hint">{t('ui.nothingPlaying')}</p>
                 )}
               </div>
             )}
@@ -464,20 +466,20 @@ export const IslandApp: React.FC = () => {
                     className={`island-tab ${pomo.mode === 'focus' ? 'active' : ''}`}
                     onClick={() => void window.deskSprout.pomodoro.reset('focus')}
                   >
-                    Focus
+                    {t('ui.focus')}
                   </button>
                   <button
                     type="button"
                     className={`island-tab ${pomo.mode === 'break' ? 'active' : ''}`}
                     onClick={() => void window.deskSprout.pomodoro.reset('break')}
                   >
-                    Break
+                    {t('ui.break')}
                   </button>
                 </div>
                 <div
                   className="focus-timer"
                   role="img"
-                  aria-label={`${pomo.mode === 'focus' ? 'Focus' : 'Break'} timer, ${formatClock(pomo.remainingSeconds)} remaining`}
+                  aria-label={`${pomo.mode === 'focus' ? t('ui.focusTimer') : t('ui.breakTimer')}, ${t('ui.remaining', { time: formatClock(pomo.remainingSeconds) })}`}
                 >
                   <ProgressRing pomo={pomo} size={76} />
                   <span>{formatClock(pomo.remainingSeconds)}</span>
@@ -487,20 +489,20 @@ export const IslandApp: React.FC = () => {
                     type="button"
                     className="play-btn"
                     onClick={() => void window.deskSprout.pomodoro.startPause()}
-                    aria-label={pomo.running ? 'Pause timer' : 'Start timer'}
+                    aria-label={pomo.running ? t('ui.pauseTimer') : t('ui.startTimer')}
                   >
                     {pomo.running ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
                   </button>
                   <button
                     type="button"
                     onClick={() => void window.deskSprout.pomodoro.reset(pomo.mode)}
-                    aria-label="Reset timer"
+                    aria-label={t('ui.resetTimer')}
                   >
                     <ResetIcon size={16} />
                   </button>
                 </div>
                 <p className="island-hint" style={{ margin: '2px 0 0' }}>
-                  Pet walks in when your session finishes.
+                  {t('ui.petWalksWhenFinished')}
                 </p>
               </div>
             )}

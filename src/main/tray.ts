@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { Menu, Tray, nativeImage } from 'electron';
+import { translate } from '../shared/i18n';
 
 export interface TrayCallbacks {
   onShow: () => void;
@@ -54,7 +55,7 @@ export class AppTray {
   private tray: Tray;
   private callbacks: TrayCallbacks;
 
-  constructor(callbacks: TrayCallbacks, paused: boolean, visible: boolean) {
+  constructor(callbacks: TrayCallbacks, paused: boolean, visible: boolean, locale: string) {
     this.callbacks = callbacks;
     const iconPath = path.join(__dirname, '../../assets/tray-icon.png');
     const fallbackPath = path.join(__dirname, '../../assets/icon.png');
@@ -63,38 +64,39 @@ export class AppTray {
     const icon = loadedFallback.isEmpty() ? createFallbackSproutIcon() : loadedFallback;
 
     this.tray = new Tray(icon);
-    this.tray.setToolTip('DeskSprout — Offline Desktop Pet');
-    this.updateMenu(paused, visible);
+    this.tray.setToolTip(translate(locale, 'ui.trayTooltip'));
+    this.updateMenu(paused, visible, locale);
 
     this.tray.on('double-click', () => {
       this.callbacks.onShow();
     });
   }
 
-  public updateMenu(paused: boolean, visible: boolean): void {
+  public updateMenu(paused: boolean, visible: boolean, locale: string): void {
+    this.tray.setToolTip(translate(locale, 'ui.trayTooltip'));
     const menu = Menu.buildFromTemplate([
       {
-        label: 'Show Pet',
+        label: translate(locale, 'tray.showPet'),
         click: () => this.callbacks.onShow(),
         enabled: !visible,
       },
       {
-        label: 'Hide Pet',
+        label: translate(locale, 'tray.hidePet'),
         click: () => this.callbacks.onHide(),
         enabled: visible,
       },
       { type: 'separator' },
       {
-        label: paused ? 'Resume Tracking' : 'Pause Tracking',
+        label: translate(locale, paused ? 'ui.trayResume' : 'ui.trayPause'),
         click: () => this.callbacks.onTogglePause(),
       },
       {
-        label: 'Settings...',
+        label: translate(locale, 'tray.settings'),
         click: () => this.callbacks.onOpenSettings(),
       },
       { type: 'separator' },
       {
-        label: 'Quit DeskSprout',
+        label: translate(locale, 'ui.trayQuit'),
         click: () => this.callbacks.onQuit(),
       },
     ]);

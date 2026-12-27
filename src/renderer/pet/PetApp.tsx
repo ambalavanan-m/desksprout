@@ -4,6 +4,7 @@ import { SpeechBubble } from './SpeechBubble';
 import { TodoBubble } from './TodoBubble';
 import { PetCharacter } from './pets/PetCharacter';
 import '../shared/themes.css';
+import { useTranslation } from '../shared/useTranslation';
 
 const INITIAL_STATE: PetState = {
   animation: 'idle',
@@ -27,6 +28,7 @@ const INITIAL_STATE: PetState = {
 };
 
 export const PetApp: React.FC = () => {
+  const { t } = useTranslation();
   const [petState, setPetState] = useState<PetState>(INITIAL_STATE);
   const [hovered, setHovered] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -149,9 +151,9 @@ export const PetApp: React.FC = () => {
           onMouseEnter={enterInteractive}
           onMouseLeave={leaveInteractive}
         >
-          <p className="consent-title">Hi! I&apos;m DeskSprout</p>
+          <p className="consent-title">{t('ui.consentTitle')}</p>
           <p className="consent-text">
-            Allow local-only app name &amp; idle reactions? No titles, off by default.
+            {t('ui.consentBody')}
           </p>
           <div className="consent-actions">
             <button
@@ -159,14 +161,14 @@ export const PetApp: React.FC = () => {
               className="btn-accept"
               onClick={() => handleConsent(true)}
             >
-              Enable
+              {t('ui.enable')}
             </button>
             <button
               type="button"
               className="btn-decline"
               onClick={() => handleConsent(false)}
             >
-              Keep Off
+              {t('ui.keepOff')}
             </button>
           </div>
         </div>
@@ -204,7 +206,7 @@ export const PetApp: React.FC = () => {
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onDoubleClick={() => window.deskSprout.settings.open()}
-        title="Drag to move • Double-click for Settings"
+        title={t('ui.dragSettings')}
       >
         <PetCharacter
           petId={petState.selectedPet}
