@@ -4,6 +4,7 @@ export const ANIMATION_STATES = [
   'glasses',
   'sleepy',
   'yawn',
+  'low-battery',
   'stretch',
   'wave',
   'happy',
