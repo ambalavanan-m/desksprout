@@ -1,7 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sanitizeSettingsPatch, validateRules } from '../src/shared/validation';
+import { mergeWithDefaults, sanitizeSettingsPatch, validateRules } from '../src/shared/validation';
+
+describe('settings density', () => {
+  it('uses comfortable spacing for existing settings and accepts only known density values', () => {
+    expect(mergeWithDefaults({}).settingsDensity).toBe('comfortable');
+    expect(sanitizeSettingsPatch({ settingsDensity: 'compact' })).toEqual({
+      settingsDensity: 'compact',
+    });
+    expect(sanitizeSettingsPatch({ settingsDensity: 'dense' })).toEqual({});
+  });
+});
 
 describe('sanitizeSettingsPatch display targets', () => {
   it('accepts primary and numeric display IDs while rejecting invalid IDs', () => {

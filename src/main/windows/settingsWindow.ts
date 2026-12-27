@@ -3,11 +3,11 @@ import { BrowserWindow } from 'electron';
 
 export function createSettingsWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 680,
-    height: 700,
-    minWidth: 540,
-    minHeight: 480,
-    backgroundColor: '#111613',
+    width: 1040,
+    height: 760,
+    minWidth: 680,
+    minHeight: 560,
+    backgroundColor: '#101412',
     title: 'DeskSprout Settings',
     icon: path.join(__dirname, '../../../assets/icon.png'),
     autoHideMenuBar: true,

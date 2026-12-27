@@ -55,6 +55,10 @@ export const THEME_IDS = [
 
 export type ThemeId = (typeof THEME_IDS)[number];
 
+export const SETTINGS_DENSITIES = ['comfortable', 'compact'] as const;
+
+export type SettingsDensity = (typeof SETTINGS_DENSITIES)[number];
+
 export const SUPPORTED_LOCALES = ['en', 'hi', 'gu'] as const;
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -202,6 +206,7 @@ export interface AppSettings {
   autoUpdateEnabled: boolean;
   theme: ThemeId;
   glassyUi: boolean;
+  settingsDensity: SettingsDensity;
   launchAtStartup: boolean;
   hotkeysEnabled: boolean;
   focusMinutes: number;
@@ -233,6 +238,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoUpdateEnabled: true,
   theme: 'emerald-dark',
   glassyUi: true,
+  settingsDensity: 'comfortable',
   launchAtStartup: false,
   hotkeysEnabled: true,
   focusMinutes: 25,

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ANIMATION_STATES,
   AnimationState,
@@ -140,6 +140,7 @@ const SETTINGS_SEARCH_ENTRIES: Array<{
   target: string;
 }> = [
   { label: 'Theme and Glassy UI', labelKey: 'ui.searchTheme', keywords: 'theme color appearance glass blur', tab: 'appearance', target: 'settings-themes' },
+  { label: 'Settings spacing', labelKey: 'ui.settingsDensity', keywords: 'compact comfortable spacing density layout', tab: 'appearance', target: 'settings-density' },
   { label: 'Pet, avatar and stickers', labelKey: 'ui.searchPets', keywords: 'pet character avatar skin hair outfit accessories stickers import image', tab: 'appearance', target: 'settings-pet' },
   { label: 'Pet size, mute and visibility', labelKey: 'ui.searchPetOptions', keywords: 'scale size speech mute hide reminder walk', tab: 'appearance', target: 'settings-pet' },
   { label: 'Floating island position', labelKey: 'ui.searchIsland', keywords: 'top island position minimize delay', tab: 'island', target: 'settings-island' },
@@ -185,6 +186,10 @@ const PetPreview: React.FC<{ id: PetId; avatarConfig: AvatarConfig }> = ({ id, a
 export const SettingsApp: React.FC = () => {
   const { t, locale } = useTranslation();
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [localLoadError, setLocalLoadError] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [pendingSettingsPatch, setPendingSettingsPatch] = useState<Partial<AppSettings> | null>(null);
   const [defaultExclusions, setDefaultExclusions] = useState<string[]>([]);
   const [summaries, setSummaries] = useState<DailySummaryEntry[]>([]);
   const [contributors, setContributors] = useState<Contributor[]>([]);
@@ -207,8 +212,38 @@ export const SettingsApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
   const [settingsSearch, setSettingsSearch] = useState('');
   const [pendingSearchTarget, setPendingSearchTarget] = useState<string | null>(null);
-  const [compactNav, setCompactNav] = useState(() => window.matchMedia('(max-width: 700px)').matches);
+  const [compactNav, setCompactNav] = useState(() => window.matchMedia('(max-width: 820px)').matches);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const loadInitialData = useCallback(async () => {
+    setSettingsLoading(true);
+    setLocalLoadError(false);
+    let loadedSettings: AppSettings;
+    try {
+      loadedSettings = await window.deskSprout.settings.get();
+      setSettings(loadedSettings);
+    } catch {
+      setLocalLoadError(true);
+      setSettingsLoading(false);
+      return;
+    }
+
+    const results = await Promise.allSettled([
+      window.deskSprout.theme.getEffective().then((effectiveTheme) => {
+        document.documentElement.setAttribute('data-theme', effectiveTheme);
+        document.documentElement.setAttribute('data-glass', String(loadedSettings.glassyUi));
+      }),
+      window.deskSprout.exclusions.getDefaults().then(setDefaultExclusions),
+      window.deskSprout.summary.getRecent(7).then(setSummaries),
+      window.deskSprout.contributors.get().then(setContributors),
+      window.deskSprout.search.getDefaultFolders().then(setDefaultFolders),
+      window.deskSprout.updater.getState().then(setUpdater),
+      window.deskSprout.rules.list().then(setRules),
+      window.deskSprout.settings.getDisplays().then(setDisplays),
+    ]);
+    setLocalLoadError(results.some((result) => result.status === 'rejected'));
+    setSettingsLoading(false);
+  }, []);
 
   const searchResults = useMemo(() => {
     const terms = settingsSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -220,36 +255,13 @@ export const SettingsApp: React.FC = () => {
   }, [settingsSearch]);
 
   useEffect(() => {
-    const applyTheme = (effectiveTheme: string, glassyUi: boolean) => {
-      document.documentElement.setAttribute('data-theme', effectiveTheme);
-      document.documentElement.setAttribute('data-glass', String(glassyUi));
-    };
-
-    void Promise.all([
-      window.deskSprout.settings.get(),
-      window.deskSprout.exclusions.getDefaults(),
-      window.deskSprout.summary.getRecent(7),
-      window.deskSprout.contributors.get(),
-      window.deskSprout.search.getDefaultFolders(),
-      window.deskSprout.updater.getState(),
-      window.deskSprout.rules.list(),
-      window.deskSprout.theme.getEffective(),
-      window.deskSprout.settings.getDisplays(),
-    ]).then(([s, defaults, recent, contribs, folders, upd, loadedRules, effectiveTheme, availableDisplays]) => {
-      setSettings(s);
-      setDefaultExclusions(defaults);
-      setSummaries(recent);
-      setContributors(contribs);
-      setDefaultFolders(folders);
-      setUpdater(upd);
-      setRules(loadedRules);
-      setDisplays(availableDisplays);
-      applyTheme(effectiveTheme, s.glassyUi);
-    });
-
+    void loadInitialData();
     const unsubSettings = window.deskSprout.settings.onChanged((next) => setSettings(next));
     const unsubUpdater = window.deskSprout.updater.onStateChange((next) => setUpdater(next));
-    const unsubTheme = window.deskSprout.theme.onChanged((t) => applyTheme(t.effectiveTheme, t.glassyUi));
+    const unsubTheme = window.deskSprout.theme.onChanged((t) => {
+      document.documentElement.setAttribute('data-theme', t.effectiveTheme);
+      document.documentElement.setAttribute('data-glass', String(t.glassyUi));
+    });
     const unsubDisplays = window.deskSprout.settings.onDisplaysChanged(setDisplays);
     return () => {
       unsubSettings();
@@ -257,7 +269,7 @@ export const SettingsApp: React.FC = () => {
       unsubTheme();
       unsubDisplays();
     };
-  }, []);
+  }, [loadInitialData]);
 
   useEffect(() => {
     if (!pendingSearchTarget) return;
@@ -269,7 +281,7 @@ export const SettingsApp: React.FC = () => {
   }, [activeTab, pendingSearchTarget]);
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia('(max-width: 700px)');
+    const mediaQuery = window.matchMedia('(max-width: 820px)');
     const updateCompactNav = () => setCompactNav(mediaQuery.matches);
     mediaQuery.addEventListener('change', updateCompactNav);
     return () => mediaQuery.removeEventListener('change', updateCompactNav);
@@ -296,8 +308,18 @@ export const SettingsApp: React.FC = () => {
   };
 
   const update = async (patch: Partial<AppSettings>) => {
-    const next = await window.deskSprout.settings.update(patch);
-    setSettings(next);
+    setSaveError(false);
+    setSettings((current) => current ? { ...current, ...patch } : current);
+    try {
+      const next = await window.deskSprout.settings.update(patch);
+      setSettings(next);
+      setPendingSettingsPatch(null);
+      return true;
+    } catch {
+      setPendingSettingsPatch(patch);
+      setSaveError(true);
+      return false;
+    }
   };
 
   const handleAddExclusion = async (e: React.FormEvent) => {
@@ -309,8 +331,9 @@ export const SettingsApp: React.FC = () => {
       setNewApp('');
       return;
     }
-    await update({ excludedApps: [...settings.excludedApps, normalized] });
-    setNewApp('');
+    if (await update({ excludedApps: [...settings.excludedApps, normalized] })) {
+      setNewApp('');
+    }
   };
 
   const handleAddRule = async (e: React.FormEvent) => {
@@ -333,29 +356,45 @@ export const SettingsApp: React.FC = () => {
         cooldownMinutes: ruleCooldown,
       },
     ];
-    const res = await window.deskSprout.rules.save(nextRules);
-    if (res.ok && res.rules) {
-      setRules(res.rules);
-      setRuleId('');
-      setRuleSay('');
-      setRuleStatus(t('ui.ruleSaved'));
-    } else {
-      setRuleStatus(res.errors?.join('; ') ?? t('ui.couldNotSaveRule'));
+    try {
+      const res = await window.deskSprout.rules.save(nextRules);
+      if (res.ok && res.rules) {
+        setRules(res.rules);
+        setRuleId('');
+        setRuleSay('');
+        setRuleStatus(t('ui.ruleSaved'));
+      } else {
+        setRuleStatus(res.errors?.join('; ') ?? t('ui.couldNotSaveRule'));
+      }
+    } catch {
+      setRuleStatus(t('ui.localActionError'));
     }
   };
 
   const handleDeleteRule = async (id: string) => {
-    const nextRules = rules.filter((r) => r.id !== id);
-    const res = await window.deskSprout.rules.save(nextRules);
-    if (res.ok && res.rules) {
-      setRules(res.rules);
-      setRuleStatus(t('ui.ruleRemoved'));
+    try {
+      const nextRules = rules.filter((r) => r.id !== id);
+      const res = await window.deskSprout.rules.save(nextRules);
+      if (res.ok && res.rules) {
+        setRules(res.rules);
+        setRuleStatus(t('ui.ruleRemoved'));
+      } else {
+        setRuleStatus(res.errors?.join('; ') ?? t('ui.couldNotSaveRule'));
+      }
+    } catch {
+      setRuleStatus(t('ui.localActionError'));
     }
   };
 
   const refreshSummary = async () => {
-    const recent = await window.deskSprout.summary.getRecent(7);
-    setSummaries(recent);
+    try {
+      const recent = await window.deskSprout.summary.getRecent(7);
+      setSummaries(recent);
+      return true;
+    } catch {
+      setDataStatus(t('ui.localActionError'));
+      return false;
+    }
   };
 
   const maxTotalSeconds = useMemo(() => {
@@ -369,36 +408,50 @@ export const SettingsApp: React.FC = () => {
 
   if (!settings) {
     return (
-      <div className="settings-shell">
-        <p className="muted">{t('ui.loadingSettings')}</p>
+      <div className="settings-shell min-h-screen w-full">
+        <div className="settings-loading" role={localLoadError ? 'alert' : 'status'}>
+          <SproutLogoIcon size={42} />
+          <div>
+            <h1>DeskSprout</h1>
+            <p className="muted">{localLoadError ? t('ui.localDataLoadError') : t('ui.loadingSettings')}</p>
+            {localLoadError && (
+              <button type="button" className="pill-btn" onClick={() => void loadInitialData()} disabled={settingsLoading}>
+                {t('ui.retry')}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="settings-shell themed-shell">
+    <div className="settings-shell themed-shell min-h-screen w-full" data-density={settings.settingsDensity}>
       <header className="settings-header">
         <div className="brand-lockup">
-          <SproutLogoIcon size={38} />
+          <SproutLogoIcon size={40} />
           <div>
-            <h1>DeskSprout</h1>
-            <p className="subtitle">{t('app.tagline')} &bull; v0.2.1</p>
+            <p className="brand-kicker">DESKSPROUT <span>/</span> {t('ui.settings')}</p>
+            <h1>{t('ui.settings')}</h1>
+            <p className="subtitle">{t('app.tagline')} &bull; v1.1.0</p>
           </div>
         </div>
-        <label className="language-picker">
-          <span>{t('ui.language')}</span>
-          <select
-            className="text-input"
-            aria-label={t('ui.language')}
-            value={settings.locale}
-            onChange={(event) => void update({ locale: normalizeLocale(event.target.value) })}
-          >
-            <option value="en">{t('ui.english')}</option>
-            <option value="hi">{t('ui.hindi')}</option>
-            <option value="gu">{t('ui.gujarati')}</option>
-          </select>
-        </label>
-        <span className="privacy-badge">{t('ui.localFirst')}</span>
+        <div className="settings-header-actions">
+          <span className="privacy-badge"><span aria-hidden="true" />{t('ui.localFirst')}</span>
+          <label className="language-picker">
+            <span>{t('ui.language')}</span>
+            <select
+              className="text-input"
+              aria-label={t('ui.language')}
+              value={settings.locale}
+              onChange={(event) => void update({ locale: normalizeLocale(event.target.value) })}
+            >
+              <option value="en">{t('ui.english')}</option>
+              <option value="hi">{t('ui.hindi')}</option>
+              <option value="gu">{t('ui.gujarati')}</option>
+            </select>
+          </label>
+        </div>
       </header>
 
       <div className="settings-layout">
@@ -479,6 +532,34 @@ export const SettingsApp: React.FC = () => {
           aria-labelledby={`settings-tab-${activeTab}`}
           tabIndex={0}
         >
+      <div className="settings-page-heading">
+        <div>
+          <p className="brand-kicker">{t('ui.settings')}</p>
+          <h2>{t(TAB_LABEL_KEYS[activeTab])}</h2>
+        </div>
+        <span className="page-status">{t('ui.yourSettingsStayLocal')}</span>
+      </div>
+      {localLoadError && (
+        <div className="settings-notice" role="alert">
+          <p>{t('ui.localDataLoadError')}</p>
+          <button type="button" className="pill-btn small" onClick={() => void loadInitialData()} disabled={settingsLoading}>
+            {t('ui.retry')}
+          </button>
+        </div>
+      )}
+      {saveError && (
+        <div className="settings-notice settings-notice-error" role="alert">
+          <p>{t('ui.settingsSaveError')}</p>
+          <button
+            type="button"
+            className="pill-btn small"
+            disabled={!pendingSettingsPatch}
+            onClick={() => pendingSettingsPatch && void update(pendingSettingsPatch)}
+          >
+            {t('ui.retry')}
+          </button>
+        </div>
+      )}
       <section className="card" id="settings-themes" hidden={activeTab !== 'appearance'}>
         <h2>{t('ui.themesGlassy')}</h2>
         <div className="theme-grid">
@@ -507,6 +588,24 @@ export const SettingsApp: React.FC = () => {
             />
             <span className="slider" />
           </label>
+        </div>
+      </section>
+
+      <section className="card" id="settings-density" hidden={activeTab !== 'appearance'}>
+        <div className="card-head-row">
+          <div>
+            <h2>{t('ui.settingsDensity')}</h2>
+            <p className="muted">{t('ui.densityDescription')}</p>
+          </div>
+          <select
+            className="text-input density-control"
+            aria-label={t('ui.settingsDensity')}
+            value={settings.settingsDensity}
+            onChange={(event) => void update({ settingsDensity: event.target.value as AppSettings['settingsDensity'] })}
+          >
+            <option value="comfortable">{t('ui.densityComfortable')}</option>
+            <option value="compact">{t('ui.densityCompact')}</option>
+          </select>
         </div>
       </section>
 
@@ -1098,8 +1197,12 @@ export const SettingsApp: React.FC = () => {
               type="button"
               className="pill-btn small"
               onClick={async () => {
-                const res = await window.deskSprout.data.exportJson();
-                if (res.ok && res.path) setDataStatus(`Exported to ${res.path}`);
+                try {
+                  const res = await window.deskSprout.data.exportJson();
+                  if (res.ok && res.path) setDataStatus(`Exported to ${res.path}`);
+                } catch {
+                  setDataStatus(t('ui.localActionError'));
+                }
               }}
             >
               {t('ui.exportJson')}
@@ -1108,9 +1211,18 @@ export const SettingsApp: React.FC = () => {
               type="button"
               className="pill-btn small"
               onClick={async () => {
-                await window.deskSprout.data.clearHistory();
-                await refreshSummary();
-                setDataStatus(t('ui.activityHistoryCleared'));
+                if (!window.confirm(t('ui.clearHistoryConfirm'))) return;
+                try {
+                  const cleared = await window.deskSprout.data.clearHistory();
+                  if (!cleared) {
+                    setDataStatus(t('ui.localActionError'));
+                    return;
+                  }
+                  setSummaries([]);
+                  if (await refreshSummary()) setDataStatus(t('ui.activityHistoryCleared'));
+                } catch {
+                  setDataStatus(t('ui.localActionError'));
+                }
               }}
             >
               {t('ui.clearHistory')}
@@ -1123,22 +1235,26 @@ export const SettingsApp: React.FC = () => {
           <span><i className="dot general" /> {t('ui.general')}</span>
           <span><i className="dot idle" /> {t('ui.idle')}</span>
         </div>
-        <div className="summary-list">
-          {summaries.map((row) => {
-            const total = row.coding + row.general + row.idle;
-            return (
-              <div key={row.day} className="summary-row">
-                <span className="summary-day">{formatDayLabel(row.day, locale)}</span>
-                <div className="bar-track">
-                  {row.coding > 0 && <div className="bar-seg coding" style={{ width: `${(row.coding / maxTotalSeconds) * 100}%` }} />}
-                  {row.general > 0 && <div className="bar-seg general" style={{ width: `${(row.general / maxTotalSeconds) * 100}%` }} />}
-                  {row.idle > 0 && <div className="bar-seg idle" style={{ width: `${(row.idle / maxTotalSeconds) * 100}%` }} />}
+        {summaries.length === 0 ? (
+          <p className="empty-state">{t('ui.noActivityData')}</p>
+        ) : (
+          <div className="summary-list">
+            {summaries.map((row) => {
+              const total = row.coding + row.general + row.idle;
+              return (
+                <div key={row.day} className="summary-row">
+                  <span className="summary-day">{formatDayLabel(row.day, locale)}</span>
+                  <div className="bar-track">
+                    {row.coding > 0 && <div className="bar-seg coding" style={{ width: `${(row.coding / maxTotalSeconds) * 100}%` }} />}
+                    {row.general > 0 && <div className="bar-seg general" style={{ width: `${(row.general / maxTotalSeconds) * 100}%` }} />}
+                    {row.idle > 0 && <div className="bar-seg idle" style={{ width: `${(row.idle / maxTotalSeconds) * 100}%` }} />}
+                  </div>
+                  <span className="summary-total">{formatDuration(total)}</span>
                 </div>
-                <span className="summary-total">{formatDuration(total)}</span>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <section className="card" id="settings-updates" hidden={activeTab !== 'general'}>
@@ -1147,7 +1263,7 @@ export const SettingsApp: React.FC = () => {
           <div>
             <strong>{t('ui.autoUpdates')}</strong>
             <p className="muted">
-              {t('ui.currentVersion', { version: updater?.currentVersion ?? '0.2.1' })}{' '}
+              {t('ui.currentVersion', { version: updater?.currentVersion ?? '1.1.0' })}{' '}
               {updater?.status === 'dev'
                 ? t('ui.disabledDevMode')
                 : updater?.status === 'downloaded'

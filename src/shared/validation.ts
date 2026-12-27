@@ -13,6 +13,8 @@ import {
   RULE_CATEGORIES,
   ReactionRule,
   RuleCategory,
+  SETTINGS_DENSITIES,
+  SettingsDensity,
   SUPPORTED_LOCALES,
   STICKER_PACKS,
   StickerPack,
@@ -145,6 +147,9 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   }
   if (typeof patch.glassyUi === 'boolean') {
     clean.glassyUi = patch.glassyUi;
+  }
+  if (typeof patch.settingsDensity === 'string' && SETTINGS_DENSITIES.includes(patch.settingsDensity as SettingsDensity)) {
+    clean.settingsDensity = patch.settingsDensity as SettingsDensity;
   }
   if (typeof patch.islandPosition === 'string' && ISLAND_POS_SET.has(patch.islandPosition)) {
     clean.islandPosition = patch.islandPosition as IslandPosition;

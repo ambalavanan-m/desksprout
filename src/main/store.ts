@@ -36,14 +36,10 @@ export class SettingsStore {
     }
   }
 
-  private save(): void {
+  private save(settings: AppSettings): void {
     const filePath = getSettingsPath();
-    try {
-      fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, JSON.stringify(this.settings, null, 2), 'utf-8');
-    } catch {
-      // Fail silently to avoid crashing the desktop pet if disk is temporarily busy.
-    }
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(settings, null, 2), 'utf-8');
   }
 
   public get(): AppSettings {
@@ -56,13 +52,14 @@ export class SettingsStore {
 
   public update(patch: Partial<AppSettings>): AppSettings {
     const clean = sanitizeSettingsPatch(patch);
-    this.settings = {
+    const nextSettings: AppSettings = {
       ...this.settings,
       ...clean,
       petPosition: clean.petPosition ? { ...clean.petPosition } : { ...this.settings.petPosition },
       excludedApps: clean.excludedApps ? [...clean.excludedApps] : [...this.settings.excludedApps],
     };
-    this.save();
+    this.save(nextSettings);
+    this.settings = nextSettings;
     return this.get();
   }
 }
