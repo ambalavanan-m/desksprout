@@ -41,11 +41,42 @@ function formatClock(totalSeconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+const ProgressRing: React.FC<{ pomo: PomodoroState; size: number }> = ({ pomo, size }) => {
+  const radius = 9;
+  const circumference = 2 * Math.PI * radius;
+  const progress = pomo.totalSeconds > 0
+    ? 1 - Math.max(0, Math.min(pomo.remainingSeconds, pomo.totalSeconds)) / pomo.totalSeconds
+    : 0;
+
+  return (
+    <svg
+      className="island-progress-ring"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <circle className="island-progress-track" cx="12" cy="12" r={radius} />
+      <circle
+        className="island-progress-value"
+        cx="12"
+        cy="12"
+        r={radius}
+        strokeDasharray={circumference}
+        strokeDashoffset={circumference * (1 - progress)}
+      />
+    </svg>
+  );
+};
+
 export const IslandApp: React.FC = () => {
   const [expanded, setExpanded] = useState(false);
   const [tab, setTab] = useState<IslandTab>('search');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<FileSearchResult[]>([]);
+  const [activeResultIndex, setActiveResultIndex] = useState(-1);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const [media, setMedia] = useState<MediaState>(EMPTY_MEDIA);
   const [pomo, setPomo] = useState<PomodoroState>(EMPTY_POMO);
   const [updater, setUpdater] = useState<UpdaterState | null>(null);
@@ -128,15 +159,34 @@ export const IslandApp: React.FC = () => {
 
   useEffect(() => {
     if (searchTimer.current) window.clearTimeout(searchTimer.current);
+    let cancelled = false;
     const trimmed = query.trim();
     if (!trimmed) {
       setResults([]);
+      setActiveResultIndex(-1);
+      setSearching(false);
+      setSearchError('');
       return;
     }
+    setResults([]);
+    setActiveResultIndex(-1);
+    setSearching(true);
+    setSearchError('');
     searchTimer.current = window.setTimeout(() => {
-      void window.deskSprout.search.query(trimmed).then(setResults);
+      void window.deskSprout.search.query(trimmed).then((matches) => {
+        if (cancelled) return;
+        setResults(matches);
+        setActiveResultIndex(matches.length > 0 ? 0 : -1);
+        setSearching(false);
+      }).catch((error: unknown) => {
+        if (cancelled) return;
+        console.error('File search failed:', error);
+        setSearchError(error instanceof Error ? error.message : String(error));
+        setSearching(false);
+      });
     }, 140);
     return () => {
+      cancelled = true;
       if (searchTimer.current) window.clearTimeout(searchTimer.current);
     };
   }, [query]);
@@ -164,8 +214,40 @@ export const IslandApp: React.FC = () => {
     }
   };
 
+  const openResult = (item: FileSearchResult) => {
+    setExpanded(false);
+    void window.deskSprout.search.openFile(item.path);
+  };
+
+  const revealResult = (item: FileSearchResult) => {
+    void window.deskSprout.search.revealFile(item.path);
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && results.length > 0) {
+      e.preventDefault();
+      const direction = e.key === 'ArrowDown' ? 1 : -1;
+      const nextIndex = activeResultIndex < 0
+        ? (direction > 0 ? 0 : results.length - 1)
+        : Math.max(0, Math.min(results.length - 1, activeResultIndex + direction));
+      setActiveResultIndex(nextIndex);
+      requestAnimationFrame(() => {
+        document.getElementById(`island-result-${nextIndex}`)?.scrollIntoView({ block: 'nearest' });
+      });
+      return;
+    }
+
+    if (e.key === 'Enter' && activeResultIndex >= 0 && activeResultIndex < results.length) {
+      e.preventDefault();
+      const result = results[activeResultIndex];
+      if (e.ctrlKey) revealResult(result);
+      else openResult(result);
+    }
+  };
+
   const isPlaying = media.available && media.playbackStatus === 'playing';
   const showUpdateDot = updater?.status === 'downloaded';
+  const showProgressRing = pomo.running || pomo.remainingSeconds !== pomo.totalSeconds;
 
   return (
     <div className="island-stage">
@@ -175,7 +257,16 @@ export const IslandApp: React.FC = () => {
         onMouseLeave={leave}
       >
         <div className="island-pill" onClick={() => setExpanded((v) => !v)}>
-          <span className={`island-dot ${isPlaying ? 'is-playing' : pomo.running ? 'is-focus' : ''}`} />
+          {showProgressRing && <ProgressRing pomo={pomo} size={20} />}
+          {isPlaying ? (
+            <span className="island-playback-indicator" role="img" aria-label="Media playing">
+              <span />
+              <span />
+              <span />
+            </span>
+          ) : !showProgressRing ? (
+            <span className="island-dot" />
+          ) : null}
           <span className="island-title">
             {pomo.running
               ? `${pomo.mode === 'focus' ? 'Focus' : 'Break'} ${formatClock(pomo.remainingSeconds)}`
@@ -198,8 +289,9 @@ export const IslandApp: React.FC = () => {
           </button>
         </div>
 
-        {expanded && (
-          <div className="island-panel">
+        <div className={`island-panel ${expanded ? 'is-open' : ''}`} aria-hidden={!expanded}>
+          {expanded && (
+            <>
             <div className="island-actions-row">
               <button
                 type="button"
@@ -256,6 +348,7 @@ export const IslandApp: React.FC = () => {
                   type="text"
                   className="island-search-input"
                   placeholder="Search Desktop, Documents, Downloads..."
+                  aria-label="Search files"
                   value={query}
                   autoFocus
                   onFocus={() => {
@@ -264,22 +357,29 @@ export const IslandApp: React.FC = () => {
                   }}
                   onBlur={() => setInputFocused(false)}
                   onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
                 />
                 <div className="island-results">
                   {query.trim() === '' ? (
                     <p className="island-hint">Type a filename to search locally.</p>
+                  ) : searching ? (
+                    <p className="island-hint">Searching your files...</p>
+                  ) : searchError ? (
+                    <p className="island-hint island-error">File search failed: {searchError}</p>
                   ) : results.length === 0 ? (
-                    <p className="island-hint">No matching files found.</p>
+                    <p className="island-hint">No files found. Try a different name.</p>
                   ) : (
-                    results.map((item) => (
-                      <div key={item.path} className="island-result-row">
+                    results.map((item, index) => (
+                      <div
+                        key={item.path}
+                        id={`island-result-${index}`}
+                        className={`island-result-row ${activeResultIndex === index ? 'is-selected' : ''}`}
+                      >
                         <button
                           type="button"
                           className="island-result-main"
-                          onClick={() => {
-                            setExpanded(false);
-                            void window.deskSprout.search.openFile(item.path);
-                          }}
+                          aria-current={activeResultIndex === index ? 'true' : undefined}
+                          onClick={() => openResult(item)}
                         >
                           <span className="island-result-icon">
                             {item.iconDataUrl ? (
@@ -291,15 +391,15 @@ export const IslandApp: React.FC = () => {
                             )}
                           </span>
                           <span className="island-result-text">
-                            <span className="island-result-name">{item.name}</span>
-                            <span className="island-result-dir">{item.dir}</span>
+                            <span className="island-result-name" title={item.name}>{item.name}</span>
+                            <span className="island-result-dir" title={item.dir}>{item.dir}</span>
                           </span>
                         </button>
                         <button
                           type="button"
                           className="island-reveal-btn"
                           title="Show in folder"
-                          onClick={() => void window.deskSprout.search.revealFile(item.path)}
+                          onClick={() => revealResult(item)}
                         >
                           <ExternalIcon size={13} />
                         </button>
@@ -315,8 +415,13 @@ export const IslandApp: React.FC = () => {
                 {media.available ? (
                   <>
                     <div className="island-media-meta">
-                      <p className="island-media-title">{media.title || 'Playing media'}</p>
-                      <p className="island-media-artist">
+                      <p className="island-media-title" title={media.title || 'Playing media'}>
+                        {media.title || 'Playing media'}
+                      </p>
+                      <p
+                        className="island-media-artist"
+                        title={media.artist || media.album || media.appName || 'Active session'}
+                      >
                         {media.artist || media.album || media.appName || 'Active session'}
                       </p>
                     </div>
@@ -369,7 +474,14 @@ export const IslandApp: React.FC = () => {
                     Break
                   </button>
                 </div>
-                <div className="focus-clock">{formatClock(pomo.remainingSeconds)}</div>
+                <div
+                  className="focus-timer"
+                  role="img"
+                  aria-label={`${pomo.mode === 'focus' ? 'Focus' : 'Break'} timer, ${formatClock(pomo.remainingSeconds)} remaining`}
+                >
+                  <ProgressRing pomo={pomo} size={76} />
+                  <span>{formatClock(pomo.remainingSeconds)}</span>
+                </div>
                 <div className="island-media-controls">
                   <button
                     type="button"
@@ -392,8 +504,9 @@ export const IslandApp: React.FC = () => {
                 </p>
               </div>
             )}
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -37,7 +37,7 @@ body,
   border: 1px solid var(--border);
   color: var(--text);
   overflow: hidden;
-  transition: width 0.2s ease, border-radius 0.2s ease;
+  transition: width 0.26s cubic-bezier(0.2, 0.75, 0.25, 1), border-radius 0.26s ease;
 }
 
 .island-shell.is-expanded {
@@ -62,14 +62,54 @@ body,
   flex-shrink: 0;
 }
 
-.island-dot.is-playing {
-  background: var(--warning);
-  animation: pulse 1.2s ease-in-out infinite;
+.island-playback-indicator {
+  width: 12px;
+  height: 14px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--warning);
 }
 
-.island-dot.is-focus {
-  background: var(--accent-strong);
-  animation: pulse 1.6s ease-in-out infinite;
+.island-playback-indicator span {
+  width: 2px;
+  height: 5px;
+  border-radius: 2px;
+  background: currentColor;
+  animation: playback-bars 0.9s ease-in-out infinite alternate;
+}
+
+.island-playback-indicator span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.island-playback-indicator span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.island-progress-ring {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.island-progress-track,
+.island-progress-value {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.island-progress-track {
+  stroke: var(--border);
+}
+
+.island-progress-value {
+  stroke: var(--accent-strong);
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  transition: stroke-dashoffset 0.3s ease;
 }
 
 .island-title {
@@ -101,11 +141,30 @@ body,
 }
 
 .island-panel {
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--surface-alt);
+  max-height: 0;
+  padding: 0 10px;
+  border-top: 0 solid transparent;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    max-height 0.28s cubic-bezier(0.2, 0.75, 0.25, 1),
+    opacity 0.16s ease,
+    padding 0.28s ease,
+    border-color 0.2s ease,
+    border-width 0.2s ease;
+}
+
+.island-panel.is-open {
+  max-height: 500px;
+  padding: 8px 10px 10px;
+  border-top-width: 1px;
+  border-top-color: var(--surface-alt);
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .island-actions-row {
@@ -132,6 +191,27 @@ body,
 .island-tab.active {
   background: var(--accent);
   color: var(--accent-ink);
+}
+
+.island-actions-row > .island-tab {
+  position: relative;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.island-actions-row > .island-tab.active {
+  color: var(--accent-strong);
+}
+
+.island-actions-row > .island-tab.active::after {
+  position: absolute;
+  right: 8px;
+  bottom: 1px;
+  left: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-strong);
+  content: '';
 }
 
 .island-action-btn:first-of-type {
@@ -171,6 +251,21 @@ body,
   outline: none;
 }
 
+.island-search-input:focus-visible,
+.island-tab:focus-visible,
+.island-action-btn:focus-visible,
+.island-pet-btn:focus-visible,
+.island-result-main:focus-visible,
+.island-reveal-btn:focus-visible,
+.island-media-controls button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.island-search-input:focus-visible {
+  border-color: var(--accent-strong);
+}
+
 .island-results {
   margin-top: 6px;
   max-height: 205px;
@@ -203,6 +298,11 @@ body,
 
 .island-result-main:hover {
   outline: 1px solid var(--border);
+}
+
+.island-result-row.is-selected .island-result-main {
+  background: var(--surface);
+  outline: 1px solid var(--accent-strong);
 }
 
 .island-result-icon {
@@ -263,6 +363,10 @@ body,
   color: var(--text-muted);
 }
 
+.island-hint.island-error {
+  color: var(--danger);
+}
+
 .island-media-area,
 .island-focus-area {
   padding: 10px 6px 8px;
@@ -291,6 +395,9 @@ body,
   margin: 3px 0 0;
   font-size: 11.5px;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .island-media-controls {
@@ -324,15 +431,43 @@ body,
   gap: 6px;
 }
 
-.focus-clock {
-  font-size: 32px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  font-variant-numeric: tabular-nums;
+.focus-timer {
+  width: 92px;
+  height: 92px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
+.focus-timer .island-progress-ring {
+  position: absolute;
+  inset: 8px;
+  width: 76px;
+  height: 76px;
+}
+
+.island-hint {
+  max-width: 100%;
+}
+
+@keyframes playback-bars {
+  from { transform: scaleY(0.45); }
+  to { transform: scaleY(1.35); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .island-shell,
+  .island-panel,
+  .island-progress-value {
+    transition: none;
+  }
+
+  .island-playback-indicator span {
+    animation: none;
+  }
 }
