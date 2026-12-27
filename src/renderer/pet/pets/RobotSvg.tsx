@@ -7,7 +7,8 @@ interface PetSvgProps {
 
 export const RobotSvg: React.FC<PetSvgProps> = ({ animation }) => {
   const showGlasses = animation === 'glasses' || animation === 'coding';
-  const showZzz = animation === 'sleepy' || animation === 'yawn';
+  const isLowBattery = animation === 'low-battery';
+  const showZzz = animation === 'sleepy' || animation === 'yawn' || isLowBattery;
 
   return (
     <svg
@@ -29,7 +30,15 @@ export const RobotSvg: React.FC<PetSvgProps> = ({ animation }) => {
         {/* Antenna */}
         <g className="sprout-leaves">
           <line x1="70" y1="48" x2="70" y2="28" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
-          <circle cx="70" cy="24" r="6" fill="#22d3ee" stroke="#0369a1" strokeWidth="2" />
+          <circle
+            className={isLowBattery ? 'sprout-battery-low-bar' : undefined}
+            cx="70"
+            cy="24"
+            r="6"
+            fill={isLowBattery ? '#ef4444' : '#22d3ee'}
+            stroke="#0369a1"
+            strokeWidth="2"
+          />
         </g>
         {/* Head */}
         <rect x="34" y="48" width="72" height="58" rx="18" fill="url(#robotBody)" stroke="#0369a1" strokeWidth="2.5" />
@@ -37,7 +46,17 @@ export const RobotSvg: React.FC<PetSvgProps> = ({ animation }) => {
         <rect x="44" y="58" width="52" height="36" rx="10" fill="#0f172a" />
         {/* Eyes */}
         <g className="sprout-eyes">
-          {showZzz ? (
+          {isLowBattery ? (
+            <>
+              {/* Dim half-closed eyes under drooping lids, running out of power */}
+              <ellipse cx="58" cy="74.5" rx="5" ry="2.2" fill="#b45309" opacity="0.85" />
+              <ellipse cx="82" cy="74.5" rx="5" ry="2.2" fill="#b45309" opacity="0.85" />
+              <g stroke="#38bdf8" strokeWidth="2.6" fill="none" strokeLinecap="round">
+                <path d="M52 71 Q58 68.4 64 71" />
+                <path d="M76 71 Q82 68.4 88 71" />
+              </g>
+            </>
+          ) : showZzz ? (
             <>
               <line x1="53" y1="74" x2="63" y2="74" stroke="#38bdf8" strokeWidth="3" strokeLinecap="round" />
               <line x1="77" y1="74" x2="87" y2="74" stroke="#38bdf8" strokeWidth="3" strokeLinecap="round" />
@@ -49,8 +68,12 @@ export const RobotSvg: React.FC<PetSvgProps> = ({ animation }) => {
             </>
           )}
         </g>
-        {/* Mouth line */}
-        <path d="M60 85 Q70 90 80 85" stroke="#38bdf8" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+        {/* Mouth: small tired yawn on low battery, smile line otherwise */}
+        {isLowBattery ? (
+          <ellipse cx="70" cy="86" rx="3.2" ry="4" fill="#082f49" stroke="#38bdf8" strokeWidth="1.8" />
+        ) : (
+          <path d="M60 85 Q70 90 80 85" stroke="#38bdf8" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+        )}
         {/* Side ears */}
         <rect x="26" y="68" width="8" height="18" rx="4" fill="#7dd3fc" stroke="#0369a1" strokeWidth="2" />
         <rect className="sprout-arm-right" x="106" y="68" width="8" height="18" rx="4" fill="#7dd3fc" stroke="#0369a1" strokeWidth="2" />
@@ -68,6 +91,29 @@ export const RobotSvg: React.FC<PetSvgProps> = ({ animation }) => {
           <text className="sprout-zzz" x="98" y="42" fill="#7dd3fc" fontSize="14" fontWeight="700">
             Zzz
           </text>
+        )}
+        {/* Low-battery indicator with a single blinking red bar */}
+        {isLowBattery && (
+          <g className="sprout-battery">
+            <rect
+              x="9"
+              y="30"
+              width="25"
+              height="13"
+              rx="3.5"
+              fill="rgba(255, 253, 247, 0.92)"
+              stroke="#475569"
+              strokeWidth="2"
+            />
+            <path
+              d="M36.5 33.5 L39 33.5 Q40.5 33.5 40.5 36.5 Q40.5 39.5 39 39.5 L36.5 39.5"
+              fill="none"
+              stroke="#475569"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            <rect className="sprout-battery-low-bar" x="12" y="33" width="5" height="7" rx="1.5" fill="#ef4444" />
+          </g>
         )}
       </g>
     </svg>

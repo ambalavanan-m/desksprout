@@ -11,7 +11,7 @@ interface StickerSvgProps {
  */
 export const StickerSvg: React.FC<StickerSvgProps> = ({ pack, animation }) => {
   if (pack === 'botanical') {
-    if (animation === 'sleepy' || animation === 'yawn') {
+    if (animation === 'sleepy' || animation === 'yawn' || animation === 'low-battery') {
       return (
         <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
           <circle cx="16" cy="16" r="14" fill="var(--surface-solid, #12211a)" stroke="var(--accent, #10b981)" strokeWidth="2" />
@@ -38,7 +38,7 @@ export const StickerSvg: React.FC<StickerSvgProps> = ({ pack, animation }) => {
   }
 
   if (pack === 'cozy') {
-    if (animation === 'sleepy' || animation === 'yawn') {
+    if (animation === 'sleepy' || animation === 'yawn' || animation === 'low-battery') {
       return (
         <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
           <circle cx="16" cy="16" r="14" fill="var(--surface-solid, #1e1b2e)" stroke="#f59e0b" strokeWidth="2" />
