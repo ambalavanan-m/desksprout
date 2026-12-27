@@ -1,7 +1,8 @@
 import path from 'node:path';
-import { BrowserWindow, screen } from 'electron';
+import { BrowserWindow } from 'electron';
 import { IslandPosition } from '../../shared/types';
 import { stripWin32TitleBar } from './win32Borderless';
+import { resolveDisplay } from './petWindow';
 
 export const ISLAND_COLLAPSED_WIDTH = 248;
 export const ISLAND_COLLAPSED_HEIGHT = 48;
@@ -12,31 +13,32 @@ const SIDE_MARGIN = 16;
 
 function getIslandBounds(
   expanded: boolean,
-  position: IslandPosition = 'top-center'
+  position: IslandPosition = 'top-center',
+  displayId = 'primary'
 ): { x: number; y: number; width: number; height: number } {
-  const area = screen.getPrimaryDisplay().workArea;
-  const width = expanded ? ISLAND_EXPANDED_WIDTH : ISLAND_COLLAPSED_WIDTH;
-  const height = expanded ? ISLAND_EXPANDED_HEIGHT : ISLAND_COLLAPSED_HEIGHT;
+  const area = resolveDisplay(displayId).workArea;
+  const width = Math.min(expanded ? ISLAND_EXPANDED_WIDTH : ISLAND_COLLAPSED_WIDTH, area.width);
+  const height = Math.min(expanded ? ISLAND_EXPANDED_HEIGHT : ISLAND_COLLAPSED_HEIGHT, area.height);
 
   let x: number;
   if (position === 'top-left') {
-    x = area.x + SIDE_MARGIN;
+    x = area.x + Math.min(SIDE_MARGIN, Math.max(0, area.width - width));
   } else if (position === 'top-right') {
-    x = area.x + area.width - width - SIDE_MARGIN;
+    x = area.x + Math.max(0, area.width - width - SIDE_MARGIN);
   } else {
-    x = area.x + (area.width - width) / 2;
+    x = area.x + Math.max(0, (area.width - width) / 2);
   }
 
   return {
     x: Math.round(x),
-    y: Math.round(area.y + TOP_OFFSET),
+    y: Math.round(area.y + Math.min(TOP_OFFSET, Math.max(0, area.height - height))),
     width,
     height,
   };
 }
 
-export function createIslandWindow(position: IslandPosition = 'top-center'): BrowserWindow {
-  const bounds = getIslandBounds(false, position);
+export function createIslandWindow(position: IslandPosition = 'top-center', displayId = 'primary'): BrowserWindow {
+  const bounds = getIslandBounds(false, position, displayId);
 
   const win = new BrowserWindow({
     width: bounds.width,
@@ -108,9 +110,10 @@ export function createIslandWindow(position: IslandPosition = 'top-center'): Bro
 export function setIslandExpandedBounds(
   win: BrowserWindow,
   expanded: boolean,
-  position: IslandPosition = 'top-center'
+  position: IslandPosition = 'top-center',
+  displayId = 'primary'
 ): void {
-  const bounds = getIslandBounds(expanded, position);
+  const bounds = getIslandBounds(expanded, position, displayId);
   win.setBounds(bounds, false);
   stripWin32TitleBar(win);
 }

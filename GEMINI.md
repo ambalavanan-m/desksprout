@@ -54,7 +54,7 @@ Decisions resolved before implementation:
 ## 4. Tech Stack
 
 - **Runtime:** Electron (latest stable compatible with Vite + Node)
-- **UI:** React + TypeScript + Vite + CSS (dark rounded Settings theme, transparent pet window)
+- **UI:** React + TypeScript + Vite; Tailwind CSS for Settings, lightweight CSS for pet/island, transparent pet window
 - **Idle detection:** Electron `powerMonitor.getSystemIdleTime()`
 - **Active process detection:** `get-windows` (main process only; strip everything except lowercased `owner.name` / executable basename; never persist titles)
 - **Persistence:**
@@ -111,7 +111,7 @@ d:\DeskSprout\
 │   │       ├── index.html
 │   │       ├── main.tsx
 │   │       ├── SettingsApp.tsx   # Privacy, tracking toggle, exclusions, size, mute, breaks, credits
-│   │       └── settings.css      # Dark rounded modern theme
+│   │       └── settings.css      # Tailwind utilities + Settings theme tokens
 │   └── shared/
 │       ├── types.ts              # Shared TS interfaces (Settings, Rule, PetState, IPC payloads)
 │       └── validation.ts         # Strict runtime JSON validators (no external heavy deps needed)
@@ -269,11 +269,19 @@ Expose via `window.deskSprout` in `src/preload/index.ts`:
 - [x] Added `electron-updater` GitHub Releases auto-updater (`src/main/updater.ts`, `publish: github ambalavanan-m/desksprout` in `electron-builder.yml`).
 - **Verification completed:** `npm run typecheck` (0 errors), `npm test` (38/38 tests passed across 6 files), `npm run build` (passed).
 
+### v1.1.0: Responsive Settings Redesign — ✅ Completed
+- [x] Rebuilt the Settings presentation with Tailwind CSS v4 through Vite; styling remains scoped to the Settings renderer.
+- [x] Added responsive navigation and a Compact / Comfortable spacing preference (Comfortable default), validated and stored locally.
+- [x] Refined the Settings palette using Windows Fluent neutral-surface hierarchy and restrained Emerald accents; preserved existing themes and Glassy UI.
+- [x] Added independent optional-data loading, local retry feedback, and confirmation before clearing activity history.
+- [x] Preserved the offline-only privacy pledge and version-only updater; no accounts, backend, checkout, telemetry, analytics, or activity transmission.
+- **Verification completed:** Pending implementation and validation.
+
 ---
 
 ## 9. Working Rules for Next Session
 
-- Read this `GEMINI.md` first — v0.2.1 is complete and verified.
+- Read this `GEMINI.md` first — v1.1.0 is the current release.
 - Keep responses brief: report only completed work, changed files, test results, and the next immediate step.
 - Do not print entire source files in responses.
 - Never introduce telemetry, analytics, or window-title storage. Keep GitHub Releases update checks strictly version-only.

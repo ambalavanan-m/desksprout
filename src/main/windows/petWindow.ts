@@ -7,6 +7,25 @@ export const PET_WIDTH = 300;
 export const PET_HEIGHT = 360;
 const MARGIN = 24;
 
+export function resolveDisplay(displayId: string = 'primary'): Electron.Display {
+  if (displayId === 'primary') return screen.getPrimaryDisplay();
+  return screen.getAllDisplays().find((display) => String(display.id) === displayId) ?? screen.getPrimaryDisplay();
+}
+
+export function clampPositionToDisplay(
+  x: number,
+  y: number,
+  display: Electron.Display,
+  width: number = PET_WIDTH,
+  height: number = PET_HEIGHT
+): { x: number; y: number } {
+  const area = display.workArea;
+  return {
+    x: Math.round(Math.max(area.x, Math.min(x, area.x + area.width - width))),
+    y: Math.round(Math.max(area.y, Math.min(y, area.y + area.height - height))),
+  };
+}
+
 export function clampPositionToDisplays(
   x: number,
   y: number,
@@ -26,25 +45,27 @@ export function clampPositionToDisplays(
     }
   }
 
-  const area = targetDisplay.workArea;
-  const clampedX = Math.max(area.x, Math.min(x, area.x + area.width - width));
-  const clampedY = Math.max(area.y, Math.min(y, area.y + area.height - height));
-  return { x: Math.round(clampedX), y: Math.round(clampedY) };
+  return clampPositionToDisplay(x, y, targetDisplay, width, height);
 }
 
-function getInitialPosition(saved: PetPosition): { x: number; y: number } {
-  if (saved.x !== null && saved.y !== null) {
-    return clampPositionToDisplays(saved.x, saved.y);
-  }
-  const area = screen.getPrimaryDisplay().workArea;
+export function getDefaultPetPosition(display: Electron.Display): { x: number; y: number } {
+  const area = display.workArea;
   return {
     x: Math.round(area.x + area.width - PET_WIDTH - MARGIN),
     y: Math.round(area.y + area.height - PET_HEIGHT - MARGIN),
   };
 }
 
-export function createPetWindow(savedPosition: PetPosition): BrowserWindow {
-  const { x, y } = getInitialPosition(savedPosition);
+function getInitialPosition(saved: PetPosition, displayId: string): { x: number; y: number } {
+  const display = resolveDisplay(displayId);
+  if (saved.x !== null && saved.y !== null) {
+    return clampPositionToDisplay(saved.x, saved.y, display);
+  }
+  return getDefaultPetPosition(display);
+}
+
+export function createPetWindow(savedPosition: PetPosition, displayId = 'primary'): BrowserWindow {
+  const { x, y } = getInitialPosition(savedPosition, displayId);
 
   const win = new BrowserWindow({
     width: PET_WIDTH,

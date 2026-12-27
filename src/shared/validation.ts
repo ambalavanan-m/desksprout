@@ -13,6 +13,8 @@ import {
   RULE_CATEGORIES,
   ReactionRule,
   RuleCategory,
+  SETTINGS_DENSITIES,
+  SettingsDensity,
   SUPPORTED_LOCALES,
   STICKER_PACKS,
   StickerPack,
@@ -91,6 +93,9 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   if (patch.petPosition !== undefined) {
     clean.petPosition = sanitizePosition(patch.petPosition);
   }
+  if (typeof patch.petDisplayId === 'string' && (patch.petDisplayId === 'primary' || /^-?\d+$/.test(patch.petDisplayId))) {
+    clean.petDisplayId = patch.petDisplayId;
+  }
   if (typeof patch.idleThresholdSeconds === 'number' && Number.isFinite(patch.idleThresholdSeconds)) {
     clean.idleThresholdSeconds = Math.round(clamp(patch.idleThresholdSeconds, 30, 3600));
   }
@@ -143,8 +148,14 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   if (typeof patch.glassyUi === 'boolean') {
     clean.glassyUi = patch.glassyUi;
   }
+  if (typeof patch.settingsDensity === 'string' && SETTINGS_DENSITIES.includes(patch.settingsDensity as SettingsDensity)) {
+    clean.settingsDensity = patch.settingsDensity as SettingsDensity;
+  }
   if (typeof patch.islandPosition === 'string' && ISLAND_POS_SET.has(patch.islandPosition)) {
     clean.islandPosition = patch.islandPosition as IslandPosition;
+  }
+  if (typeof patch.islandDisplayId === 'string' && (patch.islandDisplayId === 'primary' || /^-?\d+$/.test(patch.islandDisplayId))) {
+    clean.islandDisplayId = patch.islandDisplayId;
   }
   if (typeof patch.islandAutoMinimizeMs === 'number' && Number.isFinite(patch.islandAutoMinimizeMs)) {
     clean.islandAutoMinimizeMs = Math.round(clamp(patch.islandAutoMinimizeMs, 500, 10000));

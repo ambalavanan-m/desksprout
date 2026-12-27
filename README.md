@@ -9,7 +9,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows-10b981?style=flat-square" alt="Platform: Windows" />
   <img src="https://img.shields.io/badge/privacy-local--first-059669?style=flat-square" alt="Local-First" />
-  <img src="https://img.shields.io/badge/release-v0.2.1-34d399?style=flat-square" alt="Release: v0.2.1" />
+  <img src="https://img.shields.io/badge/release-v1.1.0-34d399?style=flat-square" alt="Release: v1.1.0" />
   <img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="License: MIT" />
   <a href="https://discord.gg/6cZUxZyX25"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord Community" /></a>
 </p>
@@ -40,7 +40,7 @@ DeskSprout keeps you company **without watching you**:
 - **Always pausable** — Pause / Resume anytime from the system tray or Settings.
 - **Sensitive apps excluded** — password managers and finance apps are excluded by default, plus a user-editable exclusion list.
 
-## Features (v0.2.1)
+## Features (v1.1.0)
 
 - **Customizable Pet Roster & Human Avatars**
   - Built-in animated SVG pets: **Sprout**, **Kitty**, **Bunny**, **Robot**, **Male**, and **Female** human avatars.
@@ -52,6 +52,7 @@ DeskSprout keeps you company **without watching you**:
   - **Hide-until-reminder mode** (default ON): the pet stays hidden until a task reminder, focus timer, or reaction rule fires, then walks in from the left edge, pauses to remind, and walks out to the right.
 - **Top Floating Island (Dynamic Island Style)**
   - Transparent, borderless pill with **auto-minimize** (window blur, `Escape`, or configurable mouse-leave delay) and selectable position (**Top Left**, **Top Center**, **Top Right**).
+  - Choose a target display for the Pet and Island; saved pet placement follows the selected monitor and recovers when displays are unplugged or their resolution/scaling changes.
   - **Quick Pet toggle** to show/hide the pet anytime.
   - **Instant Local File Search** over user-selected folders (defaulting to Desktop, Documents, Downloads) with **native Windows file & software icons** via `app.getFileIcon`.
   - **Now Playing Media Controls** via Windows SMTC (title, artist, play/pause, previous, next).
@@ -59,6 +60,10 @@ DeskSprout keeps you company **without watching you**:
 - **Themes & Glassy UI**
   - 5 curated themes (**Emerald Dark**, **Daylight Light**, **Ocean Dusk**, **Sunset Blossom**, **Midnight Slate**) + **System** auto mode.
   - Toggleable **Glassy UI** frosted-glass styling synced live across Settings, Island, and Pet bubbles.
+- **Redesigned Settings**
+  - Responsive, keyboard-friendly Settings layout with search, visible focus states, and Compact / Comfortable spacing.
+  - Fluent-inspired neutral surfaces with restrained Emerald accents and readable light/dark palettes.
+  - Local loading and save failures provide retry feedback; clearing activity history asks for confirmation.
 - **Power Settings & Controls**
   - **English, Hindi, and Gujarati UI** with live language switching in Settings and fallback to English for missing strings.
   - **Launch on Windows startup** toggle (packaged builds).
@@ -71,7 +76,7 @@ DeskSprout keeps you company **without watching you**:
 ## Tech Stack
 
 - **Runtime:** Electron (`45.x`) + `electron-updater`
-- **UI:** React 19, TypeScript, Vite 6, plain CSS + inline SVG icons/avatars/stickers
+- **UI:** React 19, TypeScript, Vite 6, Tailwind CSS 4 for Settings, CSS + inline SVG icons/avatars/stickers
 - **Persistence:** `sql.js` (WASM SQLite) for summaries, rule cooldowns, and todos; JSON for settings and custom rules
 - **Testing:** Vitest
 - **Packaging:** `electron-builder` (Windows NSIS installer, GitHub Releases publishing)
@@ -154,6 +159,7 @@ DeskSprout/
 - [x] **Phase 3:** Validated JSON rule engine, cooldowns, speech bubbles & default reactions.
 - [x] **Phase 4:** Full Settings UI, local SQLite summaries, open-source files & NSIS installer config.
 - [x] **v0.2.1:** Win32 borderless transparency fix, emerald logo, inline Todo tracker & walk-in reminders, customizable pets & Male/Female human avatars, SVG icon/sticker packs, Floating Island (native file search icons, SMTC media controls, Pomodoro focus timer, auto-minimize), 5 themes + System + Glassy UI, startup toggle, global hotkeys, custom rules builder, data export/clear & GitHub Releases auto-updater.
+- [x] **v1.1.0:** Responsive Tailwind Settings redesign, Fluent-inspired neutral palette, Compact / Comfortable spacing preference, improved local error and retry states, and confirmed history clearing.
 
 ## Contributing
 
