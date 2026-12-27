@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ANIMATION_STATES,
   AnimationState,
@@ -16,7 +16,7 @@ import {
   ThemeId,
   UpdaterState,
 } from '../../shared/types';
-import { SproutLogoIcon, UploadIcon } from '../components/Icons';
+import { SearchIcon, SproutLogoIcon, UploadIcon } from '../components/Icons';
 import { BunnySvg } from '../pet/pets/BunnySvg';
 import { HumanAvatarSvg } from '../pet/pets/HumanAvatarSvg';
 import { KittySvg } from '../pet/pets/KittySvg';
@@ -72,6 +72,73 @@ const ISLAND_POS_OPTIONS: Array<{ id: IslandPosition; label: string }> = [
   { id: 'top-right', label: 'Top Right' },
 ];
 
+type SettingsTabId =
+  | 'general'
+  | 'appearance'
+  | 'island'
+  | 'privacy'
+  | 'rules'
+  | 'activity'
+  | 'about';
+
+const SETTINGS_TABS: Array<{ id: SettingsTabId; label: string; icon: React.ReactNode }> = [
+  {
+    id: 'general',
+    label: 'General',
+    icon: <><path d="M4 6h16M4 12h16M4 18h16" /><circle cx="8" cy="6" r="2" /><circle cx="16" cy="12" r="2" /><circle cx="10" cy="18" r="2" /></>,
+  },
+  {
+    id: 'appearance',
+    label: 'Appearance & Pet',
+    icon: <><path d="M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 1.5-3.3 1.5 1.5 0 0 1 1.1-2.5H18a3 3 0 0 0 3-3c0-5.1-4-9.2-9-9.2Z" /><circle cx="7.5" cy="11" r=".8" /><circle cx="10" cy="7.5" r=".8" /><circle cx="15" cy="8" r=".8" /></>,
+  },
+  {
+    id: 'island',
+    label: 'Floating Island',
+    icon: <><rect x="3" y="6" width="18" height="12" rx="5" /><path d="M8 12h8" /></>,
+  },
+  {
+    id: 'privacy',
+    label: 'Privacy & Exclusions',
+    icon: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></>,
+  },
+  {
+    id: 'rules',
+    label: 'Rules',
+    icon: <><path d="M8 6h13M8 12h13M8 18h13" /><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2" /></>,
+  },
+  {
+    id: 'activity',
+    label: 'Activity & Data',
+    icon: <><path d="M3 3v18h18" /><path d="m7 14 4-4 4 3 5-7" /></>,
+  },
+  {
+    id: 'about',
+    label: 'About',
+    icon: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
+  },
+];
+
+const SETTINGS_SEARCH_ENTRIES: Array<{
+  label: string;
+  keywords: string;
+  tab: SettingsTabId;
+  target: string;
+}> = [
+  { label: 'Theme and Glassy UI', keywords: 'theme color appearance glass blur', tab: 'appearance', target: 'settings-themes' },
+  { label: 'Pet, avatar and stickers', keywords: 'pet character avatar skin hair outfit accessories stickers import image', tab: 'appearance', target: 'settings-pet' },
+  { label: 'Pet size, mute and visibility', keywords: 'scale size speech mute hide reminder walk', tab: 'appearance', target: 'settings-pet' },
+  { label: 'Floating island position', keywords: 'top island position minimize delay', tab: 'island', target: 'settings-island' },
+  { label: 'Focus timer and search folders', keywords: 'pomodoro focus break folders file search', tab: 'island', target: 'settings-island' },
+  { label: 'Startup and keyboard shortcuts', keywords: 'launch login startup hotkey shortcut alt space', tab: 'general', target: 'settings-general' },
+  { label: 'Automatic updates', keywords: 'update github releases version', tab: 'general', target: 'settings-updates' },
+  { label: 'Tracking consent and pause', keywords: 'privacy tracking opt in pause resume', tab: 'privacy', target: 'settings-privacy' },
+  { label: 'Excluded apps', keywords: 'privacy process password banking exclusion', tab: 'privacy', target: 'settings-exclusions' },
+  { label: 'Custom reaction rules', keywords: 'rule reaction message animation cooldown', tab: 'rules', target: 'settings-rules' },
+  { label: 'Activity summary and data controls', keywords: 'activity history export clear database summary', tab: 'activity', target: 'settings-activity' },
+  { label: 'Contributors and community', keywords: 'about contributors discord community', tab: 'about', target: 'settings-about' },
+];
+
 function formatDuration(totalSeconds: number): string {
   const mins = Math.round(totalSeconds / 60);
   if (mins < 60) return `${mins}m`;
@@ -120,6 +187,20 @@ export const SettingsApp: React.FC = () => {
   const [ruleAnimation, setRuleAnimation] = useState<AnimationState>('happy');
   const [ruleSay, setRuleSay] = useState('');
   const [ruleCooldown, setRuleCooldown] = useState(60);
+  const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
+  const [settingsSearch, setSettingsSearch] = useState('');
+  const [pendingSearchTarget, setPendingSearchTarget] = useState<string | null>(null);
+  const [compactNav, setCompactNav] = useState(() => window.matchMedia('(max-width: 700px)').matches);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const searchResults = useMemo(() => {
+    const terms = settingsSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return [];
+    return SETTINGS_SEARCH_ENTRIES.filter((entry) => {
+      const searchableText = `${entry.label} ${entry.keywords}`.toLowerCase();
+      return terms.every((term) => searchableText.includes(term));
+    });
+  }, [settingsSearch]);
 
   useEffect(() => {
     const applyTheme = (effectiveTheme: string, glassyUi: boolean) => {
@@ -156,6 +237,42 @@ export const SettingsApp: React.FC = () => {
       unsubTheme();
     };
   }, []);
+
+  useEffect(() => {
+    if (!pendingSearchTarget) return;
+    const target = document.getElementById(pendingSearchTarget);
+    if (!target) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    setPendingSearchTarget(null);
+  }, [activeTab, pendingSearchTarget]);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 700px)');
+    const updateCompactNav = () => setCompactNav(mediaQuery.matches);
+    mediaQuery.addEventListener('change', updateCompactNav);
+    return () => mediaQuery.removeEventListener('change', updateCompactNav);
+  }, []);
+
+  const selectTab = (tab: SettingsTabId, focus = false) => {
+    setActiveTab(tab);
+    if (focus) {
+      const index = SETTINGS_TABS.findIndex((item) => item.id === tab);
+      requestAnimationFrame(() => tabRefs.current[index]?.focus());
+    }
+  };
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = (index + 1) % SETTINGS_TABS.length;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') nextIndex = (index - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length;
+    if (event.key === 'Home') nextIndex = 0;
+    if (event.key === 'End') nextIndex = SETTINGS_TABS.length - 1;
+    if (nextIndex !== null) {
+      event.preventDefault();
+      selectTab(SETTINGS_TABS[nextIndex].id, true);
+    }
+  };
 
   const update = async (patch: Partial<AppSettings>) => {
     const next = await window.deskSprout.settings.update(patch);
@@ -250,7 +367,85 @@ export const SettingsApp: React.FC = () => {
         <span className="privacy-badge">Local-First</span>
       </header>
 
-      <section className="card">
+      <div className="settings-layout">
+        <aside className="settings-sidebar">
+          <div className="settings-search-wrap">
+            <label className="settings-search">
+              <SearchIcon size={16} />
+              <input
+                type="search"
+                value={settingsSearch}
+                onChange={(event) => setSettingsSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setSettingsSearch('');
+                  if (event.key === 'Enter' && searchResults[0]) {
+                    event.preventDefault();
+                    setPendingSearchTarget(searchResults[0].target);
+                    selectTab(searchResults[0].tab);
+                    setSettingsSearch('');
+                  }
+                }}
+                placeholder="Find a setting..."
+                aria-label="Find a setting"
+                aria-controls="settings-search-results"
+              />
+            </label>
+            {settingsSearch.trim() && (
+              <div className="settings-search-results" id="settings-search-results" role="group" aria-label="Settings search results">
+                {searchResults.length > 0 ? searchResults.map((result) => (
+                  <button
+                    type="button"
+                    className="settings-search-result"
+                    key={result.label}
+                    onClick={() => {
+                      setPendingSearchTarget(result.target);
+                      selectTab(result.tab);
+                      setSettingsSearch('');
+                    }}
+                  >
+                    <span>{result.label}</span>
+                    <small>{SETTINGS_TABS.find((tab) => tab.id === result.tab)?.label}</small>
+                  </button>
+                )) : <p className="settings-search-empty">No matching settings</p>}
+              </div>
+            )}
+          </div>
+          <nav
+            className="settings-tabs"
+            role="tablist"
+            aria-label="Settings sections"
+            aria-orientation={compactNav ? 'horizontal' : 'vertical'}
+          >
+            {SETTINGS_TABS.map((tab, index) => (
+              <button
+                key={tab.id}
+                ref={(element) => { tabRefs.current[index] = element; }}
+                type="button"
+                role="tab"
+                id={`settings-tab-${tab.id}`}
+                aria-selected={activeTab === tab.id}
+                aria-controls="settings-panel"
+                tabIndex={activeTab === tab.id ? 0 : -1}
+                className={`settings-tab ${activeTab === tab.id ? 'active' : ''}`}
+                onClick={() => selectTab(tab.id)}
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">{tab.icon}</svg>
+                <span>{tab.label}</span>
+              </button>
+            ))}
+          </nav>
+          <p className="sidebar-note">Your settings stay on this device.</p>
+        </aside>
+
+        <main
+          className="settings-content"
+          id="settings-panel"
+          role="tabpanel"
+          aria-labelledby={`settings-tab-${activeTab}`}
+          tabIndex={0}
+        >
+      <section className="card" id="settings-themes" hidden={activeTab !== 'appearance'}>
         <h2>Themes &amp; Glassy UI</h2>
         <div className="theme-grid">
           {THEME_OPTIONS.map((t) => (
@@ -281,7 +476,7 @@ export const SettingsApp: React.FC = () => {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" id="settings-pet" hidden={activeTab !== 'appearance'}>
         <h2>Custom Pets &amp; Stickers</h2>
         <div className="pet-grid">
           {PET_OPTIONS.map((pet) => (
@@ -504,7 +699,7 @@ export const SettingsApp: React.FC = () => {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" id="settings-island" hidden={activeTab !== 'island'}>
         <h2>Top Island, Focus Timer &amp; File Search</h2>
         <div className="row">
           <div>
@@ -620,7 +815,7 @@ export const SettingsApp: React.FC = () => {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" id="settings-general" hidden={activeTab !== 'general'}>
         <h2>Startup &amp; Global Hotkeys</h2>
         <div className="row">
           <div>
@@ -654,7 +849,7 @@ export const SettingsApp: React.FC = () => {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" id="settings-privacy" hidden={activeTab !== 'privacy'}>
         <h2>Privacy &amp; Tracking</h2>
         <div className="row">
           <div>
@@ -691,7 +886,7 @@ export const SettingsApp: React.FC = () => {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" id="settings-rules" hidden={activeTab !== 'rules'}>
         <h2>Custom Reaction Rules</h2>
         <p className="muted section-desc">Data-only JSON rules stored locally. No scripts or external code allowed.</p>
         <form className="rule-form" onSubmit={(e) => void handleAddRule(e)}>
@@ -766,7 +961,7 @@ export const SettingsApp: React.FC = () => {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" id="settings-exclusions" hidden={activeTab !== 'privacy'}>
         <h2>Excluded Apps</h2>
         <form className="inline-form" onSubmit={(e) => void handleAddExclusion(e)}>
           <input
@@ -812,7 +1007,7 @@ export const SettingsApp: React.FC = () => {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" id="settings-activity" hidden={activeTab !== 'activity'}>
         <div className="card-head-row">
           <h2>Local Activity Summary &amp; Data</h2>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -866,7 +1061,7 @@ export const SettingsApp: React.FC = () => {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" id="settings-updates" hidden={activeTab !== 'general'}>
         <h2>Updates (GitHub Releases)</h2>
         <div className="row">
           <div>
@@ -920,7 +1115,7 @@ export const SettingsApp: React.FC = () => {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" id="settings-about" hidden={activeTab !== 'about'}>
         <h2>About &amp; Contributors</h2>
         <div className="contributors-list">
           {contributors.length === 0 ? (
@@ -951,6 +1146,8 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       <p className="footer-note">DeskSprout &bull; MIT License &bull; Local-first desktop companion.</p>
+        </main>
+      </div>
     </div>
   );
 };
