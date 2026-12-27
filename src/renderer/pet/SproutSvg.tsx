@@ -9,6 +9,7 @@ export const SproutSvg: React.FC<SproutSvgProps> = ({ animation }) => {
   const showGlasses = animation === 'glasses' || animation === 'coding';
   const showCoffeeMug = animation === 'coding';
   const isSleepy = animation === 'sleepy' || animation === 'yawn';
+  const isLowBattery = animation === 'low-battery';
   const isHappy = animation === 'happy' || animation === 'wave';
 
   return (
@@ -144,7 +145,17 @@ export const SproutSvg: React.FC<SproutSvgProps> = ({ animation }) => {
         <ellipse cx="91" cy="76" rx="5.5" ry="3.2" fill="#f79bb0" opacity="0.58" />
 
         {/* Eyes */}
-        {isSleepy ? (
+        {isLowBattery ? (
+          <g className="sprout-eyes-low-battery">
+            {/* Half-open eyes under drooping lids */}
+            <ellipse cx="57" cy="70.5" rx="4.2" ry="2.4" fill="#1e3521" />
+            <ellipse cx="83" cy="70.5" rx="4.2" ry="2.4" fill="#1e3521" />
+            <g stroke="#1f3b22" strokeWidth="2.6" fill="none" strokeLinecap="round">
+              <path d="M51.5 67.5 Q57 64.8 62.5 67.5" />
+              <path d="M77.5 67.5 Q83 64.8 88.5 67.5" />
+            </g>
+          </g>
+        ) : isSleepy ? (
           <g className="sprout-eyes-sleepy" stroke="#1f3b22" strokeWidth="2.8" fill="none" strokeLinecap="round">
             <path d="M52 70 Q57 74 62 70" />
             <path d="M78 70 Q83 74 88 70" />
@@ -161,6 +172,9 @@ export const SproutSvg: React.FC<SproutSvgProps> = ({ animation }) => {
         {/* Mouth */}
         {animation === 'yawn' ? (
           <ellipse cx="70" cy="80" rx="4" ry="5" fill="#2d4c30" />
+        ) : isLowBattery ? (
+          /* Small tired yawn */
+          <ellipse cx="70" cy="80.5" rx="3" ry="3.8" fill="#2d4c30" />
         ) : isHappy ? (
           <path
             d="M62 78 Q70 86 78 78"
@@ -248,11 +262,35 @@ export const SproutSvg: React.FC<SproutSvgProps> = ({ animation }) => {
           </g>
         )}
 
-        {/* Floating Zzz when sleepy */}
-        {isSleepy && (
+        {/* Floating Zzz when sleepy or running on low battery */}
+        {(isSleepy || isLowBattery) && (
           <g className="sprout-zzz" fill="#d9f7d6" stroke="#2b5231" strokeWidth="1" fontWeight="700">
             <text x="98" y="47" fontSize="13">z</text>
             <text x="108" y="34" fontSize="16">Z</text>
+          </g>
+        )}
+
+        {/* Low-battery indicator with a single blinking red bar */}
+        {isLowBattery && (
+          <g className="sprout-battery">
+            <rect
+              x="9"
+              y="30"
+              width="25"
+              height="13"
+              rx="3.5"
+              fill="rgba(255, 253, 247, 0.92)"
+              stroke="#475569"
+              strokeWidth="2"
+            />
+            <path
+              d="M36.5 33.5 L39 33.5 Q40.5 33.5 40.5 36.5 Q40.5 39.5 39 39.5 L36.5 39.5"
+              fill="none"
+              stroke="#475569"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            <rect className="sprout-battery-low-bar" x="12" y="33" width="5" height="7" rx="1.5" fill="#ef4444" />
           </g>
         )}
       </g>

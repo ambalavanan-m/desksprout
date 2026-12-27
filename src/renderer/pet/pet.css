@@ -377,6 +377,14 @@ body,
   animation: sleepy-sway 5s ease-in-out infinite;
 }
 
+.state-low-battery .sprout-character {
+  animation: low-battery-nod 2.8s ease-in-out infinite;
+}
+
+.sprout-battery-low-bar {
+  animation: battery-blink 1.4s ease-in-out infinite;
+}
+
 .sprout-zzz {
   animation: float-zzz 2.4s ease-in-out infinite;
 }
@@ -443,6 +451,31 @@ body,
   }
 }
 
+/* Head droops, jerks back up, droops again — fighting sleep */
+@keyframes low-battery-nod {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  32% {
+    transform: translateY(2.5px) rotate(2.6deg);
+  }
+  45% {
+    transform: translateY(0.5px) rotate(-1deg);
+  }
+  72% {
+    transform: translateY(2px) rotate(2.2deg);
+  }
+}
+
+@keyframes battery-blink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
 @keyframes float-zzz {
   0%, 100% {
     opacity: 0.45;
@@ -493,6 +526,7 @@ body,
   .sprout-eyes,
   .sprout-arm-right,
   .sprout-zzz,
+  .sprout-battery-low-bar,
   .sprout-sparkles,
   .sprout-mug-steam,
   .speech-bubble {
