@@ -26,7 +26,6 @@ export const KittySvg: React.FC<PetSvgProps> = ({ animation }) => {
           <stop offset="100%" stopColor="#f59e0b" />
         </radialGradient>
       </defs>
-      <ellipse cx="70" cy="122" rx="34" ry="7" fill="rgba(0,0,0,0.22)" />
       <g className="sprout-character">
         {/* Tail */}
         <path

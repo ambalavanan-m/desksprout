@@ -43,9 +43,10 @@ DeskSprout keeps you company **without watching you**:
 ## Features (v1.1.0)
 
 - **Customizable Pet Roster & Human Avatars**
-  - Built-in animated SVG pets: **Sprout**, **Kitty**, **Bunny**, **Robot**, **Male**, and **Female** human avatars.
+  - Twelve original built-in animated SVG pets: **Sprout**, **Kitty**, **Bunny**, **Robot**, **Male**, **Female**, **Fox**, **Frog**, **Panda**, **Ghost**, **Owlet**, and **Cactus**.
+  - Animated Pet Preview Gallery in Settings with a shared expression switcher; includes celebrate, focus-flame, hydrate, thinking, music-bop, and meditate states.
   - Live **Avatar Customizer** for Male/Female avatars: skin tone, hair style (`short`, `quiff`, `curly`, `bob`, `bun`, `long`), hair color, outfit color, and accessories (`none`, `glasses`, `headphones`).
-  - Optional local **SVG/PNG custom pet import** (max 2 MB, saved in `userData/custom-pet.json`). Imported SVGs are restricted to safe vector shapes and local-only fragment references; scripts, event handlers, and external resources are rejected. Settings provides previews for idle, coding, glasses, sleepy, yawn, stretch, wave, and happy before activation, plus a remove action that restores Sprout when the custom pet is active.
+  - Optional local **SVG/PNG custom pet import** (max 2 MB, saved in `userData/custom-pet.json`). Imported SVGs are restricted to safe vector shapes and local-only fragment references; scripts, event handlers, and external resources are rejected. Settings provides animated state previews before activation, plus a remove action that restores Sprout when the custom pet is active.
   - Hand-crafted **SVG sticker packs** (`Botanical`, `Cozy`, `Sparkle`, `Off`) — zero emojis anywhere in the UI.
 - **Inline Todo List & Walk-In Reminders**
   - Message-style **todo composer** attached directly above the pet with optional due date/time reminders, check-off, and delete (stored locally in SQLite).
@@ -55,7 +56,7 @@ DeskSprout keeps you company **without watching you**:
   - Choose a target display for the Pet and Island; saved pet placement follows the selected monitor and recovers when displays are unplugged or their resolution/scaling changes.
   - **Quick Pet toggle** to show/hide the pet anytime.
   - **Instant Local File Search** over user-selected folders (defaulting to Desktop, Documents, Downloads) with **native Windows file & software icons** via `app.getFileIcon`.
-  - **Now Playing Media Controls** via Windows SMTC (title, artist, play/pause, previous, next).
+  - **Now Playing Media Controls** via Windows SMTC (title, artist, play/pause, previous, next); an optional off-by-default setting lets the pet bop while local media is playing.
   - **Focus / Pomodoro Timer** with configurable focus, short-break, and long-break durations, 25/5, 50/10, and 90/15 presets, optional auto-start, and a daily completed-focus counter. Pause or resume from the system tray.
 - **Themes & Glassy UI**
   - 5 curated themes (**Emerald Dark**, **Daylight Light**, **Ocean Dusk**, **Sunset Blossom**, **Midnight Slate**) + **System** auto mode.

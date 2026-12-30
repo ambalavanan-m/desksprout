@@ -21,9 +21,9 @@ npm start
 ## Ways to Contribute
 
 ### 1. Add SVG Character Skins or Expressions
-- Character art lives in `src/renderer/pet/SproutSvg.tsx` with lightweight CSS keyframes in `src/renderer/pet/pet.css`.
+- Character art lives in `src/renderer/pet/SproutSvg.tsx` and `src/renderer/pet/pets/`; pet selection and gallery entries are wired through `PetCharacter.tsx` and Settings.
 - Keep SVGs crisp at `0.7x`–`1.6x` scale and respect `prefers-reduced-motion`.
-- Supported animation states are defined in `src/shared/types.ts` (`ANIMATION_STATES`).
+- Supported animation states are defined in `src/shared/types.ts` (`ANIMATION_STATES`) with lightweight shared CSS keyframes in `src/renderer/pet/pet.css`.
 
 ### 2. Add or Tune Reaction Rules
 - Edit `data/rules.json` (strictly validated by `validateRules` in `src/shared/validation.ts`).

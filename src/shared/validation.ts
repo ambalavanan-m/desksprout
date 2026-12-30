@@ -243,6 +243,9 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   if (typeof patch.reducedMotion === 'boolean') {
     clean.reducedMotion = patch.reducedMotion;
   }
+  if (typeof patch.musicBopEnabled === 'boolean') {
+    clean.musicBopEnabled = patch.musicBopEnabled;
+  }
 
   return clean;
 }

@@ -49,9 +49,6 @@ export const SproutSvg: React.FC<SproutSvgProps> = ({ animation }) => {
         </linearGradient>
       </defs>
 
-      {/* Soft ground shadow */}
-      <ellipse className="sprout-shadow" cx="70" cy="126" rx="34" ry="6" fill="rgba(16, 28, 18, 0.22)" />
-
       <g className="sprout-character">
         {/* Little terracotta pot */}
         <path

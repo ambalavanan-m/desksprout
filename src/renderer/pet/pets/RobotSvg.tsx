@@ -25,7 +25,6 @@ export const RobotSvg: React.FC<PetSvgProps> = ({ animation }) => {
           <stop offset="100%" stopColor="#38bdf8" />
         </linearGradient>
       </defs>
-      <ellipse cx="70" cy="122" rx="34" ry="7" fill="rgba(0,0,0,0.22)" />
       <g className="sprout-character">
         {/* Antenna */}
         <g className="sprout-leaves">

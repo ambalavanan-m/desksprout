@@ -19,6 +19,12 @@ export const ANIMATION_STATES = [
   'stretch',
   'wave',
   'happy',
+  'celebrate',
+  'focus-flame',
+  'hydrate',
+  'thinking',
+  'music-bop',
+  'meditate',
 ] as const;
 
 export type AnimationState = (typeof ANIMATION_STATES)[number];
@@ -31,7 +37,21 @@ export const RULE_CATEGORIES = ['coding', 'general', 'idle', 'any'] as const;
 
 export type RuleCategory = (typeof RULE_CATEGORIES)[number];
 
-export const PET_IDS = ['sprout', 'kitty', 'bunny', 'robot', 'male', 'female', 'custom'] as const;
+export const PET_IDS = [
+  'sprout',
+  'kitty',
+  'bunny',
+  'robot',
+  'male',
+  'female',
+  'fox',
+  'frog',
+  'panda',
+  'ghost',
+  'owlet',
+  'cactus',
+  'custom',
+] as const;
 
 export type PetId = (typeof PET_IDS)[number];
 
@@ -266,6 +286,7 @@ export interface AppSettings {
   cozyAccessoryColors: Partial<Record<CozyAccessory, string>>;
   seasonalMood: SeasonalMood;
   reducedMotion: boolean;
+  musicBopEnabled: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -305,6 +326,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cozyAccessoryColors: {},
   seasonalMood: 'off',
   reducedMotion: false,
+  musicBopEnabled: false,
 };
 
 export interface PetState {
