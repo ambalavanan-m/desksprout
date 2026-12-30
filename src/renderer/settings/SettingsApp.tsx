@@ -67,6 +67,12 @@ const COZY_ACCESSORY_OPTIONS: Array<{ id: CozyAccessory; label: string }> = [
   { id: 'scarf', label: 'Scarf' },
   { id: 'headphones', label: 'Headphones' },
   { id: 'coffee-mug', label: 'Coffee mug' },
+  { id: 'sunhat', label: 'Sunhat' },
+  { id: 'wizard-hat', label: 'Wizard hat' },
+  { id: 'bow-tie', label: 'Bow tie' },
+  { id: 'leaf-crown', label: 'Leaf crown' },
+  { id: 'winter-earmuffs', label: 'Winter earmuffs' },
+  { id: 'bandana', label: 'Bandana' },
 ];
 
 const SEASONAL_MOOD_OPTIONS: Array<{ id: SeasonalMood; label: string }> = [
@@ -75,7 +81,24 @@ const SEASONAL_MOOD_OPTIONS: Array<{ id: SeasonalMood; label: string }> = [
   { id: 'hot-cocoa', label: 'Hot cocoa' },
   { id: 'lamp-glow', label: 'Lamp glow' },
   { id: 'snowflake', label: 'Snowflakes' },
+  { id: 'autumn-leaves', label: 'Autumn leaves' },
+  { id: 'cherry-blossoms', label: 'Cherry blossoms' },
+  { id: 'fireflies', label: 'Fireflies' },
+  { id: 'rainbow-mist', label: 'Rainbow mist' },
 ];
+
+const COZY_TINT_DEFAULTS: Record<CozyAccessory, string> = {
+  beanie: '#f97316',
+  scarf: '#38bdf8',
+  headphones: '#64748b',
+  'coffee-mug': '#f8fafc',
+  sunhat: '#fbbf24',
+  'wizard-hat': '#8b5cf6',
+  'bow-tie': '#ef4444',
+  'leaf-crown': '#22c55e',
+  'winter-earmuffs': '#60a5fa',
+  bandana: '#f43f5e',
+};
 
 const CUSTOM_PET_PREVIEW_STATES: AnimationState[] = [
   'idle',
@@ -659,6 +682,20 @@ export const SettingsApp: React.FC = () => {
             <option value="compact">{t('ui.densityCompact')}</option>
           </select>
         </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <div>
+            <strong>Reduced motion</strong>
+            <p className="muted">Disable pet and cozy FX animation, including seasonal effects.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.reducedMotion}
+              onChange={(event) => void update({ reducedMotion: event.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
       </section>
 
       <section className="card" id="settings-pet" hidden={activeTab !== 'appearance'}>
@@ -922,6 +959,29 @@ export const SettingsApp: React.FC = () => {
                 </button>
               );
             })}
+          </div>
+        </div>
+        <div className="row" style={{ marginTop: 12, alignItems: 'flex-start' }}>
+          <div>
+            <strong>Accessory colors</strong>
+            <p className="muted">Set a local hex tint for each SVG accessory.</p>
+          </div>
+          <div className="cozy-color-options">
+            {COZY_ACCESSORY_OPTIONS.map((option) => (
+              <label key={option.id} className="cozy-color-control">
+                <span>{option.label}</span>
+                <input
+                  type="color"
+                  value={settings.cozyAccessoryColors[option.id] ?? COZY_TINT_DEFAULTS[option.id]}
+                  onChange={(event) => void update({
+                    cozyAccessoryColors: {
+                      ...settings.cozyAccessoryColors,
+                      [option.id]: event.target.value,
+                    },
+                  })}
+                />
+              </label>
+            ))}
           </div>
         </div>
 

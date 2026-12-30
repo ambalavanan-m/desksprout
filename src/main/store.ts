@@ -24,6 +24,7 @@ export class SettingsStore {
           petPosition: { ...DEFAULT_SETTINGS.petPosition },
           excludedApps: [],
           cozyAccessories: [],
+          cozyAccessoryColors: {},
         };
       }
       const raw = fs.readFileSync(filePath, 'utf-8');
@@ -34,6 +35,7 @@ export class SettingsStore {
         petPosition: { ...DEFAULT_SETTINGS.petPosition },
         excludedApps: [],
         cozyAccessories: [],
+        cozyAccessoryColors: {},
       };
     }
   }
@@ -50,6 +52,7 @@ export class SettingsStore {
       petPosition: { ...this.settings.petPosition },
       excludedApps: [...this.settings.excludedApps],
       cozyAccessories: [...this.settings.cozyAccessories],
+      cozyAccessoryColors: { ...this.settings.cozyAccessoryColors },
     };
   }
 
@@ -61,6 +64,9 @@ export class SettingsStore {
       petPosition: clean.petPosition ? { ...clean.petPosition } : { ...this.settings.petPosition },
       excludedApps: clean.excludedApps ? [...clean.excludedApps] : [...this.settings.excludedApps],
       cozyAccessories: clean.cozyAccessories ? [...clean.cozyAccessories] : [...this.settings.cozyAccessories],
+      cozyAccessoryColors: clean.cozyAccessoryColors
+        ? { ...clean.cozyAccessoryColors }
+        : { ...this.settings.cozyAccessoryColors },
     };
     this.save(nextSettings);
     this.settings = nextSettings;

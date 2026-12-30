@@ -1685,3 +1685,39 @@ input[type='range'] {
     align-items: flex-start;
   }
 }
+
+.cozy-setting-options,
+.cozy-color-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.cozy-color-options {
+  max-width: 330px;
+}
+
+.cozy-color-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 116px;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.cozy-color-control input[type='color'] {
+  width: 28px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}

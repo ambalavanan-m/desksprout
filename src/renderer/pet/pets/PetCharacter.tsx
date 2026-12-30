@@ -16,7 +16,9 @@ interface PetCharacterProps {
   stickerPack: StickerPack;
   avatarConfig?: AvatarConfig;
   cozyAccessories?: CozyAccessory[];
+  cozyAccessoryColors?: Partial<Record<CozyAccessory, string>>;
   seasonalMood?: SeasonalMood;
+  reducedMotion?: boolean;
 }
 
 export const PetCharacter: React.FC<PetCharacterProps> = ({
@@ -26,7 +28,9 @@ export const PetCharacter: React.FC<PetCharacterProps> = ({
   stickerPack,
   avatarConfig = DEFAULT_AVATAR_CONFIG,
   cozyAccessories = [],
+  cozyAccessoryColors = {},
   seasonalMood = 'off',
+  reducedMotion = false,
 }) => {
   const renderBody = () => {
     if (petId === 'custom' && customPetDataUrl) {
@@ -57,7 +61,14 @@ export const PetCharacter: React.FC<PetCharacterProps> = ({
         </span>
       )}
       {renderBody()}
-      <CozyAccessorySvg accessories={cozyAccessories} seasonalMood={seasonalMood} animation={animation} />
+      <CozyAccessorySvg
+        petId={petId}
+        accessories={cozyAccessories}
+        accessoryColors={cozyAccessoryColors}
+        seasonalMood={seasonalMood}
+        animation={animation}
+        reducedMotion={reducedMotion}
+      />
     </div>
   );
 };
