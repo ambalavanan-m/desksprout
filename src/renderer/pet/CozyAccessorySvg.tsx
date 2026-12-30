@@ -49,6 +49,42 @@ export const COZY_ANCHOR_OFFSETS: Record<Exclude<PetId, 'custom'>, Partial<Recor
     headphones: { x: 0, y: 0, scale: 0.96 },
     'coffee-mug': { x: 2, y: 1, scale: 0.94 },
   },
+  fox: {
+    beanie: { x: 0, y: -2, scale: 0.96 },
+    scarf: { x: 0, y: 3, scale: 0.98 },
+    headphones: { x: 0, y: 1, scale: 0.96 },
+    'coffee-mug': { x: 1, y: 2, scale: 0.94 },
+  },
+  frog: {
+    beanie: { x: 0, y: 2, scale: 0.92 },
+    scarf: { x: 0, y: 4, scale: 0.96 },
+    headphones: { x: 0, y: 2, scale: 0.94 },
+    'coffee-mug': { x: 1, y: 3, scale: 0.94 },
+  },
+  panda: {
+    beanie: { x: 0, y: 0, scale: 0.98 },
+    scarf: { x: 0, y: 4, scale: 0.98 },
+    headphones: { x: 0, y: 1, scale: 0.96 },
+    'coffee-mug': { x: 1, y: 2, scale: 0.94 },
+  },
+  ghost: {
+    beanie: { x: 0, y: 1, scale: 0.94 },
+    scarf: { x: 0, y: 4, scale: 0.96 },
+    headphones: { x: 0, y: 2, scale: 0.94 },
+    'coffee-mug': { x: 1, y: 3, scale: 0.94 },
+  },
+  owlet: {
+    beanie: { x: 0, y: -3, scale: 0.94 },
+    scarf: { x: 0, y: 3, scale: 0.96 },
+    headphones: { x: 0, y: 1, scale: 0.94 },
+    'coffee-mug': { x: 1, y: 2, scale: 0.94 },
+  },
+  cactus: {
+    beanie: { x: 0, y: 0, scale: 0.92 },
+    scarf: { x: 0, y: 3, scale: 0.94 },
+    headphones: { x: 0, y: 1, scale: 0.92 },
+    'coffee-mug': { x: 1, y: 2, scale: 0.92 },
+  },
 };
 
 const DEFAULT_TINTS: Record<CozyAccessory, string> = {

@@ -13,6 +13,19 @@ describe('settings density', () => {
   });
 });
 
+describe('music-bop preference', () => {
+  it('is opt-in by default and accepts only boolean patches', () => {
+    expect(mergeWithDefaults({}).musicBopEnabled).toBe(false);
+    expect(sanitizeSettingsPatch({ musicBopEnabled: true })).toEqual({ musicBopEnabled: true });
+    expect(sanitizeSettingsPatch({ musicBopEnabled: 'yes' })).toEqual({});
+  });
+
+  it('accepts new built-in pets as selected pets', () => {
+    expect(sanitizeSettingsPatch({ selectedPet: 'fox' })).toEqual({ selectedPet: 'fox' });
+    expect(sanitizeSettingsPatch({ selectedPet: 'cactus' })).toEqual({ selectedPet: 'cactus' });
+  });
+});
+
 describe('sanitizeSettingsPatch display targets', () => {
   it('accepts primary and numeric display IDs while rejecting invalid IDs', () => {
     expect(sanitizeSettingsPatch({ petDisplayId: 'primary', islandDisplayId: '-12345' })).toEqual({
@@ -178,5 +191,19 @@ describe('validateRules', () => {
       },
     ]);
     expect(result.valid).toBe(false);
+  });
+
+  it('accepts the new expression states as rule animations', () => {
+    for (const animation of ['celebrate', 'focus-flame', 'hydrate', 'thinking', 'music-bop', 'meditate']) {
+      const result = validateRules([
+        {
+          id: 'new-expression',
+          when: { category: 'general', minutes: 1 },
+          then: { animation, say: 'Hello!' },
+          cooldownMinutes: 0,
+        },
+      ]);
+      expect(result.valid).toBe(true);
+    }
   });
 });

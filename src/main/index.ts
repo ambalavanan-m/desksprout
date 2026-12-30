@@ -398,7 +398,11 @@ async function attachFileIcons(results: FileSearchResult[]): Promise<FileSearchR
 function buildPetState(): PetState {
   const s = store.get();
   return {
-    animation: s.trackingPaused ? 'sleepy' : currentAnimation,
+    animation: s.trackingPaused
+      ? 'sleepy'
+      : s.musicBopEnabled && mediaTracker?.getState().playbackStatus === 'playing'
+        ? 'music-bop'
+        : currentAnimation,
     bubbleText: currentBubbleText,
     muted: s.muted,
     scale: s.petScale,
@@ -464,6 +468,9 @@ function broadcastDisplayOptions(): void {
 function broadcastMediaState(state: MediaState): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('media:stateChanged', state);
+  }
+  if (store.get().musicBopEnabled) {
+    broadcastPetState();
   }
 }
 

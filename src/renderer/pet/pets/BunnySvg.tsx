@@ -25,7 +25,6 @@ export const BunnySvg: React.FC<PetSvgProps> = ({ animation }) => {
           <stop offset="100%" stopColor="#e879f9" />
         </radialGradient>
       </defs>
-      <ellipse cx="70" cy="122" rx="32" ry="7" fill="rgba(0,0,0,0.22)" />
       <g className="sprout-character">
         {/* Long ears */}
         <g className="sprout-leaves">

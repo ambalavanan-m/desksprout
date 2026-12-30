@@ -20,11 +20,8 @@ import {
   SeasonalMood,
 } from '../../shared/types';
 import { SearchIcon, SproutLogoIcon, UploadIcon } from '../components/Icons';
-import { BunnySvg } from '../pet/pets/BunnySvg';
 import { HumanAvatarSvg } from '../pet/pets/HumanAvatarSvg';
-import { KittySvg } from '../pet/pets/KittySvg';
-import { RobotSvg } from '../pet/pets/RobotSvg';
-import { SproutSvg } from '../pet/SproutSvg';
+import { PetCharacter } from '../pet/pets/PetCharacter';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
 import { normalizeLocale, translate } from '../../shared/i18n';
@@ -36,6 +33,22 @@ const PET_OPTIONS: Array<{ id: PetId; label: string }> = [
   { id: 'robot', label: 'Robot' },
   { id: 'male', label: 'Male' },
   { id: 'female', label: 'Female' },
+  { id: 'fox', label: 'Fox' },
+  { id: 'frog', label: 'Frog' },
+  { id: 'panda', label: 'Panda' },
+  { id: 'ghost', label: 'Ghost' },
+  { id: 'owlet', label: 'Owlet' },
+  { id: 'cactus', label: 'Cactus' },
+];
+
+const PET_GALLERY_STATES: AnimationState[] = [
+  'idle',
+  'celebrate',
+  'focus-flame',
+  'hydrate',
+  'thinking',
+  'music-bop',
+  'meditate',
 ];
 
 const SKIN_TONES = ['#f9d8c0', '#f1c29b', '#d9a074', '#b0764f', '#6e472f'];
@@ -201,7 +214,7 @@ const SETTINGS_SEARCH_ENTRIES: Array<{
 }> = [
   { label: 'Theme and Glassy UI', labelKey: 'ui.searchTheme', keywords: 'theme color appearance glass blur', tab: 'appearance', target: 'settings-themes' },
   { label: 'Settings spacing', labelKey: 'ui.settingsDensity', keywords: 'compact comfortable spacing density layout', tab: 'appearance', target: 'settings-density' },
-  { label: 'Pet, avatar and stickers', labelKey: 'ui.searchPets', keywords: 'pet character avatar skin hair outfit accessories stickers import image', tab: 'appearance', target: 'settings-pet' },
+  { label: 'Pet, avatar and stickers', labelKey: 'ui.searchPets', keywords: 'pet character avatar skin hair outfit accessories stickers import image gallery preview', tab: 'appearance', target: 'settings-pet' },
   { label: 'Pet size, mute and visibility', labelKey: 'ui.searchPetOptions', keywords: 'scale size speech mute hide reminder walk', tab: 'appearance', target: 'settings-pet' },
   { label: 'Floating island position', labelKey: 'ui.searchIsland', keywords: 'top island position minimize delay', tab: 'island', target: 'settings-island' },
   { label: 'Focus timer and search folders', labelKey: 'ui.searchFocus', keywords: 'pomodoro focus break folders file search', tab: 'island', target: 'settings-island' },
@@ -235,12 +248,15 @@ function normalizeExclusionInput(raw: string): string {
 }
 
 const PetPreview: React.FC<{ id: PetId; avatarConfig: AvatarConfig }> = ({ id, avatarConfig }) => {
-  if (id === 'kitty') return <KittySvg animation="idle" />;
-  if (id === 'bunny') return <BunnySvg animation="idle" />;
-  if (id === 'robot') return <RobotSvg animation="idle" />;
-  if (id === 'male') return <HumanAvatarSvg animation="idle" variant="male" config={avatarConfig} />;
-  if (id === 'female') return <HumanAvatarSvg animation="idle" variant="female" config={avatarConfig} />;
-  return <SproutSvg animation="idle" />;
+  return (
+    <PetCharacter
+      petId={id}
+      customPetDataUrl={null}
+      animation="idle"
+      stickerPack="none"
+      avatarConfig={avatarConfig}
+    />
+  );
 };
 
 export const SettingsApp: React.FC = () => {
@@ -261,6 +277,7 @@ export const SettingsApp: React.FC = () => {
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [customPetDataUrl, setCustomPetDataUrl] = useState<string | null>(null);
   const [customPetPreviewState, setCustomPetPreviewState] = useState<AnimationState>('idle');
+  const [petGalleryState, setPetGalleryState] = useState<AnimationState>('idle');
   const [dataStatus, setDataStatus] = useState<string | null>(null);
   const [ruleStatus, setRuleStatus] = useState<string | null>(null);
   const [newApp, setNewApp] = useState('');
@@ -740,6 +757,42 @@ export const SettingsApp: React.FC = () => {
             <span>{customPetDataUrl ? 'Replace custom pet' : 'Import SVG/PNG'}</span>
           </button>
         </div>
+        <div className="pet-gallery-heading">
+          <div>
+            <strong>Pet Preview Gallery</strong>
+            <p className="muted">See every built-in pet in the same animated expression.</p>
+          </div>
+          <label className="pet-gallery-state">
+            <span>Expression</span>
+            <select
+              className="text-input"
+              aria-label="Pet gallery expression"
+              value={petGalleryState}
+              onChange={(event) => setPetGalleryState(event.target.value as AnimationState)}
+            >
+              {PET_GALLERY_STATES.map((state) => (
+                <option key={state} value={state}>{state.replace('-', ' ')}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="pet-gallery" aria-label="Animated built-in pet previews">
+          {PET_OPTIONS.map((pet) => (
+            <div className="pet-gallery-item" key={pet.id}>
+              <div className="pet-gallery-character">
+                <PetCharacter
+                  petId={pet.id}
+                  customPetDataUrl={null}
+                  animation={petGalleryState}
+                  stickerPack="none"
+                  avatarConfig={settings.avatarConfig}
+                  reducedMotion={settings.reducedMotion}
+                />
+              </div>
+              <span>{pet.label}</span>
+            </div>
+          ))}
+        </div>
         {importStatus && <p className="muted" style={{ marginTop: 8 }}>{importStatus}</p>}
         {customPetDataUrl && (
           <div className="custom-pet-preview-panel">
@@ -1027,6 +1080,21 @@ export const SettingsApp: React.FC = () => {
               type="checkbox"
               checked={settings.muted}
               onChange={(e) => void update({ muted: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Music-bop reaction</strong>
+            <p className="muted">Let your pet bop while local Windows media playback is active. Off by default.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.musicBopEnabled}
+              onChange={(e) => void update({ musicBopEnabled: e.target.checked })}
             />
             <span className="slider" />
           </label>

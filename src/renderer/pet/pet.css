@@ -424,6 +424,116 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
+  isolation: isolate;
+}
+
+.pet-character-wrap > .sprout-svg,
+.pet-character-wrap > .custom-pet-wrap {
+  position: relative;
+  z-index: 1;
+}
+
+.pet-ground-shadow {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  bottom: 1px;
+  width: 82px;
+  height: 15px;
+  overflow: visible;
+  transform: translateX(-50%);
+  transform-origin: center;
+  animation: pet-shadow-breathe var(--pet-motion-duration, 3.4s) ease-in-out infinite;
+  pointer-events: none;
+}
+
+.sprout-eyes {
+  animation-duration: var(--pet-blink-duration, 5.5s);
+}
+
+.pet-kind-fox .pet-fox-ears,
+.pet-kind-panda .pet-panda-ears,
+.pet-kind-owlet .pet-owlet-tufts {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: pet-ear-wiggle 5.8s ease-in-out infinite;
+}
+
+.pet-kind-frog .pet-frog-eye-bulbs {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: pet-frog-blink-bob 4.7s ease-in-out infinite;
+}
+
+.pet-kind-frog .pet-frog-throat {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-frog-throat 2.8s ease-in-out infinite;
+}
+
+.pet-kind-robot .sprout-leaves circle {
+  animation: pet-antenna-glow 2.6s ease-in-out infinite;
+}
+
+.pet-kind-ghost .pet-ghost-sheet {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-ghost-drift 4.4s ease-in-out infinite;
+}
+
+.pet-kind-cactus .pet-cactus-arms {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: pet-leaf-sway 5.2s ease-in-out infinite;
+}
+
+.state-celebrate .sprout-character {
+  animation: celebrate-hop 0.82s ease-in-out infinite;
+}
+
+.state-celebrate {
+  --pet-motion-duration: 0.82s;
+}
+
+.state-focus-flame .sprout-character {
+  filter: drop-shadow(0 0 7px rgba(251, 146, 60, 0.72));
+  animation: focus-flame-pulse 1.8s ease-in-out infinite;
+}
+
+.state-focus-flame {
+  --pet-motion-duration: 1.8s;
+}
+
+.state-hydrate .sprout-character {
+  animation: hydrate-bob 2.6s ease-in-out infinite;
+}
+
+.state-hydrate {
+  --pet-motion-duration: 2.6s;
+}
+
+.state-thinking .sprout-character {
+  animation: thinking-nod 3.1s ease-in-out infinite;
+}
+
+.state-thinking {
+  --pet-motion-duration: 3.1s;
+}
+
+.state-music-bop .sprout-character {
+  animation: music-bop 0.62s ease-in-out infinite;
+}
+
+.state-music-bop {
+  --pet-motion-duration: 0.62s;
+}
+
+.state-meditate .sprout-character {
+  animation: meditate-float 5.2s ease-in-out infinite;
+}
+
+.state-meditate {
+  --pet-motion-duration: 5.2s;
 }
 
 .pet-sticker-badge {
@@ -633,11 +743,98 @@ body,
 }
 
 @keyframes blink {
-  0%, 92%, 100% {
+  0%, 88%, 100% {
     transform: scaleY(1);
   }
+  91% {
+    transform: scaleY(0.78);
+  }
+  93% {
+    transform: scaleY(0.08);
+  }
   95% {
-    transform: scaleY(0.12);
+    transform: scaleY(0.82);
+  }
+}
+
+@keyframes pet-shadow-breathe {
+  0%, 100% { transform: translateX(-50%) scaleX(1); opacity: 0.76; }
+  50% { transform: translateX(-50%) scaleX(0.84); opacity: 0.58; }
+}
+
+@keyframes pet-ear-wiggle {
+  0%, 86%, 100% { transform: rotate(0); }
+  89% { transform: rotate(-5deg); }
+  93% { transform: rotate(4deg); }
+}
+
+@keyframes pet-frog-blink-bob {
+  0%, 92%, 100% { transform: translateY(0) scaleY(1); }
+  95% { transform: translateY(1px) scaleY(0.9); }
+}
+
+@keyframes pet-frog-throat {
+  0%, 100% { transform: scale(0.96, 0.9); }
+  50% { transform: scale(1.05, 1.12); }
+}
+
+@keyframes pet-ghost-drift {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-3px) rotate(1deg); }
+}
+
+@keyframes pet-leaf-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}
+
+@keyframes pet-antenna-glow {
+  0%, 100% { filter: drop-shadow(0 0 1px rgba(34, 211, 238, 0.25)); }
+  50% { filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.85)); }
+}
+
+@keyframes celebrate-hop {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-7px) rotate(2deg); }
+}
+
+@keyframes focus-flame-pulse {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1.015); }
+}
+
+@keyframes hydrate-bob {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-2px); }
+}
+
+@keyframes thinking-nod {
+  0%, 100% { transform: rotate(0); }
+  40% { transform: rotate(-2deg) translateY(1px); }
+  70% { transform: rotate(1deg); }
+}
+
+@keyframes music-bop {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-4px) rotate(3deg); }
+}
+
+@keyframes meditate-float {
+  0%, 100% { transform: translateY(1px) scale(0.99); }
+  50% { transform: translateY(-3px) scale(1.01); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-ground-shadow,
+  .pet-kind-fox .pet-fox-ears,
+  .pet-kind-panda .pet-panda-ears,
+  .pet-kind-owlet .pet-owlet-tufts,
+  .pet-kind-frog .pet-frog-eye-bulbs,
+  .pet-kind-frog .pet-frog-throat,
+  .pet-kind-robot .sprout-leaves circle,
+  .pet-kind-ghost .pet-ghost-sheet,
+  .pet-kind-cactus .pet-cactus-arms {
+    animation: none !important;
   }
 }
 

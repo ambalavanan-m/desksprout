@@ -539,14 +539,105 @@ body {
 .pet-thumb {
   width: 48px;
   height: 48px;
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+.pet-thumb .pet-character-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 140px;
+  height: 140px;
+  flex: none;
+  transform: translate(-50%, -50%) scale(0.34);
+  transform-origin: center;
+}
+
+.pet-thumb .pet-character-wrap svg {
+  width: 140px;
+  height: 140px;
+}
+
+.pet-thumb .pet-character-wrap .pet-ground-shadow,
+.pet-gallery-character .pet-character-wrap .pet-ground-shadow {
+  width: 82px;
+  height: 15px;
+}
+
 .pet-thumb svg {
   width: 48px;
   height: 48px;
+}
+
+.pet-gallery-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 8px;
+}
+
+.pet-gallery-heading .muted {
+  margin: 3px 0 0;
+  font-size: 11px;
+}
+
+.pet-gallery-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.pet-gallery-state .text-input {
+  width: 132px;
+}
+
+.pet-gallery {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 2px 12px;
+  scrollbar-width: thin;
+}
+
+.pet-gallery-item {
+  display: flex;
+  flex: 0 0 86px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.pet-gallery-character {
+  position: relative;
+  width: 84px;
+  height: 86px;
+  overflow: hidden;
+}
+
+.pet-gallery-character .pet-character-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 140px;
+  height: 140px;
+  transform: translateX(-50%) scale(0.62);
+  transform-origin: bottom center;
+}
+
+.pet-gallery-character .pet-character-wrap svg {
+  width: 140px;
+  height: 140px;
 }
 
 .custom-pet-thumbnail {
@@ -1466,6 +1557,17 @@ input[type='range'] {
 .density-control {
   width: 150px;
   flex: 0 0 auto;
+}
+
+.pet-thumb .pet-character-wrap,
+.pet-gallery-character .pet-character-wrap {
+  isolation: isolate;
+}
+
+.pet-character-wrap.reduced-motion *,
+.pet-character-wrap.reduced-motion {
+  animation: none !important;
+  transition: none !important;
 }
 
 .settings-shell[data-density='compact'] .settings-content .card {

@@ -28,7 +28,6 @@ export const HumanAvatarSvg: React.FC<HumanAvatarSvgProps> = ({
       role="img"
       aria-label={variant === 'female' ? 'Female avatar pet' : 'Male avatar pet'}
     >
-      <ellipse cx="70" cy="126" rx="30" ry="6" fill="rgba(0,0,0,0.22)" />
       <g className="sprout-character">
         {/* Back hair layer for long / bob / bun */}
         {hairStyle === 'long' && (
