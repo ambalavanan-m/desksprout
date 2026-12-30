@@ -50,7 +50,7 @@ export interface IpcHandlersDeps {
   getDefaultSearchFolders: () => string[];
   getPomodoroState: () => PomodoroState;
   startPausePomodoro: () => PomodoroState;
-  resetPomodoro: (mode?: 'focus' | 'break') => PomodoroState;
+  resetPomodoro: (mode?: 'focus' | 'break' | 'longBreak') => PomodoroState;
   listRules: () => ReactionRule[];
   saveRules: (rules: unknown) => { ok: boolean; errors?: string[]; rules?: ReactionRule[] };
   exportDataJson: () => Promise<{ ok: boolean; path?: string }>;
@@ -237,7 +237,8 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   ipcMain.handle('pomodoro:getState', () => deps.getPomodoroState());
   ipcMain.handle('pomodoro:startPause', () => deps.startPausePomodoro());
   ipcMain.handle('pomodoro:reset', (_event, mode: unknown) => {
-    const validMode = mode === 'focus' || mode === 'break' ? mode : undefined;
+    const validMode =
+      mode === 'focus' || mode === 'break' || mode === 'longBreak' ? mode : undefined;
     return deps.resetPomodoro(validMode);
   });
 

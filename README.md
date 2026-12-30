@@ -56,13 +56,14 @@ DeskSprout keeps you company **without watching you**:
   - **Quick Pet toggle** to show/hide the pet anytime.
   - **Instant Local File Search** over user-selected folders (defaulting to Desktop, Documents, Downloads) with **native Windows file & software icons** via `app.getFileIcon`.
   - **Now Playing Media Controls** via Windows SMTC (title, artist, play/pause, previous, next).
-  - **Focus / Pomodoro Timer** with configurable focus/break durations that walks the pet in when a session completes.
+  - **Focus / Pomodoro Timer** with configurable focus, short-break, and long-break durations, 25/5, 50/10, and 90/15 presets, optional auto-start, and a daily completed-focus counter. Pause or resume from the system tray.
 - **Themes & Glassy UI**
   - 5 curated themes (**Emerald Dark**, **Daylight Light**, **Ocean Dusk**, **Sunset Blossom**, **Midnight Slate**) + **System** auto mode.
   - Toggleable **Glassy UI** frosted-glass styling synced live across Settings, Island, and Pet bubbles.
 - **Redesigned Settings**
   - Responsive, keyboard-friendly Settings layout with search, visible focus states, and Compact / Comfortable spacing.
   - Fluent-inspired neutral surfaces with restrained Emerald accents and readable light/dark palettes.
+  - Local activity charts switch between 7 and 30 days, show daily Pomodoro goal progress, and include per-day details.
   - Local loading and save failures provide retry feedback; clearing activity history asks for confirmation.
 - **Power Settings & Controls**
   - **English, Hindi, and Gujarati UI** with live language switching in Settings and fallback to English for missing strings.
@@ -77,7 +78,7 @@ DeskSprout keeps you company **without watching you**:
 
 - **Runtime:** Electron (`45.x`) + `electron-updater`
 - **UI:** React 19, TypeScript, Vite 6, Tailwind CSS 4 for Settings, CSS + inline SVG icons/avatars/stickers
-- **Persistence:** `sql.js` (WASM SQLite) for summaries, rule cooldowns, and todos; JSON for settings and custom rules
+- **Persistence:** `sql.js` (WASM SQLite) for activity summaries, Pomodoro session totals, rule cooldowns, and todos; JSON for settings and custom rules
 - **Testing:** Vitest
 - **Packaging:** `electron-builder` (Windows NSIS installer, GitHub Releases publishing)
 - **Security:** `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, strict CSP (`default-src 'self'`), narrow `contextBridge` API
@@ -130,7 +131,7 @@ DeskSprout/
 ├── src/
 │   ├── main/
 │   │   ├── windows/        # petWindow, islandWindow, settingsWindow, win32Borderless
-│   │   ├── database.ts     # SQLite (daily_summary, reaction_log, todos)
+│   │   ├── database.ts     # SQLite (daily_summary, pomodoro_daily, reaction_log, todos)
 │   │   ├── fileSearch.ts   # Cached local file search
 │   │   ├── mediaTracker.ts # Windows SMTC media metadata & controls
 │   │   ├── updater.ts      # GitHub Releases auto-updater (electron-updater)

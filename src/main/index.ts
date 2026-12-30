@@ -76,6 +76,7 @@ let pomodoroState: PomodoroState = {
   running: false,
   remainingSeconds: 25 * 60,
   totalSeconds: 25 * 60,
+  completedSessionsToday: 0,
 };
 
 let currentAnimation: PetState['animation'] = 'idle';
@@ -200,21 +201,28 @@ function broadcastPomodoroState(): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('pomodoro:stateChanged', pomodoroState);
   }
+  if (appTray && store) {
+    const settings = store.get();
+    appTray.updateMenu(settings.trackingPaused, petVisible, settings.locale, pomodoroState.running);
+  }
 }
 
-function resetPomodoro(mode?: 'focus' | 'break'): PomodoroState {
+function resetPomodoro(mode?: 'focus' | 'break' | 'longBreak'): PomodoroState {
   if (pomodoroTimer) {
     clearInterval(pomodoroTimer);
     pomodoroTimer = null;
   }
   const s = store.get();
   const nextMode = mode ?? pomodoroState.mode;
-  const totalSeconds = (nextMode === 'focus' ? s.focusMinutes : s.focusBreakMinutes) * 60;
+  const durationMinutes =
+    nextMode === 'focus' ? s.focusMinutes : nextMode === 'longBreak' ? s.longBreakMinutes : s.focusBreakMinutes;
+  const totalSeconds = durationMinutes * 60;
   pomodoroState = {
     mode: nextMode,
     running: false,
     remainingSeconds: totalSeconds,
     totalSeconds,
+    completedSessionsToday: pomodoroState.completedSessionsToday,
   };
   broadcastPomodoroState();
   return pomodoroState;
@@ -247,14 +255,34 @@ function startPausePomodoro(): PomodoroState {
         wasFocus ? 'stretch' : 'happy',
         5500
       );
+      const sessionResult = wasFocus
+        ? activityDb?.recordPomodoroFocusSession(pomodoroState.totalSeconds)
+        : undefined;
+      const completedSessionsToday =
+        sessionResult?.completedSessionsToday ?? pomodoroState.completedSessionsToday;
+      const nextMode: PomodoroState['mode'] = wasFocus
+        ? sessionResult?.shouldTakeLongBreak
+          ? 'longBreak'
+          : 'break'
+        : 'focus';
       const s = store.get();
-      const nextMode: 'focus' | 'break' = wasFocus ? 'break' : 'focus';
-      const totalSeconds = (nextMode === 'focus' ? s.focusMinutes : s.focusBreakMinutes) * 60;
-      pomodoroState = { mode: nextMode, running: false, remainingSeconds: totalSeconds, totalSeconds };
+      const durationMinutes =
+        nextMode === 'focus' ? s.focusMinutes : nextMode === 'longBreak' ? s.longBreakMinutes : s.focusBreakMinutes;
+      const totalSeconds = durationMinutes * 60;
+      pomodoroState = {
+        mode: nextMode,
+        running: false,
+        remainingSeconds: totalSeconds,
+        totalSeconds,
+        completedSessionsToday,
+      };
     } else {
       pomodoroState = { ...pomodoroState, remainingSeconds: nextRem };
     }
     broadcastPomodoroState();
+    if (nextRem === 0 && store.get().autoStartNextPhase) {
+      startPausePomodoro();
+    }
   }, 1000);
   return pomodoroState;
 }
@@ -373,7 +401,7 @@ function broadcastPetState(): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('pet:stateChanged', state);
   }
-  appTray?.updateMenu(state.trackingPaused, petVisible, store.get().locale);
+  appTray?.updateMenu(state.trackingPaused, petVisible, store.get().locale, pomodoroState.running);
 }
 
 function broadcastSettings(): void {
@@ -383,7 +411,7 @@ function broadcastSettings(): void {
       win.webContents.send('settings:changed', settings);
     }
   }
-  appTray?.updateMenu(settings.trackingPaused, petVisible, settings.locale);
+  appTray?.updateMenu(settings.trackingPaused, petVisible, settings.locale, pomodoroState.running);
 }
 
 function getDisplayOptions(): DisplayOption[] {
@@ -796,7 +824,11 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
     syncGlobalHotkeys();
   }
   if (
-    (patch.focusMinutes !== undefined || patch.focusBreakMinutes !== undefined) &&
+    (
+      patch.focusMinutes !== undefined ||
+      patch.focusBreakMinutes !== undefined ||
+      patch.longBreakMinutes !== undefined
+    ) &&
     !pomodoroState.running
   ) {
     resetPomodoro(pomodoroState.mode);
@@ -851,6 +883,10 @@ async function initApp(): Promise<void> {
     dbPath: path.join(app.getPath('userData'), 'desksprout.db'),
   });
   await activityDb.init();
+  pomodoroState = {
+    ...pomodoroState,
+    completedSessionsToday: activityDb.getTodayPomodoroSessions(),
+  };
 
   ruleEngine = new RuleEngine({
     rules: loadActiveRules(),
@@ -1017,6 +1053,8 @@ async function initApp(): Promise<void> {
     },
     clearHistory: () => {
       activityDb?.clearActivityHistory();
+      pomodoroState = { ...pomodoroState, completedSessionsToday: 0 };
+      broadcastPomodoroState();
       ruleEngine?.resetSession();
       return true;
     },
@@ -1115,6 +1153,7 @@ async function initApp(): Promise<void> {
       onTogglePause: () => {
         togglePause();
       },
+      onTogglePomodoro: startPausePomodoro,
       onOpenSettings: openSettings,
       onQuit: () => {
         app.quit();
@@ -1122,7 +1161,8 @@ async function initApp(): Promise<void> {
     },
     store.get().trackingPaused,
     petVisible,
-    store.get().locale
+    store.get().locale,
+    pomodoroState.running
   );
 
   tracker = new ActivityTracker({

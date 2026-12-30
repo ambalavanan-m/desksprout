@@ -23,6 +23,26 @@ describe('sanitizeSettingsPatch display targets', () => {
   });
 });
 
+describe('sanitize Pomodoro settings', () => {
+  it('clamps durations and daily goal and accepts only a boolean auto-start setting', () => {
+    expect(sanitizeSettingsPatch({
+      focusMinutes: 200,
+      focusBreakMinutes: 0,
+      longBreakMinutes: 90,
+      dailyFocusGoalMinutes: 10,
+      autoStartNextPhase: true,
+    })).toEqual({
+      focusMinutes: 120,
+      focusBreakMinutes: 1,
+      longBreakMinutes: 60,
+      dailyFocusGoalMinutes: 30,
+      autoStartNextPhase: true,
+    });
+    expect(sanitizeSettingsPatch({ autoStartNextPhase: 'yes' })).toEqual({});
+    expect(mergeWithDefaults({}).longBreakMinutes).toBe(15);
+  });
+});
+
 describe('validateRules', () => {
   it('validates the bundled data/rules.json with the 3 default reactions', () => {
     const raw = JSON.parse(

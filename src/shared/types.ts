@@ -108,6 +108,8 @@ export interface DailySummaryEntry {
   coding: number;
   general: number;
   idle: number;
+  focusSeconds: number;
+  completedSessions: number;
 }
 
 export interface Contributor {
@@ -154,10 +156,11 @@ export interface MediaState {
 export type MediaCommand = 'playPause' | 'next' | 'previous';
 
 export interface PomodoroState {
-  mode: 'focus' | 'break';
+  mode: 'focus' | 'break' | 'longBreak';
   running: boolean;
   remainingSeconds: number;
   totalSeconds: number;
+  completedSessionsToday: number;
 }
 
 export interface UpdaterState {
@@ -217,6 +220,9 @@ export interface AppSettings {
   hotkeysEnabled: boolean;
   focusMinutes: number;
   focusBreakMinutes: number;
+  longBreakMinutes: number;
+  autoStartNextPhase: boolean;
+  dailyFocusGoalMinutes: number;
   avatarConfig: AvatarConfig;
 }
 
@@ -249,6 +255,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hotkeysEnabled: true,
   focusMinutes: 25,
   focusBreakMinutes: 5,
+  longBreakMinutes: 15,
+  autoStartNextPhase: false,
+  dailyFocusGoalMinutes: 120,
   avatarConfig: DEFAULT_AVATAR_CONFIG,
 };
 
@@ -311,7 +320,7 @@ export interface DeskSproutAPI {
     getState: () => Promise<PomodoroState>;
     onStateChange: (cb: (state: PomodoroState) => void) => () => void;
     startPause: () => Promise<PomodoroState>;
-    reset: (mode?: 'focus' | 'break') => Promise<PomodoroState>;
+    reset: (mode?: 'focus' | 'break' | 'longBreak') => Promise<PomodoroState>;
   };
   rules: {
     list: () => Promise<ReactionRule[]>;

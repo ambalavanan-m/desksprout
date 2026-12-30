@@ -6,6 +6,7 @@ export interface TrayCallbacks {
   onShow: () => void;
   onHide: () => void;
   onTogglePause: () => void;
+  onTogglePomodoro: () => void;
   onOpenSettings: () => void;
   onQuit: () => void;
 }
@@ -55,7 +56,13 @@ export class AppTray {
   private tray: Tray;
   private callbacks: TrayCallbacks;
 
-  constructor(callbacks: TrayCallbacks, paused: boolean, visible: boolean, locale: string) {
+  constructor(
+    callbacks: TrayCallbacks,
+    paused: boolean,
+    visible: boolean,
+    locale: string,
+    pomodoroRunning: boolean
+  ) {
     this.callbacks = callbacks;
     const iconPath = path.join(__dirname, '../../assets/tray-icon.png');
     const fallbackPath = path.join(__dirname, '../../assets/icon.png');
@@ -65,14 +72,14 @@ export class AppTray {
 
     this.tray = new Tray(icon);
     this.tray.setToolTip(translate(locale, 'ui.trayTooltip'));
-    this.updateMenu(paused, visible, locale);
+    this.updateMenu(paused, visible, locale, pomodoroRunning);
 
     this.tray.on('double-click', () => {
       this.callbacks.onShow();
     });
   }
 
-  public updateMenu(paused: boolean, visible: boolean, locale: string): void {
+  public updateMenu(paused: boolean, visible: boolean, locale: string, pomodoroRunning: boolean): void {
     this.tray.setToolTip(translate(locale, 'ui.trayTooltip'));
     const menu = Menu.buildFromTemplate([
       {
@@ -89,6 +96,10 @@ export class AppTray {
       {
         label: translate(locale, paused ? 'ui.trayResume' : 'ui.trayPause'),
         click: () => this.callbacks.onTogglePause(),
+      },
+      {
+        label: translate(locale, pomodoroRunning ? 'tray.pausePomodoro' : 'tray.resumePomodoro'),
+        click: () => this.callbacks.onTogglePomodoro(),
       },
       {
         label: translate(locale, 'tray.settings'),

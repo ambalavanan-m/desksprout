@@ -93,7 +93,7 @@ const api: DeskSproutAPI = {
       };
     },
     startPause: () => ipcRenderer.invoke('pomodoro:startPause') as Promise<PomodoroState>,
-    reset: (mode?: 'focus' | 'break') =>
+    reset: (mode?: 'focus' | 'break' | 'longBreak') =>
       ipcRenderer.invoke('pomodoro:reset', mode) as Promise<PomodoroState>,
   },
   rules: {

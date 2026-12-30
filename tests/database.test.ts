@@ -40,9 +40,15 @@ describe('ActivityDatabase', () => {
 
     const recent = db.getRecentSummaries(3, today);
     expect(recent).toHaveLength(3);
-    expect(recent[0]).toEqual({ day: '2026-12-22', coding: 0, general: 0, idle: 0 });
-    expect(recent[1]).toEqual({ day: '2026-12-23', coding: 0, general: 0, idle: 300 });
-    expect(recent[2]).toEqual({ day: '2026-12-24', coding: 180, general: 45, idle: 0 });
+    expect(recent[0]).toEqual({
+      day: '2026-12-22', coding: 0, general: 0, idle: 0, focusSeconds: 0, completedSessions: 0,
+    });
+    expect(recent[1]).toEqual({
+      day: '2026-12-23', coding: 0, general: 0, idle: 300, focusSeconds: 0, completedSessions: 0,
+    });
+    expect(recent[2]).toEqual({
+      day: '2026-12-24', coding: 180, general: 45, idle: 0, focusSeconds: 0, completedSessions: 0,
+    });
 
     db.close();
   });
@@ -63,7 +69,14 @@ describe('ActivityDatabase', () => {
     await db2.init();
 
     const summaries = db2.getRecentSummaries(1, new Date(2026, 11, 24));
-    expect(summaries).toEqual([{ day: '2026-12-24', coding: 90, general: 0, idle: 0 }]);
+    expect(summaries).toEqual([{
+      day: '2026-12-24',
+      coding: 90,
+      general: 0,
+      idle: 0,
+      focusSeconds: 0,
+      completedSessions: 0,
+    }]);
 
     const cooldowns = db2.getReactionCooldowns();
     expect(cooldowns).toEqual({
@@ -84,6 +97,55 @@ describe('ActivityDatabase', () => {
 
     expect(db.getReactionCooldowns()).toEqual({ 'sleepy-idle': 5000 });
     db.close();
+  });
+
+  it('pads 30-day summaries and includes locally completed focus sessions', async () => {
+    const db = new ActivityDatabase({ dbPath: makeTempDbPath() });
+    await db.init();
+    db.recordPomodoroFocusSession(1500, new Date(2026, 11, 1));
+    db.addActivitySeconds('coding', 120, '2026-12-30');
+
+    const recent = db.getRecentSummaries(30, new Date(2026, 11, 30));
+    expect(recent).toHaveLength(30);
+    expect(recent[0]).toMatchObject({
+      day: '2026-12-01',
+      focusSeconds: 1500,
+      completedSessions: 1,
+      coding: 0,
+    });
+    expect(recent[28]).toMatchObject({
+      day: '2026-12-29',
+      focusSeconds: 0,
+      completedSessions: 0,
+    });
+    expect(recent[29]).toMatchObject({ day: '2026-12-30', coding: 120 });
+    db.close();
+  });
+
+  it('persists the daily session count and schedules a long break every fourth focus session', async () => {
+    const dbPath = makeTempDbPath();
+    const db = new ActivityDatabase({ dbPath });
+    await db.init();
+    const day = new Date(2026, 11, 30);
+
+    expect(db.recordPomodoroFocusSession(1500, day)).toMatchObject({
+      completedSessionsToday: 1,
+      shouldTakeLongBreak: false,
+    });
+    expect(db.recordPomodoroFocusSession(1500, day).shouldTakeLongBreak).toBe(false);
+    expect(db.recordPomodoroFocusSession(1500, day).shouldTakeLongBreak).toBe(false);
+    expect(db.recordPomodoroFocusSession(1500, day).shouldTakeLongBreak).toBe(true);
+    expect(db.getTodayPomodoroSessions(day)).toBe(4);
+    db.close();
+
+    const reopened = new ActivityDatabase({ dbPath });
+    await reopened.init();
+    expect(reopened.getTodayPomodoroSessions(day)).toBe(4);
+    expect(reopened.recordPomodoroFocusSession(1500, day).shouldTakeLongBreak).toBe(false);
+    reopened.clearActivityHistory();
+    expect(reopened.getTodayPomodoroSessions(day)).toBe(0);
+    expect(reopened.recordPomodoroFocusSession(1500, day).shouldTakeLongBreak).toBe(false);
+    reopened.close();
   });
 
   it('adds, lists, toggles, finds due, marks reminded, and deletes todos', async () => {
