@@ -20,6 +20,7 @@ import {
 } from '../shared/types';
 import { validateRules } from '../shared/validation';
 import { translate } from '../shared/i18n';
+import { sanitizeCustomPetSvg } from './customPet';
 import { ActivityDatabase } from './database';
 import { LocalFileSearch, getDefaultSearchFolders } from './fileSearch';
 import { registerIpcHandlers } from './ipc';
@@ -48,6 +49,7 @@ const STATUS_BUBBLE_MS = 3500;
 const DB_FLUSH_INTERVAL_MS = 30000;
 const TODO_CHECK_INTERVAL_MS = 15000;
 const MAX_CUSTOM_PET_BYTES = 2 * 1024 * 1024;
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 let petWindow: BrowserWindow | null = null;
 let islandWindow: BrowserWindow | null = null;
@@ -96,27 +98,52 @@ function loadCustomPetFromDisk(): string | null {
     const metaPath = getCustomPetMetaPath();
     if (!fs.existsSync(metaPath)) return null;
     const parsed = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as { dataUrl?: unknown };
-    if (typeof parsed.dataUrl === 'string' && parsed.dataUrl.startsWith('data:image/')) {
-      return parsed.dataUrl;
+    const dataUrl = normalizeCustomPetDataUrl(parsed.dataUrl);
+    if (!dataUrl) {
+      fs.unlinkSync(metaPath);
+      return null;
     }
+    if (dataUrl !== parsed.dataUrl) saveCustomPetToDisk(dataUrl);
+    return dataUrl;
   } catch {
-    // Ignore corrupt custom pet cache.
+    return null;
   }
-  return null;
 }
 
 function saveCustomPetToDisk(dataUrl: string | null): void {
-  try {
-    const metaPath = getCustomPetMetaPath();
-    if (!dataUrl) {
-      if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
-      return;
-    }
-    fs.mkdirSync(path.dirname(metaPath), { recursive: true });
-    fs.writeFileSync(metaPath, JSON.stringify({ dataUrl }), 'utf-8');
-  } catch {
-    // Ignore disk write failure.
+  const metaPath = getCustomPetMetaPath();
+  if (!dataUrl) {
+    if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
+    return;
   }
+  fs.mkdirSync(path.dirname(metaPath), { recursive: true });
+  fs.writeFileSync(metaPath, JSON.stringify({ dataUrl }), 'utf-8');
+}
+
+function normalizeCustomPetDataUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const match = /^data:image\/(svg\+xml|png);base64,([A-Za-z0-9+/]*={0,2})$/i.exec(value);
+  if (!match || match[2].length % 4 !== 0) return null;
+
+  const buffer = Buffer.from(match[2], 'base64');
+  if (
+    buffer.length === 0 ||
+    buffer.length > MAX_CUSTOM_PET_BYTES ||
+    buffer.toString('base64') !== match[2]
+  ) return null;
+  if (match[1].toLowerCase() === 'png') {
+    if (buffer.length < PNG_SIGNATURE.length || !buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
+      return null;
+    }
+    return `data:image/png;base64,${buffer.toString('base64')}`;
+  }
+
+  const source = buffer.toString('utf8');
+  if (!Buffer.from(source, 'utf8').equals(buffer)) return null;
+  const result = sanitizeCustomPetSvg(source);
+  return result.ok
+    ? `data:image/svg+xml;base64,${Buffer.from(result.svg, 'utf8').toString('base64')}`
+    : null;
 }
 
 function loadContributors(): Contributor[] {
@@ -860,17 +887,30 @@ async function importCustomPet(): Promise<{ ok: boolean; dataUrl?: string; error
     if (ext !== '.svg' && ext !== '.png') {
       return { ok: false, error: 'Only SVG and PNG files are supported.' };
     }
-    const buffer = fs.readFileSync(filePath);
+    let buffer = fs.readFileSync(filePath);
+    if (buffer.length > MAX_CUSTOM_PET_BYTES) {
+      return { ok: false, error: 'Image must be 2 MB or smaller.' };
+    }
+    if (ext === '.svg') {
+      const source = buffer.toString('utf8');
+      if (!Buffer.from(source, 'utf8').equals(buffer)) {
+        return { ok: false, error: 'SVG must be valid UTF-8 text.' };
+      }
+      const sanitized = sanitizeCustomPetSvg(source);
+      if (!sanitized.ok) return { ok: false, error: sanitized.error };
+      buffer = Buffer.from(sanitized.svg, 'utf8');
+    } else if (buffer.length < PNG_SIGNATURE.length || !buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
+      return { ok: false, error: 'Selected file is not a valid PNG image.' };
+    }
+
     const mime = ext === '.svg' ? 'image/svg+xml' : 'image/png';
     const dataUrl = `data:${mime};base64,${buffer.toString('base64')}`;
-    customPetDataUrl = dataUrl;
     saveCustomPetToDisk(dataUrl);
-    store.update({ selectedPet: 'custom' });
+    customPetDataUrl = dataUrl;
     broadcastPetState();
-    broadcastSettings();
     return { ok: true, dataUrl };
   } catch {
-    return { ok: false, error: 'Could not read image file.' };
+    return { ok: false, error: 'Could not validate or save the image file.' };
   }
 }
 
@@ -973,8 +1013,8 @@ async function initApp(): Promise<void> {
     hidePet,
     importCustomPet,
     clearCustomPet: () => {
-      customPetDataUrl = null;
       saveCustomPetToDisk(null);
+      customPetDataUrl = null;
       if (store.get().selectedPet === 'custom') {
         store.update({ selectedPet: 'sprout' });
       }

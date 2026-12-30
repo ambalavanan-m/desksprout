@@ -490,6 +490,26 @@ body,
   animation: wave-arm 0.7s ease-in-out infinite;
 }
 
+.state-coding .custom-pet-img {
+  animation: custom-pet-focus 1.8s ease-in-out infinite;
+}
+
+.state-glasses .custom-pet-img {
+  filter: drop-shadow(0 0 8px rgba(110, 231, 183, 0.8)) drop-shadow(0 8px 12px rgba(0, 0, 0, 0.3));
+}
+
+.state-stretch .custom-pet-img {
+  animation: custom-pet-stretch 2.2s ease-in-out infinite;
+}
+
+.state-wave .custom-pet-img {
+  animation: custom-pet-wave 0.8s ease-in-out infinite;
+}
+
+.state-yawn .custom-pet-img.sprout-character {
+  animation: custom-pet-yawn 2.4s ease-in-out infinite;
+}
+
 .state-happy .sprout-character {
   animation: happy-hop 0.65s ease-in-out infinite;
 }
@@ -501,6 +521,26 @@ body,
 
 .state-low-battery .sprout-character {
   animation: low-battery-nod 2.8s ease-in-out infinite;
+}
+
+@keyframes custom-pet-focus {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  50% { transform: rotate(-3deg) translateY(-2px); }
+}
+
+@keyframes custom-pet-stretch {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08, 0.94); }
+}
+
+@keyframes custom-pet-wave {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+
+@keyframes custom-pet-yawn {
+  0%, 100% { transform: scale(1); }
+  45%, 70% { transform: scale(1.05, 0.94); }
 }
 
 .sprout-battery-low-bar {

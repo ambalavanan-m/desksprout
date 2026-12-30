@@ -60,6 +60,17 @@ const STICKER_OPTIONS: Array<{ id: StickerPack; label: string }> = [
   { id: 'none', label: 'Off' },
 ];
 
+const CUSTOM_PET_PREVIEW_STATES: AnimationState[] = [
+  'idle',
+  'coding',
+  'glasses',
+  'sleepy',
+  'yawn',
+  'stretch',
+  'wave',
+  'happy',
+];
+
 const THEME_OPTIONS: Array<{ id: ThemeId; label: string; swatch: string }> = [
   { id: 'system', label: 'System', swatch: 'linear-gradient(135deg, #10b981 50%, #f3f7f4 50%)' },
   { id: 'emerald-dark', label: 'Emerald Dark', swatch: '#10b981' },
@@ -199,6 +210,8 @@ export const SettingsApp: React.FC = () => {
   const [rules, setRules] = useState<ReactionRule[]>([]);
   const [updater, setUpdater] = useState<UpdaterState | null>(null);
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [customPetDataUrl, setCustomPetDataUrl] = useState<string | null>(null);
+  const [customPetPreviewState, setCustomPetPreviewState] = useState<AnimationState>('idle');
   const [dataStatus, setDataStatus] = useState<string | null>(null);
   const [ruleStatus, setRuleStatus] = useState<string | null>(null);
   const [newApp, setNewApp] = useState('');
@@ -240,6 +253,7 @@ export const SettingsApp: React.FC = () => {
       window.deskSprout.updater.getState().then(setUpdater),
       window.deskSprout.rules.list().then(setRules),
       window.deskSprout.settings.getDisplays().then(setDisplays),
+      window.deskSprout.pet.getState().then((petState) => setCustomPetDataUrl(petState.customPetDataUrl)),
     ]);
     setLocalLoadError(results.some((result) => result.status === 'rejected'));
     setSettingsLoading(false);
@@ -641,18 +655,79 @@ export const SettingsApp: React.FC = () => {
             type="button"
             className={`pet-option ${settings.selectedPet === 'custom' ? 'active' : ''}`}
             onClick={async () => {
-              const res = await window.deskSprout.pet.importCustomPet();
-              if (res.ok) setImportStatus(t('ui.customPetImported'));
-              else if (res.error) setImportStatus(res.error);
+              try {
+                const res = await window.deskSprout.pet.importCustomPet();
+                if (res.ok && res.dataUrl) {
+                  setCustomPetDataUrl(res.dataUrl);
+                  setCustomPetPreviewState('idle');
+                  setImportStatus(t('ui.customPetImported'));
+                } else if (res.error) {
+                  setImportStatus(res.error);
+                }
+              } catch {
+                setImportStatus(translate(locale, 'ui.localActionError'));
+              }
             }}
           >
-            <span className="pet-thumb upload-thumb">
-              <UploadIcon size={24} />
+            <span className={`pet-thumb ${customPetDataUrl ? '' : 'upload-thumb'}`}>
+              {customPetDataUrl
+                ? <img src={customPetDataUrl} alt="" className="custom-pet-thumbnail" />
+                : <UploadIcon size={24} />}
             </span>
-            <span>Import SVG/PNG</span>
+            <span>{customPetDataUrl ? 'Replace custom pet' : 'Import SVG/PNG'}</span>
           </button>
         </div>
         {importStatus && <p className="muted" style={{ marginTop: 8 }}>{importStatus}</p>}
+        {customPetDataUrl && (
+          <div className="custom-pet-preview-panel">
+            <div className="custom-pet-preview-heading">
+              <div>
+                <strong>{t('ui.customPetPreview')}</strong>
+                <p className="muted">{t('ui.customPetPreviewDescription')}</p>
+              </div>
+              <div className={`custom-pet-state-preview state-${customPetPreviewState}`}>
+                <img src={customPetDataUrl} alt={`${customPetPreviewState} custom pet preview`} />
+              </div>
+            </div>
+            <div className="custom-pet-state-list" aria-label={t('ui.previewState')}>
+              {CUSTOM_PET_PREVIEW_STATES.map((state) => (
+                <button
+                  key={state}
+                  type="button"
+                  className={`pill-btn small ${customPetPreviewState === state ? 'active' : ''}`}
+                  aria-pressed={customPetPreviewState === state}
+                  onClick={() => setCustomPetPreviewState(state)}
+                >
+                  {state.replace('-', ' ')}
+                </button>
+              ))}
+            </div>
+            <div className="custom-pet-preview-actions">
+              <button
+                type="button"
+                className="pill-btn small"
+                onClick={() => void update({ selectedPet: 'custom' })}
+              >
+                {t('ui.activateCustomPet')}
+              </button>
+              <button
+                type="button"
+                className="pill-btn small"
+                onClick={async () => {
+                  try {
+                    await window.deskSprout.pet.clearCustomPet();
+                    setCustomPetDataUrl(null);
+                    setImportStatus(t('ui.customPetRemoved'));
+                  } catch {
+                    setImportStatus(translate(locale, 'ui.localActionError'));
+                  }
+                }}
+              >
+                {t('ui.removeCustomPet')}
+              </button>
+            </div>
+          </div>
+        )}
         {(settings.selectedPet === 'male' || settings.selectedPet === 'female') && (
           <div className="avatar-customizer">
             <div className="avatar-live-preview">
@@ -754,22 +829,6 @@ export const SettingsApp: React.FC = () => {
             </div>
           </div>
         )}
-        {settings.selectedPet === 'custom' && (
-          <div className="row">
-            <span className="muted">{t('ui.usingCustomImage')}</span>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={() => {
-                setImportStatus(null);
-                void window.deskSprout.pet.clearCustomPet();
-              }}
-            >
-              {t('ui.resetToSprout')}
-            </button>
-          </div>
-        )}
-
         <div className="row">
           <div>
             <strong>{t('ui.petDisplay')}</strong>
