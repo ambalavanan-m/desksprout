@@ -25,7 +25,7 @@ import { RobotSvg } from '../pet/pets/RobotSvg';
 import { SproutSvg } from '../pet/SproutSvg';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
-import { normalizeLocale } from '../../shared/i18n';
+import { normalizeLocale, translate } from '../../shared/i18n';
 
 const PET_OPTIONS: Array<{ id: PetId; label: string }> = [
   { id: 'sprout', label: 'Sprout' },
@@ -192,6 +192,7 @@ export const SettingsApp: React.FC = () => {
   const [pendingSettingsPatch, setPendingSettingsPatch] = useState<Partial<AppSettings> | null>(null);
   const [defaultExclusions, setDefaultExclusions] = useState<string[]>([]);
   const [summaries, setSummaries] = useState<DailySummaryEntry[]>([]);
+  const [summaryDays, setSummaryDays] = useState<7 | 30>(7);
   const [contributors, setContributors] = useState<Contributor[]>([]);
   const [defaultFolders, setDefaultFolders] = useState<string[]>([]);
   const [displays, setDisplays] = useState<DisplayOption[]>([]);
@@ -234,7 +235,6 @@ export const SettingsApp: React.FC = () => {
         document.documentElement.setAttribute('data-glass', String(loadedSettings.glassyUi));
       }),
       window.deskSprout.exclusions.getDefaults().then(setDefaultExclusions),
-      window.deskSprout.summary.getRecent(7).then(setSummaries),
       window.deskSprout.contributors.get().then(setContributors),
       window.deskSprout.search.getDefaultFolders().then(setDefaultFolders),
       window.deskSprout.updater.getState().then(setUpdater),
@@ -270,6 +270,18 @@ export const SettingsApp: React.FC = () => {
       unsubDisplays();
     };
   }, [loadInitialData]);
+
+  useEffect(() => {
+    let active = true;
+    window.deskSprout.summary.getRecent(summaryDays).then((recent) => {
+      if (active) setSummaries(recent);
+    }).catch(() => {
+      if (active) setDataStatus(translate(locale, 'ui.localActionError'));
+    });
+    return () => {
+      active = false;
+    };
+  }, [summaryDays, locale]);
 
   useEffect(() => {
     if (!pendingSearchTarget) return;
@@ -388,7 +400,7 @@ export const SettingsApp: React.FC = () => {
 
   const refreshSummary = async () => {
     try {
-      const recent = await window.deskSprout.summary.getRecent(7);
+      const recent = await window.deskSprout.summary.getRecent(summaryDays);
       setSummaries(recent);
       return true;
     } catch {
@@ -931,10 +943,10 @@ export const SettingsApp: React.FC = () => {
 
         <div className="row">
           <div>
-            <strong>Focus / Break minutes</strong>
+            <strong>{t('ui.pomodoroDurations')}</strong>
             <p className="muted">{t('ui.pomodoroDescription')}</p>
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div className="pomodoro-duration-inputs">
             <input
               type="number"
               className="number-input"
@@ -943,6 +955,7 @@ export const SettingsApp: React.FC = () => {
               value={settings.focusMinutes}
               onChange={(e) => void update({ focusMinutes: Number(e.target.value) })}
               title={t('ui.focusMinutes')}
+              aria-label={t('ui.focusMinutes')}
             />
             <input
               type="number"
@@ -951,9 +964,57 @@ export const SettingsApp: React.FC = () => {
               max={60}
               value={settings.focusBreakMinutes}
               onChange={(e) => void update({ focusBreakMinutes: Number(e.target.value) })}
-              title={t('ui.breakMinutes')}
+              title={t('ui.shortBreakMinutes')}
+              aria-label={t('ui.shortBreakMinutes')}
+            />
+            <input
+              type="number"
+              className="number-input"
+              min={1}
+              max={60}
+              value={settings.longBreakMinutes}
+              onChange={(e) => void update({ longBreakMinutes: Number(e.target.value) })}
+              title={t('ui.longBreakMinutes')}
+              aria-label={t('ui.longBreakMinutes')}
             />
           </div>
+        </div>
+        <div className="chip-group">
+          <span className="group-label">{t('ui.quickPresets')}</span>
+          <div className="chips">
+            {[
+              { label: '25 / 5', focusMinutes: 25, focusBreakMinutes: 5, longBreakMinutes: 15 },
+              { label: '50 / 10', focusMinutes: 50, focusBreakMinutes: 10, longBreakMinutes: 20 },
+              { label: '90 / 15', focusMinutes: 90, focusBreakMinutes: 15, longBreakMinutes: 30 },
+            ].map((preset) => (
+              <button
+                type="button"
+                key={preset.label}
+                className="pill-btn small"
+                onClick={() =>
+                  void update({
+                    focusMinutes: preset.focusMinutes,
+                    focusBreakMinutes: preset.focusBreakMinutes,
+                    longBreakMinutes: preset.longBreakMinutes,
+                  })
+                }
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="row">
+          <div>
+            <strong>{t('ui.autoStartNextPhase')}</strong>
+            <p className="muted">{t('ui.autoStartNextPhaseDescription')}</p>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.autoStartNextPhase}
+            onChange={(e) => void update({ autoStartNextPhase: e.target.checked })}
+            aria-label={t('ui.autoStartNextPhase')}
+          />
         </div>
 
         <div className="chip-group">
@@ -1190,6 +1251,22 @@ export const SettingsApp: React.FC = () => {
         <div className="card-head-row">
           <h2>{t('ui.localActivitySummary')}</h2>
           <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              className={`pill-btn small ${summaryDays === 7 ? 'active' : ''}`}
+              aria-pressed={summaryDays === 7}
+              onClick={() => setSummaryDays(7)}
+            >
+              {t('ui.days7')}
+            </button>
+            <button
+              type="button"
+              className={`pill-btn small ${summaryDays === 30 ? 'active' : ''}`}
+              aria-pressed={summaryDays === 30}
+              onClick={() => setSummaryDays(30)}
+            >
+              {t('ui.days30')}
+            </button>
             <button type="button" className="pill-btn small" onClick={() => void refreshSummary()}>
               {t('ui.refresh')}
             </button>
@@ -1230,6 +1307,21 @@ export const SettingsApp: React.FC = () => {
           </div>
         </div>
         {dataStatus && <p className="muted" style={{ marginTop: 6 }}>{dataStatus}</p>}
+        <div className="row">
+          <div>
+            <strong>{t('ui.dailyFocusGoal')}</strong>
+            <p className="muted">{t('ui.dailyFocusGoalDescription')}</p>
+          </div>
+          <input
+            type="number"
+            className="number-input"
+            min={30}
+            max={720}
+            value={settings.dailyFocusGoalMinutes}
+            onChange={(e) => void update({ dailyFocusGoalMinutes: Number(e.target.value) })}
+            aria-label={t('ui.dailyFocusGoal')}
+          />
+        </div>
         <div className="summary-legend" style={{ marginTop: 8 }}>
           <span><i className="dot coding" /> {t('ui.coding')}</span>
           <span><i className="dot general" /> {t('ui.general')}</span>
@@ -1241,8 +1333,14 @@ export const SettingsApp: React.FC = () => {
           <div className="summary-list">
             {summaries.map((row) => {
               const total = row.coding + row.general + row.idle;
+              const focusProgress = Math.min(100, (row.focusSeconds / (settings.dailyFocusGoalMinutes * 60)) * 100);
+              const tooltip = `${formatDayLabel(row.day, locale)} · ${t('ui.focusGoalTooltip', {
+                focus: formatDuration(row.focusSeconds),
+                goal: settings.dailyFocusGoalMinutes,
+                sessions: row.completedSessions,
+              })} · ${t('ui.activityTooltip', { duration: formatDuration(total) })}`;
               return (
-                <div key={row.day} className="summary-row">
+                <div key={row.day} className="summary-row" title={tooltip}>
                   <span className="summary-day">{formatDayLabel(row.day, locale)}</span>
                   <div className="bar-track">
                     {row.coding > 0 && <div className="bar-seg coding" style={{ width: `${(row.coding / maxTotalSeconds) * 100}%` }} />}
@@ -1250,6 +1348,20 @@ export const SettingsApp: React.FC = () => {
                     {row.idle > 0 && <div className="bar-seg idle" style={{ width: `${(row.idle / maxTotalSeconds) * 100}%` }} />}
                   </div>
                   <span className="summary-total">{formatDuration(total)}</span>
+                  <div
+                    className="summary-focus-goal"
+                    role="progressbar"
+                    aria-label={tooltip}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(focusProgress)}
+                  >
+                    <div className="summary-focus-goal-value" style={{ width: `${focusProgress}%` }} />
+                  </div>
+                  <span className="summary-focus-label">
+                    {formatDuration(row.focusSeconds)} / {settings.dailyFocusGoalMinutes}m ·{' '}
+                    {t('ui.sessionsCount', { count: row.completedSessions })}
+                  </span>
                 </div>
               );
             })}

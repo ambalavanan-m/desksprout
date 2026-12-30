@@ -172,6 +172,15 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   if (typeof patch.focusBreakMinutes === 'number' && Number.isFinite(patch.focusBreakMinutes)) {
     clean.focusBreakMinutes = Math.round(clamp(patch.focusBreakMinutes, 1, 60));
   }
+  if (typeof patch.longBreakMinutes === 'number' && Number.isFinite(patch.longBreakMinutes)) {
+    clean.longBreakMinutes = Math.round(clamp(patch.longBreakMinutes, 1, 60));
+  }
+  if (typeof patch.autoStartNextPhase === 'boolean') {
+    clean.autoStartNextPhase = patch.autoStartNextPhase;
+  }
+  if (typeof patch.dailyFocusGoalMinutes === 'number' && Number.isFinite(patch.dailyFocusGoalMinutes)) {
+    clean.dailyFocusGoalMinutes = Math.round(clamp(patch.dailyFocusGoalMinutes, 30, 720));
+  }
   if (isRecord(patch.avatarConfig)) {
     const hexRegex = /^#[0-9a-fA-F]{6}$/;
     const validHairStyles = new Set<AvatarConfig['hairStyle']>(['short', 'quiff', 'curly', 'long', 'bob', 'bun']);

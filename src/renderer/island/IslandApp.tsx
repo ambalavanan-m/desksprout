@@ -32,6 +32,7 @@ const EMPTY_POMO: PomodoroState = {
   running: false,
   remainingSeconds: 25 * 60,
   totalSeconds: 25 * 60,
+  completedSessionsToday: 0,
 };
 
 type IslandTab = 'search' | 'media' | 'focus';
@@ -271,7 +272,7 @@ export const IslandApp: React.FC = () => {
           ) : null}
           <span className="island-title">
             {pomo.running
-              ? `${pomo.mode === 'focus' ? t('ui.focus') : t('ui.break')} ${formatClock(pomo.remainingSeconds)}`
+              ? `${pomo.mode === 'focus' ? t('ui.focus') : pomo.mode === 'longBreak' ? t('ui.longBreak') : t('ui.shortBreak')} ${formatClock(pomo.remainingSeconds)}`
               : isPlaying && media.title
                 ? media.title
                 : showUpdateDot
@@ -473,7 +474,14 @@ export const IslandApp: React.FC = () => {
                     className={`island-tab ${pomo.mode === 'break' ? 'active' : ''}`}
                     onClick={() => void window.deskSprout.pomodoro.reset('break')}
                   >
-                    {t('ui.break')}
+                    {t('ui.shortBreak')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`island-tab ${pomo.mode === 'longBreak' ? 'active' : ''}`}
+                    onClick={() => void window.deskSprout.pomodoro.reset('longBreak')}
+                  >
+                    {t('ui.longBreak')}
                   </button>
                 </div>
                 <div
@@ -502,7 +510,7 @@ export const IslandApp: React.FC = () => {
                   </button>
                 </div>
                 <p className="island-hint" style={{ margin: '2px 0 0' }}>
-                  {t('ui.petWalksWhenFinished')}
+                  {t('ui.completedFocusSessions', { count: pomo.completedSessionsToday })}
                 </p>
               </div>
             )}

@@ -42,7 +42,7 @@ export function formatLocalDay(date: Date = new Date()): string {
 /**
  * Local SQLite persistence backed by `sql.js` (WASM fallback for zero native
  * rebuild issues on Windows / Node 26 / Electron 35).
- * Stores ONLY aggregated daily category totals and rule cooldown timestamps.
+ * Stores ONLY aggregated daily category/focus totals, todos, and cooldown timestamps.
  * Never stores window titles, keystrokes, or process-level history.
  */
 export class ActivityDatabase {
@@ -100,6 +100,18 @@ export class ActivityDatabase {
         reminded_at INTEGER,
         created_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS pomodoro_daily (
+        day TEXT PRIMARY KEY,
+        completed_sessions INTEGER NOT NULL DEFAULT 0,
+        focus_seconds INTEGER NOT NULL DEFAULT 0
+      );
+
+      CREATE TABLE IF NOT EXISTS pomodoro_cycle (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        focus_sessions_since_long_break INTEGER NOT NULL DEFAULT 0
+      );
+      INSERT OR IGNORE INTO pomodoro_cycle (id, focus_sessions_since_long_break) VALUES (1, 0);
     `);
     const todoColumns = new Set(
       this.db
@@ -140,7 +152,14 @@ export class ActivityDatabase {
       const d = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate() - i);
       const dayKey = formatLocalDay(d);
       orderedDays.push(dayKey);
-      entriesByDay.set(dayKey, { day: dayKey, coding: 0, general: 0, idle: 0 });
+      entriesByDay.set(dayKey, {
+        day: dayKey,
+        coding: 0,
+        general: 0,
+        idle: 0,
+        focusSeconds: 0,
+        completedSessions: 0,
+      });
     }
 
     const minDay = orderedDays[0];
@@ -165,7 +184,82 @@ export class ActivityDatabase {
     }
     stmt.free();
 
+    const pomodoroStmt = this.db.prepare(
+      `SELECT day, completed_sessions, focus_seconds
+       FROM pomodoro_daily
+       WHERE day >= ? AND day <= ?
+       ORDER BY day ASC`
+    );
+    pomodoroStmt.bind([minDay, maxDay]);
+    while (pomodoroStmt.step()) {
+      const row = pomodoroStmt.getAsObject() as {
+        day?: unknown;
+        completed_sessions?: unknown;
+        focus_seconds?: unknown;
+      };
+      const target = typeof row.day === 'string' ? entriesByDay.get(row.day) : undefined;
+      if (!target) continue;
+      target.completedSessions =
+        typeof row.completed_sessions === 'number' && Number.isFinite(row.completed_sessions)
+          ? row.completed_sessions
+          : 0;
+      target.focusSeconds =
+        typeof row.focus_seconds === 'number' && Number.isFinite(row.focus_seconds) ? row.focus_seconds : 0;
+    }
+    pomodoroStmt.free();
+
     return orderedDays.map((day) => entriesByDay.get(day)!);
+  }
+
+  public recordPomodoroFocusSession(
+    focusSeconds: number,
+    completedAt: Date = new Date()
+  ): { completedSessionsToday: number; shouldTakeLongBreak: boolean } {
+    if (!this.db) return { completedSessionsToday: 0, shouldTakeLongBreak: false };
+    const roundedSeconds = Math.round(focusSeconds);
+    if (!Number.isFinite(roundedSeconds) || roundedSeconds <= 0) {
+      return { completedSessionsToday: this.getTodayPomodoroSessions(completedAt), shouldTakeLongBreak: false };
+    }
+
+    const day = formatLocalDay(completedAt);
+    this.db.run(
+      `INSERT INTO pomodoro_daily (day, completed_sessions, focus_seconds)
+       VALUES (?, 1, ?)
+       ON CONFLICT(day) DO UPDATE SET
+         completed_sessions = completed_sessions + 1,
+         focus_seconds = focus_seconds + excluded.focus_seconds`,
+      [day, roundedSeconds]
+    );
+    this.db.run(
+      `UPDATE pomodoro_cycle
+       SET focus_sessions_since_long_break = focus_sessions_since_long_break + 1
+       WHERE id = 1`
+    );
+    const stmt = this.db.prepare(
+      `SELECT focus_sessions_since_long_break FROM pomodoro_cycle WHERE id = 1`
+    );
+    stmt.step();
+    const cycleSessions = Number(stmt.getAsObject().focus_sessions_since_long_break ?? 0);
+    stmt.free();
+    const shouldTakeLongBreak = cycleSessions >= 4;
+    if (shouldTakeLongBreak) {
+      this.db.run(`UPDATE pomodoro_cycle SET focus_sessions_since_long_break = 0 WHERE id = 1`);
+    }
+    this.dirty = true;
+    this.flush();
+    return {
+      completedSessionsToday: this.getTodayPomodoroSessions(completedAt),
+      shouldTakeLongBreak,
+    };
+  }
+
+  public getTodayPomodoroSessions(referenceDate: Date = new Date()): number {
+    if (!this.db) return 0;
+    const stmt = this.db.prepare(`SELECT completed_sessions FROM pomodoro_daily WHERE day = ?`);
+    stmt.bind([formatLocalDay(referenceDate)]);
+    const count = stmt.step() ? Number(stmt.getAsObject().completed_sessions ?? 0) : 0;
+    stmt.free();
+    return Number.isFinite(count) ? count : 0;
   }
 
   public setReactionCooldown(ruleId: string, triggeredAtMs: number): void {
@@ -401,7 +495,9 @@ export class ActivityDatabase {
   public clearActivityHistory(): void {
     if (!this.db) return;
     this.db.run(`DELETE FROM daily_summary`);
+    this.db.run(`DELETE FROM pomodoro_daily`);
     this.db.run(`DELETE FROM reaction_log`);
+    this.db.run(`UPDATE pomodoro_cycle SET focus_sessions_since_long_break = 0 WHERE id = 1`);
     this.dirty = true;
     this.flush();
   }
