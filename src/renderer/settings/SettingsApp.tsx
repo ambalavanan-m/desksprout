@@ -12,6 +12,7 @@ import {
   PetId,
   RULE_CATEGORIES,
   ReactionRule,
+  ResourceDiagnostics,
   RuleCategory,
   StickerPack,
   ThemeId,
@@ -221,6 +222,7 @@ const SETTINGS_SEARCH_ENTRIES: Array<{
   { label: 'Startup and keyboard shortcuts', labelKey: 'ui.searchStartup', keywords: 'launch login startup hotkey shortcut alt space', tab: 'general', target: 'settings-general' },
   { label: 'Automatic updates', labelKey: 'ui.searchUpdates', keywords: 'update github releases version', tab: 'general', target: 'settings-updates' },
   { label: 'Tracking consent and pause', labelKey: 'ui.searchTracking', keywords: 'privacy tracking opt in pause resume', tab: 'privacy', target: 'settings-privacy' },
+  { label: 'Adaptive polling interval', labelKey: 'ui.adaptivePolling', keywords: 'polling interval battery performance power', tab: 'privacy', target: 'settings-privacy' },
   { label: 'Excluded apps', labelKey: 'ui.searchExclusions', keywords: 'privacy process password banking exclusion', tab: 'privacy', target: 'settings-exclusions' },
   { label: 'Custom reaction rules', labelKey: 'ui.searchRules', keywords: 'rule reaction message animation cooldown', tab: 'rules', target: 'settings-rules' },
   { label: 'Activity summary and data controls', labelKey: 'ui.searchActivity', keywords: 'activity history export clear database summary', tab: 'activity', target: 'settings-activity' },
@@ -233,6 +235,18 @@ function formatDuration(totalSeconds: number): string {
   const hours = Math.floor(mins / 60);
   const rem = mins % 60;
   return rem > 0 ? `${hours}h ${rem}m` : `${hours}h`;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  return `${value.toFixed(1)} ${units[unitIndex]}`;
 }
 
 function formatDayLabel(day: string, locale: string): string {
@@ -270,6 +284,8 @@ export const SettingsApp: React.FC = () => {
   const [summaries, setSummaries] = useState<DailySummaryEntry[]>([]);
   const [summaryDays, setSummaryDays] = useState<7 | 30>(7);
   const [contributors, setContributors] = useState<Contributor[]>([]);
+  const [resourceDiagnostics, setResourceDiagnostics] = useState<ResourceDiagnostics | null>(null);
+  const [resourceDiagnosticsError, setResourceDiagnosticsError] = useState(false);
   const [defaultFolders, setDefaultFolders] = useState<string[]>([]);
   const [displays, setDisplays] = useState<DisplayOption[]>([]);
   const [rules, setRules] = useState<ReactionRule[]>([]);
@@ -362,6 +378,27 @@ export const SettingsApp: React.FC = () => {
       active = false;
     };
   }, [summaryDays, locale]);
+
+  useEffect(() => {
+    if (activeTab !== 'about') return;
+    let active = true;
+    const refreshDiagnostics = () => {
+      window.deskSprout.diagnostics.getResources().then((diagnostics) => {
+        if (active) {
+          setResourceDiagnostics(diagnostics);
+          setResourceDiagnosticsError(false);
+        }
+      }).catch(() => {
+        if (active) setResourceDiagnosticsError(true);
+      });
+    };
+    refreshDiagnostics();
+    const timer = window.setInterval(refreshDiagnostics, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [activeTab]);
 
   useEffect(() => {
     if (!pendingSearchTarget) return;
@@ -1382,6 +1419,22 @@ export const SettingsApp: React.FC = () => {
             {settings.trackingPaused ? t('ui.resume') : t('ui.pause')}
           </button>
         </div>
+        <div className="row">
+          <div>
+            <strong>{t('ui.adaptivePolling')}</strong>
+            <p className="muted">{t('ui.adaptivePollingDescription')}</p>
+          </div>
+          <select
+            className="text-input density-control"
+            aria-label={t('ui.adaptivePolling')}
+            value={settings.adaptivePollingIntervalSeconds}
+            onChange={(event) => void update({ adaptivePollingIntervalSeconds: Number(event.target.value) })}
+          >
+            {Array.from({ length: 13 }, (_, index) => index + 3).map((seconds) => (
+              <option key={seconds} value={seconds}>{seconds} s</option>
+            ))}
+          </select>
+        </div>
       </section>
 
       <section className="card" id="settings-rules" hidden={activeTab !== 'rules'}>
@@ -1683,6 +1736,21 @@ export const SettingsApp: React.FC = () => {
 
       <section className="card" id="settings-about" hidden={activeTab !== 'about'}>
         <h2>{t('ui.aboutContributors')}</h2>
+        <div className="resource-diagnostics">
+          <h3>{t('ui.resourceDiagnostics')}</h3>
+          {resourceDiagnosticsError ? (
+            <p className="muted">{t('ui.diagnosticsUnavailable')}</p>
+          ) : resourceDiagnostics ? (
+            <div className="diagnostics-grid">
+              <div><span className="muted">{t('ui.activePollingInterval')}</span><strong>{Math.round(resourceDiagnostics.activePollingIntervalMs / 1000)} s</strong></div>
+              <div><span className="muted">{t('ui.databaseSize')}</span><strong>{formatBytes(resourceDiagnostics.databaseSizeBytes)}</strong></div>
+              <div><span className="muted">{t('ui.fileSearchCache')}</span><strong>{resourceDiagnostics.fileSearchCacheEntries.toLocaleString(locale)}</strong></div>
+              <div><span className="muted">{t('ui.appMemory')}</span><strong>{formatBytes(resourceDiagnostics.appMemoryBytes)}</strong></div>
+            </div>
+          ) : (
+            <p className="muted">{t('ui.loadingSettings')}</p>
+          )}
+        </div>
         <div className="contributors-list">
           {contributors.length === 0 ? (
             <p className="muted">{t('ui.contributorsEmpty')}</p>

@@ -12,6 +12,7 @@ import {
   PetState,
   PomodoroState,
   ReactionRule,
+  ResourceDiagnostics,
   ThemeId,
   TodoItem,
   TodoPriority,
@@ -212,6 +213,9 @@ const api: DeskSproutAPI = {
     get: () => {
       return ipcRenderer.invoke('contributors:get') as Promise<Contributor[]>;
     },
+  },
+  diagnostics: {
+    getResources: () => ipcRenderer.invoke('diagnostics:getResources') as Promise<ResourceDiagnostics>,
   },
   links: {
     openExternal: (key: ExternalLinkKey) => {

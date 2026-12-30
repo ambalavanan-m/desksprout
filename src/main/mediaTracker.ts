@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process';
 import { MediaCommand, MediaState } from '../shared/types';
+import { getCurrentMediaState, sendMediaCommand } from './powerShellWorker';
 
 export const EMPTY_MEDIA_STATE: MediaState = {
   available: false,
@@ -10,75 +10,30 @@ export const EMPTY_MEDIA_STATE: MediaState = {
   appName: '',
 };
 
-const POLL_INTERVAL_MS = 4000;
-
-const GET_MEDIA_SCRIPT = `
-try {
-  Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
-  $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
-  function Await($WinRtTask, $ResultType) {
-    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
-    $netTask = $asTask.Invoke($null, @($WinRtTask))
-    $netTask.Wait(2000) | Out-Null
-    return $netTask.Result
+function normalizeMediaState(raw: unknown): MediaState {
+  if (typeof raw !== 'object' || raw === null || (raw as { available?: unknown }).available !== true) {
+    return { ...EMPTY_MEDIA_STATE };
   }
-  [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime] | Out-Null
-  $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-  $session = $mgr.GetCurrentSession()
-  if (-not $session) { Write-Output '{}'; exit 0 }
-  $props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
-  $info = $session.GetPlaybackInfo()
-  $status = if ($info) { $info.PlaybackStatus.ToString().ToLowerInvariant() } else { 'unknown' }
-  $obj = @{
-    available = $true
-    title = [string]$props.Title
-    artist = [string]$props.Artist
-    album = [string]$props.AlbumTitle
-    playbackStatus = $status
-    appName = [string]$session.SourceAppUserModelId
-  }
-  $obj | ConvertTo-Json -Compress
-} catch {
-  Write-Output '{}'
-}
-`;
-
-function buildControlScript(command: MediaCommand): string {
-  const method =
-    command === 'next'
-      ? 'TrySkipNextAsync'
-      : command === 'previous'
-        ? 'TrySkipPreviousAsync'
-        : 'TryTogglePlayPauseAsync';
-  return `
-try {
-  Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
-  $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
-  function Await($WinRtTask, $ResultType) {
-    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
-    $netTask = $asTask.Invoke($null, @($WinRtTask))
-    $netTask.Wait(2000) | Out-Null
-    return $netTask.Result
-  }
-  [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime] | Out-Null
-  $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-  $session = $mgr.GetCurrentSession()
-  if ($session) {
-    Await ($session.${method}()) ([bool]) | Out-Null
-  }
-} catch {}
-`;
-}
-
-function normalizeStatus(raw: unknown): MediaState['playbackStatus'] {
-  if (raw === 'playing' || raw === 'paused' || raw === 'stopped') return raw;
-  return 'unknown';
+  const media = raw as Record<string, unknown>;
+  const status = media.playbackStatus;
+  return {
+    available: true,
+    title: typeof media.title === 'string' ? media.title.trim() : '',
+    artist: typeof media.artist === 'string' ? media.artist.trim() : '',
+    album: typeof media.album === 'string' ? media.album.trim() : '',
+    playbackStatus: status === 'playing' || status === 'paused' || status === 'stopped' ? status : 'unknown',
+    appName: typeof media.appName === 'string' ? media.appName.trim() : '',
+  };
 }
 
 export class MediaTracker {
   private timer: NodeJS.Timeout | null = null;
   private state: MediaState = { ...EMPTY_MEDIA_STATE };
   private polling = false;
+  private enabled = true;
+  private onBatteryPower = false;
+  private pollIntervalMs = 5000;
+  private generation = 0;
   private readonly onUpdate: (state: MediaState) => void;
 
   constructor(onUpdate: (state: MediaState) => void) {
@@ -90,11 +45,40 @@ export class MediaTracker {
   }
 
   public start(): void {
-    if (process.platform !== 'win32' || this.timer) return;
+    if (process.platform !== 'win32' || !this.enabled || this.timer) return;
     void this.poll();
     this.timer = setInterval(() => {
       void this.poll();
-    }, POLL_INTERVAL_MS);
+    }, this.getActivePollIntervalMs());
+  }
+
+  public setEnabled(enabled: boolean): void {
+    if (this.enabled === enabled) return;
+    this.enabled = enabled;
+    if (enabled) {
+      this.start();
+    } else {
+      this.stop();
+      if (JSON.stringify(this.state) !== JSON.stringify(EMPTY_MEDIA_STATE)) {
+        this.state = { ...EMPTY_MEDIA_STATE };
+        this.onUpdate(this.state);
+      }
+    }
+  }
+
+  public setPollIntervalMs(intervalMs: number): void {
+    this.pollIntervalMs = Math.min(15000, Math.max(3000, Math.round(intervalMs)));
+    if (this.timer) this.scheduleNextPoll();
+  }
+
+  public setOnBatteryPower(onBatteryPower: boolean): void {
+    if (this.onBatteryPower === onBatteryPower) return;
+    this.onBatteryPower = onBatteryPower;
+    if (this.timer) this.scheduleNextPoll();
+  }
+
+  public getActivePollIntervalMs(): number {
+    return this.pollIntervalMs * (this.onBatteryPower ? 2 : 1);
   }
 
   public stop(): void {
@@ -102,61 +86,39 @@ export class MediaTracker {
       clearInterval(this.timer);
       this.timer = null;
     }
+    this.generation += 1;
   }
 
   public control(command: MediaCommand): Promise<void> {
     if (process.platform !== 'win32') return Promise.resolve();
-    const script = buildControlScript(command);
-    return new Promise((resolve) => {
-      execFile(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
-        { windowsHide: true, timeout: 5000 },
-        () => {
-          setTimeout(() => void this.poll(), 350);
-          resolve();
-        }
-      );
+    return sendMediaCommand(command).then(() => {
+      if (this.enabled) setTimeout(() => void this.poll(), 350);
     });
   }
 
-  private poll(): Promise<void> {
-    if (this.polling || process.platform !== 'win32') return Promise.resolve();
+  private scheduleNextPoll(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      void this.poll();
+    }, this.getActivePollIntervalMs());
+  }
+
+  private async poll(): Promise<void> {
+    if (this.polling || !this.enabled || process.platform !== 'win32') return;
     this.polling = true;
-    return new Promise((resolve) => {
-      execFile(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', GET_MEDIA_SCRIPT],
-        { windowsHide: true, timeout: 5000, maxBuffer: 64 * 1024 },
-        (err, stdout) => {
-          this.polling = false;
-          if (err) {
-            resolve();
-            return;
-          }
-          try {
-            const parsed = JSON.parse(stdout.trim() || '{}') as Record<string, unknown>;
-            const next: MediaState = parsed.available
-              ? {
-                  available: true,
-                  title: typeof parsed.title === 'string' ? parsed.title.trim() : '',
-                  artist: typeof parsed.artist === 'string' ? parsed.artist.trim() : '',
-                  album: typeof parsed.album === 'string' ? parsed.album.trim() : '',
-                  playbackStatus: normalizeStatus(parsed.playbackStatus),
-                  appName: typeof parsed.appName === 'string' ? parsed.appName.trim() : '',
-                }
-              : { ...EMPTY_MEDIA_STATE };
-            const changed = JSON.stringify(next) !== JSON.stringify(this.state);
-            this.state = next;
-            if (changed) {
-              this.onUpdate(next);
-            }
-          } catch {
-            // Ignore transient PowerShell parse issues.
-          }
-          resolve();
-        }
-      );
-    });
+    const generation = this.generation;
+    try {
+      const next = normalizeMediaState(await getCurrentMediaState());
+      if (!this.enabled || generation !== this.generation) return;
+      const changed = JSON.stringify(next) !== JSON.stringify(this.state);
+      this.state = next;
+      if (changed) this.onUpdate(next);
+    } catch (error) {
+      if (this.enabled && generation === this.generation) {
+        console.warn('[DeskSprout] Media polling failed:', error);
+      }
+    } finally {
+      this.polling = false;
+    }
   }
 }

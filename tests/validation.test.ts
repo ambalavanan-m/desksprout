@@ -13,6 +13,22 @@ describe('settings density', () => {
   });
 });
 
+describe('adaptive polling interval', () => {
+  it('defaults to five seconds and clamps saved intervals to 3–15 seconds', () => {
+    expect(mergeWithDefaults({}).adaptivePollingIntervalSeconds).toBe(5);
+    expect(sanitizeSettingsPatch({ adaptivePollingIntervalSeconds: 2 })).toEqual({
+      adaptivePollingIntervalSeconds: 3,
+    });
+    expect(sanitizeSettingsPatch({ adaptivePollingIntervalSeconds: 16 })).toEqual({
+      adaptivePollingIntervalSeconds: 15,
+    });
+    expect(sanitizeSettingsPatch({ adaptivePollingIntervalSeconds: 9.6 })).toEqual({
+      adaptivePollingIntervalSeconds: 10,
+    });
+    expect(sanitizeSettingsPatch({ adaptivePollingIntervalSeconds: '5' })).toEqual({});
+  });
+});
+
 describe('music-bop preference', () => {
   it('is opt-in by default and accepts only boolean patches', () => {
     expect(mergeWithDefaults({}).musicBopEnabled).toBe(false);

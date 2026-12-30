@@ -12,6 +12,22 @@ function makeSettings(overrides: Partial<AppSettings> = {}): AppSettings {
 }
 
 describe('ActivityTracker', () => {
+  it('uses the configured polling interval and doubles it on battery power', () => {
+    const tracker = new ActivityTracker({
+      getSettings: () => makeSettings(),
+      onObservation: vi.fn(),
+      pollIntervalMs: 12000,
+    });
+
+    expect(tracker.getActivePollIntervalMs()).toBe(12000);
+    tracker.setOnBatteryPower(true);
+    expect(tracker.getActivePollIntervalMs()).toBe(24000);
+    tracker.setPollIntervalMs(20000);
+    expect(tracker.getActivePollIntervalMs()).toBe(30000);
+    tracker.setPollIntervalMs(1000);
+    expect(tracker.getActivePollIntervalMs()).toBe(6000);
+  });
+
   it('does not probe OS or emit when consent is false', async () => {
     const probeProcess = vi.fn().mockResolvedValue('code.exe');
     const onObservation = vi.fn();

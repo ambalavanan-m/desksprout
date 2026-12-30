@@ -1,57 +1,14 @@
-import { execFile } from 'node:child_process';
 import { powerMonitor } from 'electron';
 import { ActivityObservation, AppSettings } from '../shared/types';
 import { checkPrivacyFilter, matchCategory } from './privacyFilter';
+import { getForegroundProcessName } from './powerShellWorker';
 
-export const DEFAULT_POLL_INTERVAL_MS = 3500;
-
-/**
- * Process-name-only Win32 foreground probe.
- * Deliberately never calls GetWindowText so window titles are never even read.
- */
-const WIN32_PROCESS_NAME_SCRIPT = [
-  'Add-Type -TypeDefinition @"',
-  'using System;',
-  'using System.Runtime.InteropServices;',
-  'public static class DeskSproutFg {',
-  '  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();',
-  '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);',
-  '}',
-  '"@',
-  '$hwnd = [DeskSproutFg]::GetForegroundWindow()',
-  'if ($hwnd -eq [IntPtr]::Zero) { exit 0 }',
-  '$pidOut = 0',
-  '[void][DeskSproutFg]::GetWindowThreadProcessId($hwnd, [ref]$pidOut)',
-  'if ($pidOut -le 0) { exit 0 }',
-  '$proc = Get-Process -Id $pidOut -ErrorAction SilentlyContinue',
-  'if ($null -ne $proc) { Write-Output $proc.ProcessName }',
-].join('\n');
+export const DEFAULT_POLL_INTERVAL_MS = 5000;
 
 export type ActiveProcessProbe = () => Promise<string | null>;
 
 export function probeWindowsForegroundProcess(): Promise<string | null> {
-  if (process.platform !== 'win32') {
-    return Promise.resolve(null);
-  }
-  return new Promise((resolve) => {
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', WIN32_PROCESS_NAME_SCRIPT],
-      {
-        windowsHide: true,
-        timeout: 3000,
-        maxBuffer: 1024 * 64,
-      },
-      (error, stdout) => {
-        if (error) {
-          resolve(null);
-          return;
-        }
-        const name = stdout.trim();
-        resolve(name.length > 0 ? name : null);
-      }
-    );
-  });
+  return getForegroundProcessName();
 }
 
 export interface ActivityTrackerOptions {
@@ -66,8 +23,10 @@ export interface ActivityTrackerOptions {
 
 export class ActivityTracker {
   private timer: NodeJS.Timeout | null = null;
+  private running = false;
   private inFlight = false;
-  private readonly pollIntervalMs: number;
+  private pollIntervalMs: number;
+  private onBatteryPower = false;
   private readonly probeProcess: ActiveProcessProbe;
   private readonly getIdleSeconds: () => number;
   private readonly now: () => number;
@@ -81,16 +40,40 @@ export class ActivityTracker {
 
   public start(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => {
-      void this.tick();
-    }, this.pollIntervalMs);
+    this.running = true;
+    this.scheduleNextTick();
+  }
+
+  public setPollIntervalMs(intervalMs: number): void {
+    this.pollIntervalMs = Math.min(15000, Math.max(3000, Math.round(intervalMs)));
+    if (this.timer) this.scheduleNextTick();
+  }
+
+  public setOnBatteryPower(onBatteryPower: boolean): void {
+    if (this.onBatteryPower === onBatteryPower) return;
+    this.onBatteryPower = onBatteryPower;
+    if (this.timer) this.scheduleNextTick();
+  }
+
+  public getActivePollIntervalMs(): number {
+    return this.pollIntervalMs * (this.onBatteryPower ? 2 : 1);
   }
 
   public stop(): void {
+    this.running = false;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
+  }
+
+  private scheduleNextTick(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      void this.tick().catch((error: unknown) => {
+        if (this.running) console.warn('[DeskSprout] Activity polling failed:', error);
+      });
+    }, this.getActivePollIntervalMs());
   }
 
   public async tick(): Promise<ActivityObservation | null> {

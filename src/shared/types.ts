@@ -249,6 +249,13 @@ export interface DisplayOption {
   scaleFactor: number;
 }
 
+export interface ResourceDiagnostics {
+  activePollingIntervalMs: number;
+  databaseSizeBytes: number;
+  fileSearchCacheEntries: number;
+  appMemoryBytes: number;
+}
+
 export interface AppSettings {
   trackingConsent: boolean;
   trackingPaused: boolean;
@@ -258,6 +265,7 @@ export interface AppSettings {
   petPosition: PetPosition;
   petDisplayId: string;
   idleThresholdSeconds: number;
+  adaptivePollingIntervalSeconds: number;
   longSessionMinutes: number;
   breakReminderMinutes: number;
   excludedApps: string[];
@@ -298,6 +306,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   petPosition: { x: null, y: null },
   petDisplayId: 'primary',
   idleThresholdSeconds: 180,
+  adaptivePollingIntervalSeconds: 5,
   longSessionMinutes: 50,
   breakReminderMinutes: 5,
   excludedApps: [],
@@ -440,6 +449,9 @@ export interface DeskSproutAPI {
   };
   exclusions: {
     getDefaults: () => Promise<string[]>;
+  };
+  diagnostics: {
+    getResources: () => Promise<ResourceDiagnostics>;
   };
   contributors: {
     get: () => Promise<Contributor[]>;
