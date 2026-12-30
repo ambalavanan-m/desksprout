@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { BrowserWindow, app, dialog, globalShortcut, nativeTheme, screen, shell } from 'electron';
+import { BrowserWindow, app, dialog, globalShortcut, nativeTheme, powerMonitor, screen, shell } from 'electron';
 import {
   ActivityCategory,
   ActivityObservation,
@@ -15,6 +15,7 @@ import {
   PetState,
   PomodoroState,
   ReactionRule,
+  ResourceDiagnostics,
   ThemeId,
   UpdaterState,
 } from '../shared/types';
@@ -29,6 +30,7 @@ import { getDefaultExcludedApps } from './privacyFilter';
 import { RuleEngine } from './ruleEngine';
 import { SettingsStore } from './store';
 import { ActivityTracker, DEFAULT_POLL_INTERVAL_MS } from './tracker';
+import { stopPowerShellWorker } from './powerShellWorker';
 import { AppTray } from './tray';
 import { AppUpdater } from './updater';
 import { createIslandWindow, setIslandExpandedBounds } from './windows/islandWindow';
@@ -62,6 +64,7 @@ let appUpdater: AppUpdater | null = null;
 let ruleEngine: RuleEngine | null = null;
 let activityDb: ActivityDatabase | null = null;
 let store: SettingsStore;
+let onBatteryPower = false;
 
 let petVisible = true;
 let walkPhase: PetState['walkPhase'] = 'none';
@@ -716,11 +719,12 @@ function handleObservation(observation: ActivityObservation): void {
   const s = store.get();
   if (!s.trackingConsent || s.trackingPaused) return;
 
-  const maxStepSeconds = Math.max(10, Math.round((DEFAULT_POLL_INTERVAL_MS / 1000) * 3));
+  const pollIntervalSeconds = (tracker?.getActivePollIntervalMs() ?? DEFAULT_POLL_INTERVAL_MS) / 1000;
+  const maxStepSeconds = Math.max(10, Math.round(pollIntervalSeconds * 3));
   const elapsedSeconds =
     lastObservationAt !== null
       ? Math.min(maxStepSeconds, Math.max(1, Math.round((observation.timestamp - lastObservationAt) / 1000)))
-      : Math.round(DEFAULT_POLL_INTERVAL_MS / 1000);
+      : Math.round(pollIntervalSeconds);
   lastObservationAt = observation.timestamp;
   activityDb?.addActivitySeconds(observation.category, elapsedSeconds);
 
@@ -813,6 +817,15 @@ function togglePause(): boolean {
   return next.trackingPaused;
 }
 
+function syncPollingSettings(settings: AppSettings = store.get()): void {
+  const intervalMs = settings.adaptivePollingIntervalSeconds * 1000;
+  tracker?.setPollIntervalMs(intervalMs);
+  tracker?.setOnBatteryPower(onBatteryPower);
+  mediaTracker?.setPollIntervalMs(intervalMs);
+  mediaTracker?.setOnBatteryPower(onBatteryPower);
+  mediaTracker?.setEnabled(settings.islandEnabled || settings.musicBopEnabled);
+}
+
 function updateSettings(patch: Partial<AppSettings>): AppSettings {
   const prev = store.get();
   let settingsPatch = patch;
@@ -823,6 +836,7 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
     };
   }
   const updated = store.update(settingsPatch);
+  syncPollingSettings(updated);
   if (patch.petDisplayId !== undefined && patch.petDisplayId !== prev.petDisplayId) {
     const position = updated.petPosition;
     if (petWindow && !petWindow.isDestroyed() && position.x !== null && position.y !== null) {
@@ -930,9 +944,8 @@ async function initApp(): Promise<void> {
   customPetDataUrl = loadCustomPetFromDisk();
   fileSearch = new LocalFileSearch();
 
-  activityDb = new ActivityDatabase({
-    dbPath: path.join(app.getPath('userData'), 'desksprout.db'),
-  });
+  const databasePath = path.join(app.getPath('userData'), 'desksprout.db');
+  activityDb = new ActivityDatabase({ dbPath: databasePath });
   await activityDb.init();
   pomodoroState = {
     ...pomodoroState,
@@ -1137,6 +1150,14 @@ async function initApp(): Promise<void> {
     togglePause,
     getRecentSummary: (days: number) => activityDb?.getRecentSummaries(days) ?? [],
     getDefaultExclusions: () => getDefaultExcludedApps(),
+    getResourceDiagnostics: (): ResourceDiagnostics => ({
+      activePollingIntervalMs:
+        tracker?.getActivePollIntervalMs() ??
+        store.get().adaptivePollingIntervalSeconds * 1000 * (onBatteryPower ? 2 : 1),
+      databaseSizeBytes: fs.existsSync(databasePath) ? fs.statSync(databasePath).size : 0,
+      fileSearchCacheEntries: fileSearch?.getCacheCount() ?? 0,
+      appMemoryBytes: app.getAppMetrics().reduce((total, metric) => total + metric.memory.workingSetSize * 1024, 0),
+    }),
     getContributors: () => loadContributors(),
     openExternalLink: (key: ExternalLinkKey) => {
       void shell.openExternal(COMMUNITY_LINKS[key]);
@@ -1220,11 +1241,33 @@ async function initApp(): Promise<void> {
     getSettings: () => store.get(),
     onObservation: handleObservation,
     onExcluded: handleExcludedApp,
+    pollIntervalMs: store.get().adaptivePollingIntervalSeconds * 1000,
   });
-  tracker.start();
-
   mediaTracker = new MediaTracker(broadcastMediaState);
+  onBatteryPower = powerMonitor.isOnBatteryPower();
+  syncPollingSettings();
+  tracker.start();
   mediaTracker.start();
+
+  powerMonitor.on('on-battery', () => {
+    onBatteryPower = true;
+    syncPollingSettings();
+  });
+  powerMonitor.on('on-ac', () => {
+    onBatteryPower = false;
+    syncPollingSettings();
+  });
+  powerMonitor.on('suspend', () => {
+    tracker?.stop();
+    mediaTracker?.stop();
+    stopPowerShellWorker();
+    activityDb?.flushIfDirty();
+  });
+  powerMonitor.on('resume', () => {
+    syncPollingSettings();
+    tracker?.start();
+    mediaTracker?.start();
+  });
 
   appUpdater.checkOnLaunch();
 }
@@ -1260,6 +1303,7 @@ if (!gotSingleInstanceLock) {
     tracker = null;
     mediaTracker?.stop();
     mediaTracker = null;
+    stopPowerShellWorker();
     ruleEngine = null;
     activityDb?.close();
     activityDb = null;

@@ -58,6 +58,7 @@ DeskSprout keeps you company **without watching you**:
   - **Instant Local File Search** over user-selected folders (defaulting to Desktop, Documents, Downloads) with **native Windows file & software icons** via `app.getFileIcon`.
   - **Now Playing Media Controls** via Windows SMTC (title, artist, play/pause, previous, next); an optional off-by-default setting lets the pet bop while local media is playing.
   - **Focus / Pomodoro Timer** with configurable focus, short-break, and long-break durations, 25/5, 50/10, and 90/15 presets, optional auto-start, and a daily completed-focus counter. Pause or resume from the system tray.
+- **Adaptive resource polling** — foreground-process and media checks share a persistent Windows PowerShell worker instead of repeatedly spawning processes. Choose a 3–15 second polling interval; polling automatically slows on battery, and media checks pause when both the Floating Island and music-bop are disabled.
 - **Themes & Glassy UI**
   - 5 curated themes (**Emerald Dark**, **Daylight Light**, **Ocean Dusk**, **Sunset Blossom**, **Midnight Slate**) + **System** auto mode.
   - Toggleable **Glassy UI** frosted-glass styling synced live across Settings, Island, and Pet bubbles.
@@ -65,6 +66,7 @@ DeskSprout keeps you company **without watching you**:
   - Responsive, keyboard-friendly Settings layout with search, visible focus states, and Compact / Comfortable spacing.
   - Fluent-inspired neutral surfaces with restrained Emerald accents and readable light/dark palettes.
   - Local activity charts switch between 7 and 30 days, show daily Pomodoro goal progress, and include per-day details.
+  - Adaptive polling controls and an About-panel resource readout for active polling interval, local database size, file-search cache entries, and app memory.
   - Local loading and save failures provide retry feedback; clearing activity history asks for confirmation.
 - **Power Settings & Controls**
   - **English, Hindi, and Gujarati UI** with live language switching in Settings and fallback to English for missing strings.
@@ -135,6 +137,7 @@ DeskSprout/
 │   │   ├── database.ts     # SQLite (daily_summary, pomodoro_daily, reaction_log, todos)
 │   │   ├── fileSearch.ts   # Cached local file search
 │   │   ├── mediaTracker.ts # Windows SMTC media metadata & controls
+│   │   ├── powerShellWorker.ts # Persistent, request-driven Windows process/media worker
 │   │   ├── updater.ts      # GitHub Releases auto-updater (electron-updater)
 │   │   ├── tracker.ts      # Process-only active app + idle polling
 │   │   ├── ruleEngine.ts   # Validated JSON reaction rules & cooldowns

@@ -392,6 +392,37 @@ input[type='range'] {
   gap: 8px;
 }
 
+.resource-diagnostics {
+  margin: 0 0 18px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+
+.resource-diagnostics h3 {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.diagnostics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.diagnostics-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.diagnostics-grid strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
 .contributor-item strong {
   font-size: 13px;
 }

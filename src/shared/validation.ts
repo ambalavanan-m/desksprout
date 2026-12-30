@@ -105,6 +105,9 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   if (typeof patch.idleThresholdSeconds === 'number' && Number.isFinite(patch.idleThresholdSeconds)) {
     clean.idleThresholdSeconds = Math.round(clamp(patch.idleThresholdSeconds, 30, 3600));
   }
+  if (typeof patch.adaptivePollingIntervalSeconds === 'number' && Number.isFinite(patch.adaptivePollingIntervalSeconds)) {
+    clean.adaptivePollingIntervalSeconds = Math.round(clamp(patch.adaptivePollingIntervalSeconds, 3, 15));
+  }
   if (typeof patch.longSessionMinutes === 'number' && Number.isFinite(patch.longSessionMinutes)) {
     clean.longSessionMinutes = Math.round(clamp(patch.longSessionMinutes, 10, 240));
   }

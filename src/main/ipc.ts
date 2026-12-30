@@ -12,6 +12,7 @@ import {
   PetState,
   PomodoroState,
   ReactionRule,
+  ResourceDiagnostics,
   ThemeId,
   TodoItem,
   TodoPriority,
@@ -65,6 +66,7 @@ export interface IpcHandlersDeps {
   togglePause: () => boolean;
   getRecentSummary: (days: number) => DailySummaryEntry[];
   getDefaultExclusions: () => string[];
+  getResourceDiagnostics: () => ResourceDiagnostics;
   getContributors: () => Contributor[];
   openExternalLink: (key: ExternalLinkKey) => void;
 }
@@ -291,6 +293,8 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   ipcMain.handle('exclusions:getDefaults', () => {
     return deps.getDefaultExclusions();
   });
+
+  ipcMain.handle('diagnostics:getResources', () => deps.getResourceDiagnostics());
 
   ipcMain.handle('contributors:get', () => {
     return deps.getContributors();

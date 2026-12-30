@@ -90,6 +90,10 @@ export class LocalFileSearch {
     this.cachedAt = 0;
   }
 
+  public getCacheCount(): number {
+    return this.cache.length;
+  }
+
   private rebuildCache(folders: string[]): void {
     const results: FileSearchResult[] = [];
     const seen = new Set<string>();
