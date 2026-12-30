@@ -523,6 +523,61 @@ body,
   animation: low-battery-nod 2.8s ease-in-out infinite;
 }
 
+.state-half-awake .sprout-character,
+.state-sleepy-left .sprout-character,
+.state-sleepy-right .sprout-character {
+  animation: sleepy-sway 4.8s ease-in-out infinite;
+}
+
+.state-proud .sprout-character {
+  animation: proud-puff 2.2s ease-in-out infinite;
+}
+
+.state-cozy-smile .sprout-character {
+  animation: cozy-breathe 3.4s ease-in-out infinite;
+}
+
+.state-squint .sprout-eyes {
+  transform: scaleY(0.45);
+}
+
+.state-shy .sprout-character {
+  animation: shy-peek 2.8s ease-in-out infinite;
+}
+
+.state-reading .sprout-character {
+  animation: reading-nod 3.6s ease-in-out infinite;
+}
+
+.state-mug-sip .sprout-character,
+.state-tail-flick .sprout-character {
+  animation: sleepy-sway 2.8s ease-in-out infinite;
+}
+
+.state-blanket-tuck .sprout-character {
+  animation: blanket-tuck 4.2s ease-in-out infinite;
+}
+
+@keyframes proud-puff {
+  50% { transform: translateY(-3px) scale(1.04); }
+}
+
+@keyframes cozy-breathe {
+  50% { transform: translateY(-2px) scale(1.015); }
+}
+
+@keyframes shy-peek {
+  50% { transform: translateX(2px) rotate(2deg); }
+}
+
+@keyframes reading-nod {
+  50% { transform: rotate(2deg) translateY(2px); }
+}
+
+@keyframes blanket-tuck {
+  50% { transform: translateY(3px) scaleY(0.96); }
+}
+
 @keyframes custom-pet-focus {
   0%, 100% { transform: rotate(0) translateY(0); }
   50% { transform: rotate(-3deg) translateY(-2px); }
@@ -737,4 +792,97 @@ body,
   align-items: center;
   justify-content: center;
   filter: none;
+}
+
+.cozy-overlays {
+  position: absolute;
+  inset: 0;
+  width: 140px;
+  height: 140px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.cozy-accessory {
+  position: absolute;
+  inset: 0;
+  width: 140px;
+  height: 140px;
+}
+
+.cozy-beanie {
+  animation: cozy-soft-sway 4s ease-in-out infinite;
+}
+
+.cozy-scarf {
+  animation: cozy-scarf-breeze 3.2s ease-in-out infinite;
+}
+
+.cozy-mug-steam {
+  animation: steam-rise 2s ease-in-out infinite;
+}
+
+.cozy-cocoa {
+  position: absolute;
+  right: 4px;
+  bottom: 18px;
+  font-size: 26px;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.28));
+  animation: cozy-mug-sip 3.2s ease-in-out infinite;
+}
+
+.cozy-rain {
+  position: absolute;
+  left: 18px;
+  top: 18px;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  opacity: 0.22;
+  background: repeating-linear-gradient(125deg, transparent 0 9px, #7dd3fc 10px 11px, transparent 12px 18px);
+  animation: cozy-rain-fall 2.4s linear infinite;
+}
+
+.cozy-lamp-glow {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.38) 0, rgba(251, 191, 36, 0.08) 58%, transparent 70%);
+  animation: cozy-lamp-pulse 4.5s ease-in-out infinite;
+}
+
+.cozy-snowflake {
+  position: absolute;
+  color: #dbeafe;
+  text-shadow: 0 2px 5px rgba(59, 130, 246, 0.45);
+  animation: cozy-snow 5s linear infinite;
+}
+
+.cozy-snowflake-a { left: 22px; top: 12px; }
+.cozy-snowflake-b { right: 18px; top: 28px; animation-delay: -2.5s; }
+
+@keyframes cozy-soft-sway {
+  50% { transform: translateY(-1px) rotate(1deg); }
+}
+
+@keyframes cozy-scarf-breeze {
+  50% { transform: translateX(2px) rotate(1deg); }
+}
+
+@keyframes cozy-mug-sip {
+  45%, 65% { transform: translate(-5px, -8px) rotate(-8deg); }
+}
+
+@keyframes cozy-rain-fall {
+  to { background-position: 0 18px; }
+}
+
+@keyframes cozy-lamp-pulse {
+  50% { opacity: 0.7; transform: scale(1.05); }
+}
+
+@keyframes cozy-snow {
+  0% { transform: translateY(-4px) rotate(0deg); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(25px) rotate(180deg); opacity: 0; }
 }

@@ -52,7 +52,15 @@ describe('validateRules', () => {
     expect(result.valid).toBe(true);
     if (!result.valid) return;
     const ids = result.rules.map((r) => r.id);
-    expect(ids).toEqual(['deep-focus', 'take-a-break', 'sleepy-idle']);
+    expect(ids).toEqual([
+      'deep-focus',
+      'take-a-break',
+      'sleepy-idle',
+      'hydration-reminder',
+      'eye-rest-reminder',
+      'posture-reminder',
+      'welcome-back',
+    ]);
   });
 
   it('rejects non-array root values', () => {

@@ -16,6 +16,8 @@ import {
   StickerPack,
   ThemeId,
   UpdaterState,
+  CozyAccessory,
+  SeasonalMood,
 } from '../../shared/types';
 import { SearchIcon, SproutLogoIcon, UploadIcon } from '../components/Icons';
 import { BunnySvg } from '../pet/pets/BunnySvg';
@@ -60,6 +62,21 @@ const STICKER_OPTIONS: Array<{ id: StickerPack; label: string }> = [
   { id: 'none', label: 'Off' },
 ];
 
+const COZY_ACCESSORY_OPTIONS: Array<{ id: CozyAccessory; label: string }> = [
+  { id: 'beanie', label: 'Beanie' },
+  { id: 'scarf', label: 'Scarf' },
+  { id: 'headphones', label: 'Headphones' },
+  { id: 'coffee-mug', label: 'Coffee mug' },
+];
+
+const SEASONAL_MOOD_OPTIONS: Array<{ id: SeasonalMood; label: string }> = [
+  { id: 'off', label: 'Off' },
+  { id: 'rainy-window', label: 'Rainy window' },
+  { id: 'hot-cocoa', label: 'Hot cocoa' },
+  { id: 'lamp-glow', label: 'Lamp glow' },
+  { id: 'snowflake', label: 'Snowflakes' },
+];
+
 const CUSTOM_PET_PREVIEW_STATES: AnimationState[] = [
   'idle',
   'coding',
@@ -69,6 +86,15 @@ const CUSTOM_PET_PREVIEW_STATES: AnimationState[] = [
   'stretch',
   'wave',
   'happy',
+  'half-awake',
+  'proud',
+  'cozy-smile',
+  'squint',
+  'shy',
+  'blanket-tuck',
+  'reading',
+  'mug-sip',
+  'tail-flick',
 ];
 
 const THEME_OPTIONS: Array<{ id: ThemeId; label: string; swatch: string }> = [
@@ -867,6 +893,51 @@ export const SettingsApp: React.FC = () => {
               <option key={opt.id} value={opt.id}>
                 {opt.label}
               </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="row" style={{ marginTop: 12 }}>
+          <div>
+            <strong>Cozy accessories</strong>
+            <p className="muted">Equip tiny local SVG accessories on every pet.</p>
+          </div>
+          <div className="cozy-setting-options">
+            {COZY_ACCESSORY_OPTIONS.map((option) => {
+              const equipped = settings.cozyAccessories.includes(option.id);
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`pill-btn small ${equipped ? 'active' : ''}`}
+                  aria-pressed={equipped}
+                  onClick={() => {
+                    const next = equipped
+                      ? settings.cozyAccessories.filter((id) => id !== option.id)
+                      : [...settings.cozyAccessories, option.id];
+                    void update({ cozyAccessories: next });
+                  }}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="row" style={{ marginTop: 12 }}>
+          <div>
+            <strong>Seasonal mood</strong>
+            <p className="muted">Add a cozy visual mood; no online assets or tracking.</p>
+          </div>
+          <select
+            className="text-input"
+            style={{ width: 'auto' }}
+            value={settings.seasonalMood}
+            onChange={(e) => void update({ seasonalMood: e.target.value as SeasonalMood })}
+          >
+            {SEASONAL_MOOD_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>{option.label}</option>
             ))}
           </select>
         </div>

@@ -6,6 +6,8 @@ import { BunnySvg } from './BunnySvg';
 import { HumanAvatarSvg } from './HumanAvatarSvg';
 import { KittySvg } from './KittySvg';
 import { RobotSvg } from './RobotSvg';
+import { CozyAccessorySvg } from '../CozyAccessorySvg';
+import { CozyAccessory, SeasonalMood } from '../../../shared/types';
 
 interface PetCharacterProps {
   petId: PetId;
@@ -13,6 +15,8 @@ interface PetCharacterProps {
   animation: AnimationState;
   stickerPack: StickerPack;
   avatarConfig?: AvatarConfig;
+  cozyAccessories?: CozyAccessory[];
+  seasonalMood?: SeasonalMood;
 }
 
 export const PetCharacter: React.FC<PetCharacterProps> = ({
@@ -21,6 +25,8 @@ export const PetCharacter: React.FC<PetCharacterProps> = ({
   animation,
   stickerPack,
   avatarConfig = DEFAULT_AVATAR_CONFIG,
+  cozyAccessories = [],
+  seasonalMood = 'off',
 }) => {
   const renderBody = () => {
     if (petId === 'custom' && customPetDataUrl) {
@@ -51,6 +57,7 @@ export const PetCharacter: React.FC<PetCharacterProps> = ({
         </span>
       )}
       {renderBody()}
+      <CozyAccessorySvg accessories={cozyAccessories} seasonalMood={seasonalMood} animation={animation} />
     </div>
   );
 };

@@ -21,6 +21,10 @@ import {
   THEME_IDS,
   ThemeId,
   Locale,
+  COZY_ACCESSORIES,
+  CozyAccessory,
+  SEASONAL_MOODS,
+  SeasonalMood,
 } from './types';
 
 const RULE_ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -35,6 +39,8 @@ const STICKER_PACK_SET: ReadonlySet<string> = new Set(STICKER_PACKS);
 const THEME_ID_SET: ReadonlySet<string> = new Set(THEME_IDS);
 const ISLAND_POS_SET: ReadonlySet<string> = new Set(ISLAND_POSITIONS);
 const LOCALE_SET: ReadonlySet<string> = new Set(SUPPORTED_LOCALES);
+const COZY_ACCESSORY_SET: ReadonlySet<string> = new Set(COZY_ACCESSORIES);
+const SEASONAL_MOOD_SET: ReadonlySet<string> = new Set(SEASONAL_MOODS);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -211,6 +217,18 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
     };
     clean.avatarConfig = cfg;
   }
+  if (Array.isArray(patch.cozyAccessories)) {
+    const seen = new Set<CozyAccessory>();
+    for (const item of patch.cozyAccessories) {
+      if (typeof item === 'string' && COZY_ACCESSORY_SET.has(item)) {
+        seen.add(item as CozyAccessory);
+      }
+    }
+    clean.cozyAccessories = [...seen];
+  }
+  if (typeof patch.seasonalMood === 'string' && SEASONAL_MOOD_SET.has(patch.seasonalMood)) {
+    clean.seasonalMood = patch.seasonalMood as SeasonalMood;
+  }
 
   return clean;
 }
@@ -224,6 +242,8 @@ export function mergeWithDefaults(raw: unknown): AppSettings {
     excludedApps: patch.excludedApps ?? [...DEFAULT_SETTINGS.excludedApps],
     searchFolders: patch.searchFolders ?? [...DEFAULT_SETTINGS.searchFolders],
     avatarConfig: patch.avatarConfig ?? { ...DEFAULT_AVATAR_CONFIG },
+    cozyAccessories: patch.cozyAccessories ?? [...DEFAULT_SETTINGS.cozyAccessories],
+    seasonalMood: patch.seasonalMood ?? DEFAULT_SETTINGS.seasonalMood,
   };
 }
 

@@ -34,5 +34,54 @@
       "say": "Zzz... resting a bit."
     },
     "cooldownMinutes": 30
+  },
+  {
+    "id": "hydration-reminder",
+    "when": {
+      "category": "any",
+      "minutes": 60
+    },
+    "then": {
+      "animation": "mug-sip",
+      "say": "Time for a glass of water!"
+    },
+    "cooldownMinutes": 120
+  },
+  {
+    "id": "eye-rest-reminder",
+    "when": {
+      "category": "any",
+      "minutes": 20
+    },
+    "then": {
+      "animation": "squint",
+      "say": "Look away and rest your eyes for a moment."
+    },
+    "cooldownMinutes": 20
+  },
+  {
+    "id": "posture-reminder",
+    "when": {
+      "category": "any",
+      "minutes": 45
+    },
+    "then": {
+      "animation": "stretch",
+      "say": "Unclench your shoulders and sit tall."
+    },
+    "cooldownMinutes": 60
+  },
+  {
+    "id": "welcome-back",
+    "when": {
+      "category": "any",
+      "minutes": 1,
+      "onChange": true
+    },
+    "then": {
+      "animation": "cozy-smile",
+      "say": "Welcome back! Cozy to see you."
+    },
+    "cooldownMinutes": 10
   }
 ]

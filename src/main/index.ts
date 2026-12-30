@@ -417,6 +417,8 @@ function buildPetState(): PetState {
     effectiveTheme: getEffectiveTheme(),
     glassyUi: s.glassyUi,
     avatarConfig: s.avatarConfig,
+    cozyAccessories: s.cozyAccessories,
+    seasonalMood: s.seasonalMood,
   };
 }
 
