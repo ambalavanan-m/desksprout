@@ -14,6 +14,9 @@ import {
   ReactionRule,
   ThemeId,
   TodoItem,
+  TodoPriority,
+  TodoRecurrence,
+  TodoSnooze,
   UpdaterState,
 } from '../shared/types';
 
@@ -56,10 +59,14 @@ const api: DeskSproutAPI = {
   },
   todos: {
     list: () => ipcRenderer.invoke('todos:list') as Promise<TodoItem[]>,
-    add: (text: string, dueAt: number | null) =>
-      ipcRenderer.invoke('todos:add', { text, dueAt }) as Promise<TodoItem>,
+    add: (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) =>
+      ipcRenderer.invoke('todos:add', { text, dueAt, recurrence, priority }) as Promise<TodoItem>,
     toggle: (id: number) => ipcRenderer.invoke('todos:toggle', id) as Promise<TodoItem | null>,
     remove: (id: number) => ipcRenderer.invoke('todos:remove', id) as Promise<boolean>,
+    update: (id: number, text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) =>
+      ipcRenderer.invoke('todos:update', { id, text, dueAt, recurrence, priority }) as Promise<TodoItem | null>,
+    snooze: (id: number, duration: TodoSnooze) =>
+      ipcRenderer.invoke('todos:snooze', { id, duration }) as Promise<boolean>,
   },
   island: {
     setIgnoreMouseEvents: (ignore: boolean) => {

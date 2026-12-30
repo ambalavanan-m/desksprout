@@ -124,7 +124,13 @@ export interface TodoItem {
   done: boolean;
   remindedAt: number | null;
   createdAt: number;
+  recurrence: TodoRecurrence;
+  priority: TodoPriority;
 }
+
+export type TodoRecurrence = 'none' | 'daily' | 'weekdays' | 'weekly';
+export type TodoPriority = 'normal' | 'high';
+export type TodoSnooze = '10m' | '1h' | 'tomorrow';
 
 export interface FileSearchResult {
   name: string;
@@ -258,6 +264,7 @@ export interface PetState {
   customPetDataUrl: string | null;
   stickerPack: StickerPack;
   walkPhase: WalkPhase;
+  activeTodoReminderId: number | null;
   hideUntilReminder: boolean;
   todos: TodoItem[];
   petVisible: boolean;
@@ -289,9 +296,11 @@ export interface DeskSproutAPI {
   };
   todos: {
     list: () => Promise<TodoItem[]>;
-    add: (text: string, dueAt: number | null) => Promise<TodoItem>;
+    add: (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => Promise<TodoItem>;
     toggle: (id: number) => Promise<TodoItem | null>;
     remove: (id: number) => Promise<boolean>;
+    update: (id: number, text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => Promise<TodoItem | null>;
+    snooze: (id: number, duration: TodoSnooze) => Promise<boolean>;
   };
   island: {
     setIgnoreMouseEvents: (ignore: boolean) => void;

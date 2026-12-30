@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import initSqlJs from 'sql.js';
 import { ActivityDatabase, formatLocalDay } from '../src/main/database';
 
 const tempDirs: string[] = [];
@@ -91,7 +92,7 @@ describe('ActivityDatabase', () => {
     await db.init();
 
     const now = 1_700_000_000_000;
-    const item = db.addTodo('Drink water', now - 1000, now - 5000);
+    const item = db.addTodo('Drink water', now - 1000, 'none', 'normal', now - 5000);
     expect(item.id).toBeGreaterThan(0);
     expect(item.done).toBe(false);
 
@@ -109,6 +110,87 @@ describe('ActivityDatabase', () => {
     expect(db.deleteTodo(item.id)).toBe(true);
     expect(db.listTodos()).toHaveLength(0);
 
+    db.close();
+  });
+
+  it('migrates existing todo rows with safe defaults without losing them', async () => {
+    const dbPath = makeTempDbPath();
+    const SQL = await initSqlJs();
+    const legacy = new SQL.Database();
+    legacy.run(`
+      CREATE TABLE todos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        text TEXT NOT NULL,
+        due_at INTEGER,
+        done INTEGER NOT NULL DEFAULT 0,
+        reminded_at INTEGER,
+        created_at INTEGER NOT NULL
+      );
+      INSERT INTO todos (text, due_at, done, reminded_at, created_at)
+      VALUES ('Legacy task', 1700000000000, 0, NULL, 1699999990000);
+    `);
+    fs.writeFileSync(dbPath, Buffer.from(legacy.export()));
+    legacy.close();
+
+    const db = new ActivityDatabase({ dbPath });
+    await db.init();
+    expect(db.listTodos()).toEqual([{
+      id: 1,
+      text: 'Legacy task',
+      dueAt: 1700000000000,
+      done: false,
+      remindedAt: null,
+      createdAt: 1699999990000,
+      recurrence: 'none',
+      priority: 'normal',
+    }]);
+    db.close();
+  });
+
+  it('schedules the next weekday occurrence when a recurring task is completed', async () => {
+    const db = new ActivityDatabase({ dbPath: makeTempDbPath() });
+    await db.init();
+    const fridayMorning = new Date(2026, 0, 9, 9, 0, 0, 0).getTime();
+    const now = new Date(2026, 0, 9, 10, 0, 0, 0).getTime();
+    const item = db.addTodo('Daily review', fridayMorning, 'weekdays', 'high', now - 1000);
+
+    expect(db.toggleTodo(item.id, now)?.done).toBe(true);
+    const active = db.listTodos().filter((todo) => !todo.done);
+    expect(active).toHaveLength(1);
+    expect(active[0].text).toBe('Daily review');
+    expect(active[0].priority).toBe('high');
+    expect(new Date(active[0].dueAt!).getDay()).toBe(1);
+    expect(new Date(active[0].dueAt!).getHours()).toBe(9);
+    db.close();
+  });
+
+  it('snoozes a triggered reminder and clears its reminder marker', async () => {
+    const db = new ActivityDatabase({ dbPath: makeTempDbPath() });
+    await db.init();
+    const now = 1_700_000_000_000;
+    const item = db.addTodo('Stretch', now - 1000, 'none', 'normal', now - 5000);
+    db.markTodoReminded(item.id, now);
+
+    expect(db.snoozeTodo(item.id, '10m', now)).toBe(true);
+    expect(db.getDueTodos(now + 9 * 60_000)).toHaveLength(0);
+    expect(db.getDueTodos(now + 10 * 60_000)).toHaveLength(1);
+    expect(db.listTodos()[0].remindedAt).toBeNull();
+    db.close();
+  });
+
+  it('updates todo text, due time, recurrence, and priority', async () => {
+    const db = new ActivityDatabase({ dbPath: makeTempDbPath() });
+    await db.init();
+    const item = db.addTodo('Old task', null);
+
+    const updated = db.updateTodo(item.id, 'Updated task', 1_800_000_000_000, 'weekly', 'high');
+    expect(updated).toMatchObject({
+      text: 'Updated task',
+      dueAt: 1_800_000_000_000,
+      recurrence: 'weekly',
+      priority: 'high',
+      remindedAt: null,
+    });
     db.close();
   });
 });

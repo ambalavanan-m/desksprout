@@ -63,6 +63,7 @@ let store: SettingsStore;
 
 let petVisible = true;
 let walkPhase: PetState['walkPhase'] = 'none';
+let activeTodoReminderId: number | null = null;
 let walkTimer: NodeJS.Timeout | null = null;
 let walkInterval: NodeJS.Timeout | null = null;
 let todoCheckTimer: NodeJS.Timeout | null = null;
@@ -353,6 +354,7 @@ function buildPetState(): PetState {
     customPetDataUrl,
     stickerPack: s.stickerPack,
     walkPhase,
+    activeTodoReminderId,
     hideUntilReminder: s.hideUntilReminder,
     todos: activityDb?.listTodos() ?? [],
     petVisible,
@@ -425,6 +427,7 @@ function stopWalkAnimation(): void {
     walkTimer = null;
   }
   walkPhase = 'none';
+  activeTodoReminderId = null;
 }
 
 function ensurePetWindow(): BrowserWindow {
@@ -521,7 +524,8 @@ function animateWindowX(
 function triggerWalkReminder(
   text: string,
   animation: PetState['animation'],
-  stayMs = 4500
+  stayMs = 4500,
+  todoReminderId: number | null = null
 ): void {
   const win = ensurePetWindow();
   stopWalkAnimation();
@@ -535,6 +539,7 @@ function triggerWalkReminder(
 
   currentAnimation = animation;
   currentBubbleText = text;
+  activeTodoReminderId = todoReminderId;
   walkPhase = 'in';
   petVisible = true;
   win.setPosition(startX, y, false);
@@ -551,6 +556,7 @@ function triggerWalkReminder(
       animateWindowX(win, restX, exitX, y, 1600, () => {
         walkPhase = 'none';
         currentBubbleText = null;
+        activeTodoReminderId = null;
         currentAnimation = 'idle';
         if (store.get().hideUntilReminder) {
           win.hide();
@@ -637,7 +643,7 @@ function checkDueTodos(): void {
   if (due.length === 0) return;
   const next = due[0];
   activityDb.markTodoReminded(next.id, Date.now());
-  triggerWalkReminder(translate(store.get().locale, 'ui.todoReminder', { text: next.text }), 'wave', 5000);
+  triggerWalkReminder(translate(store.get().locale, 'ui.todoReminder', { text: next.text }), 'wave', 5000, next.id);
 }
 
 function handleObservation(observation: ActivityObservation): void {
@@ -943,8 +949,8 @@ async function initApp(): Promise<void> {
       triggerWalkReminder(translate(store.get().locale, 'ui.walkPreview'), 'happy', 3500);
     },
     listTodos: () => activityDb?.listTodos() ?? [],
-    addTodo: (text: string, dueAt: number | null) => {
-      const item = activityDb!.addTodo(text, dueAt);
+    addTodo: (text: string, dueAt: number | null, recurrence, priority) => {
+      const item = activityDb!.addTodo(text, dueAt, recurrence, priority);
       broadcastPetState();
       return item;
     },
@@ -952,6 +958,19 @@ async function initApp(): Promise<void> {
       const item = activityDb?.toggleTodo(id) ?? null;
       broadcastPetState();
       return item;
+    },
+    updateTodo: (id, text, dueAt, recurrence, priority) => {
+      const item = activityDb?.updateTodo(id, text, dueAt, recurrence, priority) ?? null;
+      broadcastPetState();
+      return item;
+    },
+    snoozeTodo: (id, duration) => {
+      const snoozed = activityDb?.snoozeTodo(id, duration) ?? false;
+      if (snoozed && activeTodoReminderId === id) {
+        activeTodoReminderId = null;
+      }
+      broadcastPetState();
+      return snoozed;
     },
     deleteTodo: (id: number) => {
       const ok = activityDb?.deleteTodo(id) ?? false;

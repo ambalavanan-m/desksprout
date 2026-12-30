@@ -1,7 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
-import { ActivityCategory, DailySummaryEntry, TodoItem } from '../shared/types';
+import {
+  ActivityCategory,
+  DailySummaryEntry,
+  TodoItem,
+  TodoPriority,
+  TodoRecurrence,
+  TodoSnooze,
+} from '../shared/types';
 
 export interface ActivityDatabaseOptions {
   dbPath: string;
@@ -94,6 +101,18 @@ export class ActivityDatabase {
         created_at INTEGER NOT NULL
       );
     `);
+    const todoColumns = new Set(
+      this.db
+        .exec(`PRAGMA table_info(todos)`)[0]
+        ?.values.map((row) => row[1])
+        .filter((name): name is string => typeof name === 'string') ?? []
+    );
+    if (!todoColumns.has('recurrence')) {
+      this.db.run(`ALTER TABLE todos ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none'`);
+    }
+    if (!todoColumns.has('priority')) {
+      this.db.run(`ALTER TABLE todos ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'`);
+    }
     this.flush();
   }
 
@@ -185,6 +204,11 @@ export class ActivityDatabase {
       done: row.done === 1 || row.done === true,
       remindedAt: typeof row.reminded_at === 'number' && Number.isFinite(row.reminded_at) ? row.reminded_at : null,
       createdAt: typeof row.created_at === 'number' && Number.isFinite(row.created_at) ? row.created_at : Date.now(),
+      recurrence:
+        row.recurrence === 'daily' || row.recurrence === 'weekdays' || row.recurrence === 'weekly'
+          ? row.recurrence
+          : 'none',
+      priority: row.priority === 'high' ? 'high' : 'normal',
     };
   }
 
@@ -192,9 +216,10 @@ export class ActivityDatabase {
     if (!this.db) return [];
     const items: TodoItem[] = [];
     const stmt = this.db.prepare(
-      `SELECT id, text, due_at, done, reminded_at, created_at
+      `SELECT id, text, due_at, done, reminded_at, created_at, recurrence, priority
        FROM todos
-       ORDER BY done ASC, (due_at IS NULL) ASC, due_at ASC, created_at DESC`
+       ORDER BY done ASC, CASE WHEN priority = 'high' THEN 0 ELSE 1 END,
+         (due_at IS NULL) ASC, due_at ASC, created_at DESC`
     );
     while (stmt.step()) {
       items.push(this.mapTodoRow(stmt.getAsObject() as Record<string, unknown>));
@@ -203,16 +228,24 @@ export class ActivityDatabase {
     return items;
   }
 
-  public addTodo(text: string, dueAt: number | null, nowMs: number = Date.now()): TodoItem {
+  public addTodo(
+    text: string,
+    dueAt: number | null,
+    recurrence: TodoRecurrence = 'none',
+    priority: TodoPriority = 'normal',
+    nowMs: number = Date.now()
+  ): TodoItem {
     const cleanText = text.trim().slice(0, 160);
     if (!this.db || !cleanText) {
-      return { id: 0, text: cleanText, dueAt: null, done: false, remindedAt: null, createdAt: nowMs };
+      return {
+        id: 0, text: cleanText, dueAt: null, done: false, remindedAt: null, createdAt: nowMs, recurrence, priority,
+      };
     }
     const safeDue = typeof dueAt === 'number' && Number.isFinite(dueAt) ? Math.round(dueAt) : null;
     this.db.run(
-      `INSERT INTO todos (text, due_at, done, reminded_at, created_at)
-       VALUES (?, ?, 0, NULL, ?)`,
-      [cleanText, safeDue, Math.round(nowMs)]
+      `INSERT INTO todos (text, due_at, done, reminded_at, created_at, recurrence, priority)
+       VALUES (?, ?, 0, NULL, ?, ?, ?)`,
+      [cleanText, safeDue, Math.round(nowMs), recurrence, priority]
     );
     const idStmt = this.db.prepare(`SELECT last_insert_rowid() AS id`);
     let newId = 0;
@@ -230,21 +263,99 @@ export class ActivityDatabase {
       done: false,
       remindedAt: null,
       createdAt: Math.round(nowMs),
+      recurrence,
+      priority,
     };
   }
 
-  public toggleTodo(id: number): TodoItem | null {
+  private nextTodoDueAt(dueAt: number | null, recurrence: TodoRecurrence, nowMs: number): number | null {
+    if (dueAt === null || recurrence === 'none') return dueAt;
+    const next = new Date(dueAt);
+    do {
+      if (recurrence === 'weekly') {
+        next.setDate(next.getDate() + 7);
+      } else {
+        next.setDate(next.getDate() + 1);
+        while (recurrence === 'weekdays' && (next.getDay() === 0 || next.getDay() === 6)) {
+          next.setDate(next.getDate() + 1);
+        }
+      }
+    } while (next.getTime() <= nowMs);
+    return next.getTime();
+  }
+
+  public toggleTodo(id: number, nowMs: number = Date.now()): TodoItem | null {
     if (!this.db || !Number.isFinite(id)) return null;
-    this.db.run(`UPDATE todos SET done = CASE WHEN done = 1 THEN 0 ELSE 1 END WHERE id = ?`, [Math.round(id)]);
     const stmt = this.db.prepare(
-      `SELECT id, text, due_at, done, reminded_at, created_at FROM todos WHERE id = ?`
+      `SELECT id, text, due_at, done, reminded_at, created_at, recurrence, priority FROM todos WHERE id = ?`
+    );
+    stmt.bind([Math.round(id)]);
+    let existing: TodoItem | null = null;
+    if (stmt.step()) {
+      existing = this.mapTodoRow(stmt.getAsObject() as Record<string, unknown>);
+    }
+    stmt.free();
+    if (!existing) return null;
+
+    if (!existing.done && existing.recurrence !== 'none') {
+      const nextDueAt = this.nextTodoDueAt(existing.dueAt, existing.recurrence, nowMs);
+      this.db.run(
+        `INSERT INTO todos (text, due_at, done, reminded_at, created_at, recurrence, priority)
+         VALUES (?, ?, 0, NULL, ?, ?, ?)`,
+        [existing.text, nextDueAt, Math.round(nowMs), existing.recurrence, existing.priority]
+      );
+    }
+    this.db.run(`UPDATE todos SET done = CASE WHEN done = 1 THEN 0 ELSE 1 END WHERE id = ?`, [Math.round(id)]);
+    const updated = { ...existing, done: !existing.done };
+    if (updated) {
+      this.dirty = true;
+      this.flush();
+    }
+    return updated;
+  }
+
+  public updateTodo(
+    id: number,
+    text: string,
+    dueAt: number | null,
+    recurrence: TodoRecurrence,
+    priority: TodoPriority
+  ): TodoItem | null {
+    if (!this.db || !Number.isFinite(id)) return null;
+    const cleanText = text.trim().slice(0, 160);
+    if (!cleanText) return null;
+    const safeDue = typeof dueAt === 'number' && Number.isFinite(dueAt) ? Math.round(dueAt) : null;
+    this.db.run(
+      `UPDATE todos
+       SET text = ?, due_at = ?, reminded_at = CASE WHEN due_at IS NOT ? THEN NULL ELSE reminded_at END,
+           recurrence = ?, priority = ?
+       WHERE id = ?`,
+      [cleanText, safeDue, safeDue, recurrence, priority, Math.round(id)]
+    );
+    if (this.db.getRowsModified() === 0) return null;
+    const stmt = this.db.prepare(
+      `SELECT id, text, due_at, done, reminded_at, created_at, recurrence, priority FROM todos WHERE id = ?`
     );
     stmt.bind([Math.round(id)]);
     let updated: TodoItem | null = null;
-    if (stmt.step()) {
-      updated = this.mapTodoRow(stmt.getAsObject() as Record<string, unknown>);
-    }
+    if (stmt.step()) updated = this.mapTodoRow(stmt.getAsObject() as Record<string, unknown>);
     stmt.free();
+    this.dirty = true;
+    this.flush();
+    return updated;
+  }
+
+  public snoozeTodo(id: number, duration: TodoSnooze, nowMs: number = Date.now()): boolean {
+    if (!this.db || !Number.isFinite(id)) return false;
+    const snoozeUntil = new Date(nowMs);
+    if (duration === '10m') snoozeUntil.setMinutes(snoozeUntil.getMinutes() + 10);
+    else if (duration === '1h') snoozeUntil.setHours(snoozeUntil.getHours() + 1);
+    else snoozeUntil.setDate(snoozeUntil.getDate() + 1);
+    this.db.run(
+      `UPDATE todos SET due_at = ?, reminded_at = NULL WHERE id = ? AND done = 0`,
+      [snoozeUntil.getTime(), Math.round(id)]
+    );
+    const updated = this.db.getRowsModified() > 0;
     if (updated) {
       this.dirty = true;
       this.flush();
@@ -267,10 +378,10 @@ export class ActivityDatabase {
     if (!this.db) return [];
     const items: TodoItem[] = [];
     const stmt = this.db.prepare(
-      `SELECT id, text, due_at, done, reminded_at, created_at
+      `SELECT id, text, due_at, done, reminded_at, created_at, recurrence, priority
        FROM todos
        WHERE done = 0 AND due_at IS NOT NULL AND due_at <= ? AND reminded_at IS NULL
-       ORDER BY due_at ASC`
+       ORDER BY due_at ASC, CASE WHEN priority = 'high' THEN 0 ELSE 1 END`
     );
     stmt.bind([Math.round(nowMs)]);
     while (stmt.step()) {
