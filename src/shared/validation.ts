@@ -226,8 +226,22 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
     }
     clean.cozyAccessories = [...seen];
   }
+  if (isRecord(patch.cozyAccessoryColors)) {
+    const colors: Partial<Record<CozyAccessory, string>> = {};
+    const hexRegex = /^#[0-9a-fA-F]{6}$/;
+    for (const accessory of COZY_ACCESSORIES) {
+      const value = patch.cozyAccessoryColors[accessory];
+      if (typeof value === 'string' && hexRegex.test(value)) {
+        colors[accessory] = value;
+      }
+    }
+    clean.cozyAccessoryColors = colors;
+  }
   if (typeof patch.seasonalMood === 'string' && SEASONAL_MOOD_SET.has(patch.seasonalMood)) {
     clean.seasonalMood = patch.seasonalMood as SeasonalMood;
+  }
+  if (typeof patch.reducedMotion === 'boolean') {
+    clean.reducedMotion = patch.reducedMotion;
   }
 
   return clean;
@@ -243,7 +257,9 @@ export function mergeWithDefaults(raw: unknown): AppSettings {
     searchFolders: patch.searchFolders ?? [...DEFAULT_SETTINGS.searchFolders],
     avatarConfig: patch.avatarConfig ?? { ...DEFAULT_AVATAR_CONFIG },
     cozyAccessories: patch.cozyAccessories ?? [...DEFAULT_SETTINGS.cozyAccessories],
+    cozyAccessoryColors: patch.cozyAccessoryColors ? { ...patch.cozyAccessoryColors } : {},
     seasonalMood: patch.seasonalMood ?? DEFAULT_SETTINGS.seasonalMood,
+    reducedMotion: patch.reducedMotion ?? DEFAULT_SETTINGS.reducedMotion,
   };
 }
 

@@ -38,8 +38,49 @@ describe('sanitize Pomodoro settings', () => {
       dailyFocusGoalMinutes: 30,
       autoStartNextPhase: true,
     });
+
     expect(sanitizeSettingsPatch({ autoStartNextPhase: 'yes' })).toEqual({});
     expect(mergeWithDefaults({}).longBreakMinutes).toBe(15);
+  });
+});
+
+describe('cozy accessories and motion settings', () => {
+  it('accepts the expanded accessory and mood lists', () => {
+    const result = sanitizeSettingsPatch({
+      cozyAccessories: ['sunhat', 'wizard-hat', 'bow-tie', 'leaf-crown', 'winter-earmuffs', 'bandana'],
+      seasonalMood: 'rainbow-mist',
+      reducedMotion: true,
+    });
+    expect(result.cozyAccessories).toEqual([
+      'sunhat',
+      'wizard-hat',
+      'bow-tie',
+      'leaf-crown',
+      'winter-earmuffs',
+      'bandana',
+    ]);
+    expect(result.seasonalMood).toBe('rainbow-mist');
+    expect(result.reducedMotion).toBe(true);
+  });
+
+  it('accepts only valid hex accessory tint colors', () => {
+    expect(sanitizeSettingsPatch({
+      cozyAccessoryColors: {
+        beanie: '#123ABC',
+        scarf: 'red',
+        unknown: '#ffffff',
+      },
+    })).toEqual({
+      cozyAccessoryColors: {
+        beanie: '#123ABC',
+      },
+    });
+  });
+
+  it('provides cozy defaults for existing settings', () => {
+    const settings = mergeWithDefaults({});
+    expect(settings.cozyAccessoryColors).toEqual({});
+    expect(settings.reducedMotion).toBe(false);
   });
 });
 

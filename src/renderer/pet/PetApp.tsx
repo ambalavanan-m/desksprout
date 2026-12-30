@@ -27,7 +27,9 @@ const INITIAL_STATE: PetState = {
   glassyUi: true,
   avatarConfig: DEFAULT_AVATAR_CONFIG,
   cozyAccessories: [],
+  cozyAccessoryColors: {},
   seasonalMood: 'off',
+  reducedMotion: false,
 };
 
 export const PetApp: React.FC = () => {
@@ -162,7 +164,7 @@ export const PetApp: React.FC = () => {
         : '';
 
   return (
-    <div className="pet-stage">
+    <div className={`pet-stage ${petState.reducedMotion ? 'reduced-motion' : ''}`}>
       {showConsentPrompt && (
         <div
           className="consent-card"
@@ -236,7 +238,9 @@ export const PetApp: React.FC = () => {
           stickerPack={petState.stickerPack}
           avatarConfig={petState.avatarConfig}
           cozyAccessories={petState.cozyAccessories}
+          cozyAccessoryColors={petState.cozyAccessoryColors}
           seasonalMood={petState.seasonalMood}
+          reducedMotion={petState.reducedMotion}
         />
       </div>
     </div>

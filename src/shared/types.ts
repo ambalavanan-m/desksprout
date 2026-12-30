@@ -35,10 +35,31 @@ export const PET_IDS = ['sprout', 'kitty', 'bunny', 'robot', 'male', 'female', '
 
 export type PetId = (typeof PET_IDS)[number];
 
-export const COZY_ACCESSORIES = ['beanie', 'scarf', 'headphones', 'coffee-mug'] as const;
+export const COZY_ACCESSORIES = [
+  'beanie',
+  'scarf',
+  'headphones',
+  'coffee-mug',
+  'sunhat',
+  'wizard-hat',
+  'bow-tie',
+  'leaf-crown',
+  'winter-earmuffs',
+  'bandana',
+] as const;
 export type CozyAccessory = (typeof COZY_ACCESSORIES)[number];
 
-export const SEASONAL_MOODS = ['off', 'rainy-window', 'hot-cocoa', 'lamp-glow', 'snowflake'] as const;
+export const SEASONAL_MOODS = [
+  'off',
+  'rainy-window',
+  'hot-cocoa',
+  'lamp-glow',
+  'snowflake',
+  'autumn-leaves',
+  'cherry-blossoms',
+  'fireflies',
+  'rainbow-mist',
+] as const;
 export type SeasonalMood = (typeof SEASONAL_MOODS)[number];
 
 export interface AvatarConfig {
@@ -242,7 +263,9 @@ export interface AppSettings {
   dailyFocusGoalMinutes: number;
   avatarConfig: AvatarConfig;
   cozyAccessories: CozyAccessory[];
+  cozyAccessoryColors: Partial<Record<CozyAccessory, string>>;
   seasonalMood: SeasonalMood;
+  reducedMotion: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -279,7 +302,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyFocusGoalMinutes: 120,
   avatarConfig: DEFAULT_AVATAR_CONFIG,
   cozyAccessories: [],
+  cozyAccessoryColors: {},
   seasonalMood: 'off',
+  reducedMotion: false,
 };
 
 export interface PetState {
@@ -303,7 +328,9 @@ export interface PetState {
   glassyUi: boolean;
   avatarConfig: AvatarConfig;
   cozyAccessories: CozyAccessory[];
+  cozyAccessoryColors: Partial<Record<CozyAccessory, string>>;
   seasonalMood: SeasonalMood;
+  reducedMotion: boolean;
 }
 
 export const COMMUNITY_LINKS = {
