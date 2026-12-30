@@ -60,6 +60,7 @@ let appTray: AppTray | null = null;
 let tracker: ActivityTracker | null = null;
 let mediaTracker: MediaTracker | null = null;
 let fileSearch: LocalFileSearch | null = null;
+let recentFiles: FileSearchResult[] = [];
 let appUpdater: AppUpdater | null = null;
 let ruleEngine: RuleEngine | null = null;
 let activityDb: ActivityDatabase | null = null;
@@ -542,7 +543,12 @@ function syncIslandWindow(): void {
         islandWindow = null;
       });
     } else {
-      setIslandExpandedBounds(islandWindow, islandExpandedState, s.islandPosition, s.islandDisplayId);
+      setIslandExpandedBounds(
+        islandWindow,
+        islandExpandedState || s.islandPinnedExpanded,
+        s.islandPosition,
+        s.islandDisplayId
+      );
       islandWindow.showInactive();
     }
   } else if (islandWindow && !islandWindow.isDestroyed()) {
@@ -857,6 +863,23 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   if (patch.searchFolders !== undefined) {
     fileSearch?.invalidate();
   }
+  if (
+    patch.fileSearchExcludeGlobs !== undefined ||
+    patch.fileSearchMaxDepth !== undefined
+  ) {
+    fileSearch?.invalidate();
+  }
+  if (patch.islandPinnedExpanded !== undefined && updated.islandPinnedExpanded) {
+    islandExpandedState = true;
+    if (islandWindow && !islandWindow.isDestroyed()) {
+      setIslandExpandedBounds(
+        islandWindow,
+        true,
+        updated.islandPosition,
+        updated.islandDisplayId
+      );
+    }
+  }
   if (patch.islandEnabled !== undefined && patch.islandEnabled !== prev.islandEnabled) {
     syncIslandWindow();
   }
@@ -1083,16 +1106,33 @@ async function initApp(): Promise<void> {
       }
     },
     setIslandExpanded: (expanded: boolean) => {
+      if (!expanded && store.get().islandPinnedExpanded) {
+        islandExpandedState = true;
+        return;
+      }
       islandExpandedState = expanded;
       if (islandWindow && !islandWindow.isDestroyed()) {
         const settings = store.get();
-        setIslandExpandedBounds(islandWindow, expanded, settings.islandPosition, settings.islandDisplayId);
+        setIslandExpandedBounds(
+          islandWindow,
+          expanded || settings.islandPinnedExpanded,
+          settings.islandPosition,
+          settings.islandDisplayId
+        );
       }
     },
     searchFiles: async (term: string) => {
-      const raw = fileSearch?.query(term, store.get().searchFolders) ?? [];
+      const settings = store.get();
+      const raw = fileSearch?.query(term, settings.searchFolders, 16, {
+        extensions: settings.fileSearchExtensions,
+        excludeGlobs: settings.fileSearchExcludeGlobs,
+        maxDepth: settings.fileSearchMaxDepth,
+      }) ?? [];
       return attachFileIcons(raw);
     },
+    getRecentFiles: async () => attachFileIcons(recentFiles),
+    getScratchpad: () => activityDb?.getScratchpad() ?? '',
+    saveScratchpad: (markdown: string) => activityDb!.saveScratchpad(markdown),
     getPomodoroState: () => pomodoroState,
     startPausePomodoro,
     resetPomodoro,
@@ -1125,7 +1165,25 @@ async function initApp(): Promise<void> {
     getEffectiveTheme,
     openFile: async (filePath: string) => {
       const err = await shell.openPath(filePath);
-      return err === '';
+      if (err !== '') return false;
+      try {
+        const stats = fs.statSync(filePath);
+        const recent: FileSearchResult = {
+          name: path.basename(filePath),
+          path: filePath,
+          dir: path.dirname(filePath),
+          isDirectory: stats.isDirectory(),
+          sizeBytes: stats.size,
+          modifiedAt: stats.mtimeMs,
+        };
+        recentFiles = [
+          recent,
+          ...recentFiles.filter((item) => item.path.toLowerCase() !== filePath.toLowerCase()),
+        ].slice(0, 8);
+      } catch {
+        // A path may disappear between opening it and recording it as recent.
+      }
+      return true;
     },
     revealFile: (filePath: string) => {
       shell.showItemInFolder(filePath);

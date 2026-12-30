@@ -51,6 +51,9 @@ export class SettingsStore {
       ...this.settings,
       petPosition: { ...this.settings.petPosition },
       excludedApps: [...this.settings.excludedApps],
+      searchFolders: [...this.settings.searchFolders],
+      fileSearchExtensions: [...this.settings.fileSearchExtensions],
+      fileSearchExcludeGlobs: [...this.settings.fileSearchExcludeGlobs],
       cozyAccessories: [...this.settings.cozyAccessories],
       cozyAccessoryColors: { ...this.settings.cozyAccessoryColors },
     };
@@ -63,6 +66,13 @@ export class SettingsStore {
       ...clean,
       petPosition: clean.petPosition ? { ...clean.petPosition } : { ...this.settings.petPosition },
       excludedApps: clean.excludedApps ? [...clean.excludedApps] : [...this.settings.excludedApps],
+      searchFolders: clean.searchFolders ? [...clean.searchFolders] : [...this.settings.searchFolders],
+      fileSearchExtensions: clean.fileSearchExtensions
+        ? [...clean.fileSearchExtensions]
+        : [...this.settings.fileSearchExtensions],
+      fileSearchExcludeGlobs: clean.fileSearchExcludeGlobs
+        ? [...clean.fileSearchExcludeGlobs]
+        : [...this.settings.fileSearchExcludeGlobs],
       cozyAccessories: clean.cozyAccessories ? [...clean.cozyAccessories] : [...this.settings.cozyAccessories],
       cozyAccessoryColors: clean.cozyAccessoryColors
         ? { ...clean.cozyAccessoryColors }

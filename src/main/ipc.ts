@@ -45,6 +45,9 @@ export interface IpcHandlersDeps {
   setIslandIgnoreMouseEvents: (ignore: boolean) => void;
   setIslandExpanded: (expanded: boolean) => void;
   searchFiles: (term: string) => Promise<FileSearchResult[]>;
+  getRecentFiles: () => Promise<FileSearchResult[]>;
+  getScratchpad: () => string;
+  saveScratchpad: (markdown: string) => void;
   openFile: (filePath: string) => Promise<boolean>;
   revealFile: (filePath: string) => boolean;
   pickSearchFolder: () => Promise<string | null>;
@@ -217,10 +220,21 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
     }
   });
 
+  ipcMain.handle('scratchpad:get', () => deps.getScratchpad());
+
+  ipcMain.handle('scratchpad:save', (_event, markdown: unknown) => {
+    if (typeof markdown !== 'string' || markdown.length > 100_000) {
+      throw new Error('Scratchpad content must be text no longer than 100,000 characters.');
+    }
+    deps.saveScratchpad(markdown);
+  });
+
   ipcMain.handle('search:query', (_event, term: unknown) => {
     if (typeof term !== 'string') return [];
     return deps.searchFiles(term);
   });
+
+  ipcMain.handle('search:getRecentFiles', () => deps.getRecentFiles());
 
   ipcMain.handle('search:openFile', (_event, filePath: unknown) => {
     if (typeof filePath !== 'string' || !filePath) return false;

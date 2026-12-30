@@ -7,7 +7,7 @@ import { resolveDisplay } from './petWindow';
 export const ISLAND_COLLAPSED_WIDTH = 248;
 export const ISLAND_COLLAPSED_HEIGHT = 48;
 export const ISLAND_EXPANDED_WIDTH = 444;
-export const ISLAND_EXPANDED_HEIGHT = 368;
+export const ISLAND_EXPANDED_HEIGHT = 420;
 const TOP_OFFSET = 6;
 const SIDE_MARGIN = 16;
 

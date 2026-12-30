@@ -5,7 +5,9 @@ import {
   AvatarConfig,
   DEFAULT_AVATAR_CONFIG,
   DEFAULT_SETTINGS,
+  ISLAND_COMPACT_MODES,
   ISLAND_POSITIONS,
+  IslandCompactMode,
   IslandPosition,
   PET_IDS,
   PetId,
@@ -38,6 +40,7 @@ const PET_ID_SET: ReadonlySet<string> = new Set(PET_IDS);
 const STICKER_PACK_SET: ReadonlySet<string> = new Set(STICKER_PACKS);
 const THEME_ID_SET: ReadonlySet<string> = new Set(THEME_IDS);
 const ISLAND_POS_SET: ReadonlySet<string> = new Set(ISLAND_POSITIONS);
+const ISLAND_COMPACT_MODE_SET: ReadonlySet<string> = new Set(ISLAND_COMPACT_MODES);
 const LOCALE_SET: ReadonlySet<string> = new Set(SUPPORTED_LOCALES);
 const COZY_ACCESSORY_SET: ReadonlySet<string> = new Set(COZY_ACCESSORIES);
 const SEASONAL_MOOD_SET: ReadonlySet<string> = new Set(SEASONAL_MOODS);
@@ -169,6 +172,44 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   if (typeof patch.islandAutoMinimizeMs === 'number' && Number.isFinite(patch.islandAutoMinimizeMs)) {
     clean.islandAutoMinimizeMs = Math.round(clamp(patch.islandAutoMinimizeMs, 500, 10000));
   }
+  if (typeof patch.islandHoverExpandMs === 'number' && Number.isFinite(patch.islandHoverExpandMs)) {
+    clean.islandHoverExpandMs = Math.round(clamp(patch.islandHoverExpandMs, 0, 3000));
+  }
+  if (typeof patch.islandPinnedExpanded === 'boolean') {
+    clean.islandPinnedExpanded = patch.islandPinnedExpanded;
+  }
+  if (typeof patch.islandCompactMode === 'string' && ISLAND_COMPACT_MODE_SET.has(patch.islandCompactMode)) {
+    clean.islandCompactMode = patch.islandCompactMode as IslandCompactMode;
+  }
+  if (Array.isArray(patch.fileSearchExtensions)) {
+    const seen = new Set<string>();
+    const extensions: string[] = [];
+    for (const item of patch.fileSearchExtensions) {
+      if (typeof item !== 'string') continue;
+      const extension = item.trim().toLowerCase().replace(/^\*?\./, '').replace(/^\./, '');
+      if (!/^[a-z0-9][a-z0-9._+-]{0,15}$/.test(extension) || seen.has(extension)) continue;
+      seen.add(extension);
+      extensions.push(extension);
+      if (extensions.length >= 40) break;
+    }
+    clean.fileSearchExtensions = extensions;
+  }
+  if (Array.isArray(patch.fileSearchExcludeGlobs)) {
+    const seen = new Set<string>();
+    const patterns: string[] = [];
+    for (const item of patch.fileSearchExcludeGlobs) {
+      if (typeof item !== 'string') continue;
+      const pattern = item.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+      if (!pattern || pattern.length > 200 || seen.has(pattern.toLowerCase())) continue;
+      seen.add(pattern.toLowerCase());
+      patterns.push(pattern);
+      if (patterns.length >= 40) break;
+    }
+    clean.fileSearchExcludeGlobs = patterns;
+  }
+  if (typeof patch.fileSearchMaxDepth === 'number' && Number.isFinite(patch.fileSearchMaxDepth)) {
+    clean.fileSearchMaxDepth = Math.round(clamp(patch.fileSearchMaxDepth, 1, 10));
+  }
   if (typeof patch.launchAtStartup === 'boolean') {
     clean.launchAtStartup = patch.launchAtStartup;
   }
@@ -261,6 +302,8 @@ export function mergeWithDefaults(raw: unknown): AppSettings {
     petPosition: patch.petPosition ?? { ...DEFAULT_SETTINGS.petPosition },
     excludedApps: patch.excludedApps ?? [...DEFAULT_SETTINGS.excludedApps],
     searchFolders: patch.searchFolders ?? [...DEFAULT_SETTINGS.searchFolders],
+    fileSearchExtensions: patch.fileSearchExtensions ?? [...DEFAULT_SETTINGS.fileSearchExtensions],
+    fileSearchExcludeGlobs: patch.fileSearchExcludeGlobs ?? [...DEFAULT_SETTINGS.fileSearchExcludeGlobs],
     avatarConfig: patch.avatarConfig ?? { ...DEFAULT_AVATAR_CONFIG },
     cozyAccessories: patch.cozyAccessories ?? [...DEFAULT_SETTINGS.cozyAccessories],
     cozyAccessoryColors: patch.cozyAccessoryColors ? { ...patch.cozyAccessoryColors } : {},

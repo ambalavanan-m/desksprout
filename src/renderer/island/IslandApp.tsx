@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FileSearchResult, MediaState, PomodoroState, UpdaterState } from '../../shared/types';
+import {
+  AppSettings,
+  FileSearchResult,
+  MediaState,
+  PetId,
+  PomodoroState,
+  THEME_IDS,
+  ThemeId,
+  UpdaterState,
+} from '../../shared/types';
+import { evaluateQuickInput } from '../../shared/quickInput';
 import {
   ExternalIcon,
   FileIcon,
@@ -35,7 +45,38 @@ const EMPTY_POMO: PomodoroState = {
   completedSessionsToday: 0,
 };
 
-type IslandTab = 'search' | 'media' | 'focus';
+type IslandTab = 'search' | 'media' | 'focus' | 'notes';
+
+const PET_IDS: PetId[] = [
+  'sprout', 'kitty', 'bunny', 'robot', 'male', 'female', 'fox', 'frog', 'panda', 'ghost', 'owlet', 'cactus',
+];
+
+function renderMarkdownInline(text: string): React.ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return <code key={index}>{part.slice(1, -1)}</code>;
+    }
+    return part;
+  });
+}
+
+function renderMarkdown(markdown: string): React.ReactNode {
+  return markdown.split(/\r?\n/).map((line, index) => {
+    const heading = /^(#{1,3})\s+(.+)$/.exec(line);
+    if (heading) {
+      const content = renderMarkdownInline(heading[2]);
+      if (heading[1].length === 1) return <h3 key={index}>{content}</h3>;
+      if (heading[1].length === 2) return <h4 key={index}>{content}</h4>;
+      return <h5 key={index}>{content}</h5>;
+    }
+    const bullet = /^\s*[-*]\s+(.+)$/.exec(line);
+    if (bullet) return <p className="island-note-bullet" key={index}>{renderMarkdownInline(bullet[1])}</p>;
+    return line ? <p key={index}>{renderMarkdownInline(line)}</p> : <br key={index} />;
+  });
+}
 
 function formatClock(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -85,14 +126,34 @@ export const IslandApp: React.FC = () => {
   const [updater, setUpdater] = useState<UpdaterState | null>(null);
   const [petVisible, setPetVisible] = useState(false);
   const [autoMinMs, setAutoMinMs] = useState(1500);
+  const [hoverExpandMs, setHoverExpandMs] = useState(350);
+  const [pinned, setPinned] = useState(false);
+  const [compactMode, setCompactMode] = useState<AppSettings['islandCompactMode']>('clock-pomodoro');
+  const [recentFiles, setRecentFiles] = useState<FileSearchResult[]>([]);
+  const [notes, setNotes] = useState('');
+  const [notesLoaded, setNotesLoaded] = useState(false);
+  const [notesPreview, setNotesPreview] = useState(false);
+  const [notesStatus, setNotesStatus] = useState('');
+  const [commandStatus, setCommandStatus] = useState('');
+  const [clock, setClock] = useState(() => new Date());
   const [inputFocused, setInputFocused] = useState(false);
   const searchTimer = useRef<number | null>(null);
   const collapseTimer = useRef<number | null>(null);
+  const hoverTimer = useRef<number | null>(null);
+  const noteSaveTimer = useRef<number | null>(null);
+  const pinnedRef = useRef(false);
 
   const clearCollapseTimer = () => {
     if (collapseTimer.current) {
       window.clearTimeout(collapseTimer.current);
       collapseTimer.current = null;
+    }
+  };
+
+  const clearHoverTimer = () => {
+    if (hoverTimer.current) {
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
     }
   };
 
@@ -108,12 +169,22 @@ export const IslandApp: React.FC = () => {
       window.deskSprout.updater.getState(),
       window.deskSprout.pomodoro.getState(),
       window.deskSprout.settings.get(),
-    ]).then(([m, p, u, pm, s]) => {
+      window.deskSprout.scratchpad.get(),
+      window.deskSprout.search.getRecentFiles(),
+    ]).then(([m, p, u, pm, s, scratchpadText, recent]) => {
       setMedia(m);
       setPetVisible(p.petVisible);
       setUpdater(u);
       setPomo(pm);
       setAutoMinMs(s.islandAutoMinimizeMs);
+      setHoverExpandMs(s.islandHoverExpandMs);
+      setPinned(s.islandPinnedExpanded);
+      pinnedRef.current = s.islandPinnedExpanded;
+      setCompactMode(s.islandCompactMode);
+      setExpanded(s.islandPinnedExpanded);
+      setNotes(scratchpadText);
+      setNotesLoaded(true);
+      setRecentFiles(recent);
       applyTheme(p.effectiveTheme, p.glassyUi);
     });
 
@@ -125,26 +196,42 @@ export const IslandApp: React.FC = () => {
     const unsubUpdater = window.deskSprout.updater.onStateChange(setUpdater);
     const unsubPomo = window.deskSprout.pomodoro.onStateChange(setPomo);
     const unsubSettings = window.deskSprout.settings.onChanged((s) => {
+      const wasPinned = pinnedRef.current;
       setAutoMinMs(s.islandAutoMinimizeMs);
+      setHoverExpandMs(s.islandHoverExpandMs);
+      setPinned(s.islandPinnedExpanded);
+      pinnedRef.current = s.islandPinnedExpanded;
+      setCompactMode(s.islandCompactMode);
+      if (s.islandPinnedExpanded) {
+        clearCollapseTimer();
+        clearHoverTimer();
+        setExpanded(true);
+      } else if (wasPinned) {
+        clearCollapseTimer();
+        setExpanded(false);
+      }
     });
     const unsubTheme = window.deskSprout.theme.onChanged((t) => {
       applyTheme(t.effectiveTheme, t.glassyUi);
     });
     const unsubCollapse = window.deskSprout.island.onRequestCollapse(() => {
       clearCollapseTimer();
-      setExpanded(false);
+      if (!pinnedRef.current) setExpanded(false);
     });
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         clearCollapseTimer();
-        setExpanded(false);
+        clearHoverTimer();
+        if (!pinnedRef.current) setExpanded(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
       clearCollapseTimer();
+      clearHoverTimer();
+      if (noteSaveTimer.current) window.clearTimeout(noteSaveTimer.current);
       unsubMedia();
       unsubPet();
       unsubUpdater();
@@ -161,9 +248,41 @@ export const IslandApp: React.FC = () => {
   }, [expanded]);
 
   useEffect(() => {
+    if (!notesLoaded) return;
+    if (noteSaveTimer.current) window.clearTimeout(noteSaveTimer.current);
+    setNotesStatus(t('ui.notesSaving'));
+    noteSaveTimer.current = window.setTimeout(() => {
+      void window.deskSprout.scratchpad.save(notes).then(() => {
+        setNotesStatus(t('ui.notesSaved'));
+      }).catch((error: unknown) => {
+        console.error('Scratchpad save failed:', error);
+        setNotesStatus(t('ui.notesSaveFailed'));
+      });
+    }, 450);
+    return () => {
+      if (noteSaveTimer.current) window.clearTimeout(noteSaveTimer.current);
+    };
+  }, [notes, notesLoaded]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     if (searchTimer.current) window.clearTimeout(searchTimer.current);
     let cancelled = false;
     const trimmed = query.trim();
+    const commandInput = trimmed.startsWith('>');
+    const quickResult = evaluateQuickInput(trimmed);
+    if (commandInput || quickResult !== null) {
+      setResults([]);
+      setActiveResultIndex(-1);
+      setSearching(false);
+      setSearchError('');
+      setCommandStatus('');
+      return;
+    }
     if (!trimmed) {
       setResults([]);
       setActiveResultIndex(-1);
@@ -196,12 +315,17 @@ export const IslandApp: React.FC = () => {
 
   const enter = () => {
     clearCollapseTimer();
+    clearHoverTimer();
     window.deskSprout.island.setIgnoreMouseEvents(false);
+    if (!pinned && !expanded) {
+      hoverTimer.current = window.setTimeout(() => setExpanded(true), hoverExpandMs);
+    }
   };
 
   const leave = () => {
+    clearHoverTimer();
     window.deskSprout.island.setIgnoreMouseEvents(true);
-    if (expanded && !inputFocused) {
+    if (expanded && !inputFocused && !pinned) {
       clearCollapseTimer();
       collapseTimer.current = window.setTimeout(() => {
         setExpanded(false);
@@ -219,7 +343,9 @@ export const IslandApp: React.FC = () => {
 
   const openResult = (item: FileSearchResult) => {
     setExpanded(false);
-    void window.deskSprout.search.openFile(item.path);
+    void window.deskSprout.search.openFile(item.path).then(async (opened) => {
+      if (opened) setRecentFiles(await window.deskSprout.search.getRecentFiles());
+    });
   };
 
   const revealResult = (item: FileSearchResult) => {
@@ -227,6 +353,11 @@ export const IslandApp: React.FC = () => {
   };
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && query.trim().startsWith('>')) {
+      e.preventDefault();
+      void executeCommand(query.trim());
+      return;
+    }
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && results.length > 0) {
       e.preventDefault();
       const direction = e.key === 'ArrowDown' ? 1 : -1;
@@ -248,9 +379,68 @@ export const IslandApp: React.FC = () => {
     }
   };
 
+  const executeCommand = async (input: string) => {
+    const [command = '', ...args] = input.slice(1).trim().split(/\s+/);
+    const argument = args.join(' ').trim();
+    try {
+      if (command === 'focus' && !argument) {
+        await window.deskSprout.pomodoro.reset('focus');
+        await window.deskSprout.pomodoro.startPause();
+        setCommandStatus(t('ui.commandFocusStarted'));
+      } else if (command === 'mute' && !argument) {
+        const settings = await window.deskSprout.settings.get();
+        await window.deskSprout.settings.update({ muted: !settings.muted });
+        setCommandStatus(settings.muted ? t('ui.commandPetUnmuted') : t('ui.commandPetMuted'));
+      } else if (command === 'pet' && PET_IDS.includes(argument.toLowerCase() as PetId)) {
+        const pet = argument.toLowerCase() as PetId;
+        await window.deskSprout.settings.update({ selectedPet: pet });
+        await window.deskSprout.pet.show();
+        setCommandStatus(t('ui.commandPetShown', { pet: `${pet[0].toUpperCase()}${pet.slice(1)}` }));
+      } else if (command === 'theme' && !argument) {
+        setCommandStatus(t('ui.commandChooseTheme', { themes: THEME_IDS.join(', ') }));
+      } else if (command === 'theme') {
+        const theme = argument.toLowerCase().replace(/\s+/g, '-') as ThemeId;
+        if (!THEME_IDS.includes(theme)) {
+          setCommandStatus(t('ui.commandThemeMustBeOne', { themes: THEME_IDS.join(', ') }));
+        } else {
+          await window.deskSprout.settings.update({ theme });
+          setCommandStatus(t('ui.commandThemeSet', { theme }));
+        }
+      } else if (command === 'todo' && argument) {
+        await window.deskSprout.todos.add(argument, null, 'none', 'normal');
+        setCommandStatus(t('ui.commandTodoAdded'));
+      } else if (command === 'todo') {
+        setCommandStatus(t('ui.commandTodoPrompt'));
+      } else {
+        setCommandStatus(t('ui.commandList'));
+      }
+    } catch (error) {
+      console.error('Island command failed:', error);
+      setCommandStatus(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const copyNotes = async () => {
+    try {
+      await navigator.clipboard.writeText(notes);
+      setNotesStatus(t('ui.notesCopied'));
+    } catch (error) {
+      console.error('Could not copy scratchpad:', error);
+      setNotesStatus(t('ui.notesCopyFailed'));
+    }
+  };
+
   const isPlaying = media.available && media.playbackStatus === 'playing';
   const showUpdateDot = updater?.status === 'downloaded';
-  const showProgressRing = pomo.running || pomo.remainingSeconds !== pomo.totalSeconds;
+  const quickResult = evaluateQuickInput(query.trim());
+  const isCommandInput = query.trim().startsWith('>');
+  const compactTitle = compactMode === 'clock-pomodoro'
+    ? `${clock.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${formatClock(pomo.remainingSeconds)}`
+    : compactMode === 'media-marquee'
+      ? (isPlaying && media.title ? media.title : 'DeskSprout')
+      : compactMode === 'pet-status'
+        ? (petVisible ? t('ui.petVisible') : t('ui.petHidden'))
+        : 'DeskSprout';
 
   return (
     <div className="island-stage">
@@ -259,27 +449,25 @@ export const IslandApp: React.FC = () => {
         onMouseEnter={enter}
         onMouseLeave={leave}
       >
-        <div className="island-pill" onClick={() => setExpanded((v) => !v)}>
-          {showProgressRing && <ProgressRing pomo={pomo} size={20} />}
-          {isPlaying ? (
+        <div className={`island-pill mode-${compactMode}`} onClick={() => {
+          if (!pinned) setExpanded((v) => !v);
+        }}>
+          {compactMode === 'clock-pomodoro' && <ProgressRing pomo={pomo} size={20} />}
+          {compactMode === 'pet-status' ? (
+            <span className={`island-pet-status-dot ${petVisible ? 'is-visible' : ''}`} title={compactTitle} />
+          ) : compactMode === 'media-marquee' && isPlaying ? (
             <span className="island-playback-indicator" role="img" aria-label={t('ui.mediaPlaying')}>
               <span />
               <span />
               <span />
             </span>
-          ) : !showProgressRing ? (
+          ) : compactMode === 'minimal' ? null : compactMode !== 'clock-pomodoro' ? (
             <span className="island-dot" />
           ) : null}
-          <span className="island-title">
-            {pomo.running
-              ? `${pomo.mode === 'focus' ? t('ui.focus') : pomo.mode === 'longBreak' ? t('ui.longBreak') : t('ui.shortBreak')} ${formatClock(pomo.remainingSeconds)}`
-              : isPlaying && media.title
-                ? media.title
-                : showUpdateDot
-                  ? t('ui.updateReady', { version: updater?.latestVersion ?? '' })
-                  : 'DeskSprout'}
+          <span className={`island-title ${compactMode === 'media-marquee' && isPlaying ? 'island-title-marquee' : ''}`}>
+            {showUpdateDot ? t('ui.updateReady', { version: updater?.latestVersion ?? '' }) : compactTitle}
           </span>
-          <button
+          {compactMode !== 'minimal' && <button
             type="button"
             className="island-pet-btn"
             title={petVisible ? t('ui.hidePet') : t('ui.showPet')}
@@ -289,7 +477,7 @@ export const IslandApp: React.FC = () => {
             }}
           >
             <LeafIcon size={13} />
-          </button>
+          </button>}
         </div>
 
         <div className={`island-panel ${expanded ? 'is-open' : ''}`} aria-hidden={!expanded}>
@@ -316,6 +504,13 @@ export const IslandApp: React.FC = () => {
                 onClick={() => setTab('focus')}
               >
                 <TimerIcon size={13} /> {t('ui.focus')}
+              </button>
+              <button
+                type="button"
+                className={`island-tab ${tab === 'notes' ? 'active' : ''}`}
+                onClick={() => setTab('notes')}
+              >
+                {t('ui.islandNotes')}
               </button>
               <button type="button" className="island-action-btn" onClick={togglePet} title={petVisible ? t('ui.hidePet') : t('ui.openPet')}>
                 <LeafIcon size={13} />
@@ -362,9 +557,49 @@ export const IslandApp: React.FC = () => {
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={handleSearchKeyDown}
                 />
+                {quickResult !== null && (
+                  <div className="island-quick-result" role="status">{quickResult}</div>
+                )}
+                {isCommandInput && (
+                  <div className="island-command-help" role="status">
+                    {commandStatus || t('ui.quickCommandHelp')}
+                  </div>
+                )}
                 <div className="island-results">
                   {query.trim() === '' ? (
-                    <p className="island-hint">{t('ui.typeFilename')}</p>
+                    recentFiles.length === 0 ? (
+                      <p className="island-hint">{t('ui.typeFilename')}</p>
+                    ) : (
+                      <>
+                        <p className="island-recent-heading">{t('ui.recentFiles')}</p>
+                        {recentFiles.map((item, index) => (
+                          <div key={item.path} className="island-result-row">
+                            <button
+                              type="button"
+                              className="island-result-main"
+                              id={`island-result-${index}`}
+                              onClick={() => openResult(item)}
+                            >
+                              <span className="island-result-icon">
+                                {item.iconDataUrl ? (
+                                  <img src={item.iconDataUrl} alt="" width={16} height={16} />
+                                ) : item.isDirectory ? (
+                                  <FolderIcon size={15} />
+                                ) : (
+                                  <FileIcon size={15} />
+                                )}
+                              </span>
+                              <span className="island-result-text">
+                                <span className="island-result-name" title={item.name}>{item.name}</span>
+                                <span className="island-result-dir" title={item.dir}>{item.dir}</span>
+                              </span>
+                            </button>
+                          </div>
+                        ))}
+                      </>
+                    )
+                  ) : isCommandInput || quickResult !== null ? (
+                    null
                   ) : searching ? (
                     <p className="island-hint">{t('ui.searchingFiles')}</p>
                   ) : searchError ? (
@@ -512,6 +747,55 @@ export const IslandApp: React.FC = () => {
                 <p className="island-hint" style={{ margin: '2px 0 0' }}>
                   {t('ui.completedFocusSessions', { count: pomo.completedSessionsToday })}
                 </p>
+              </div>
+            )}
+            {tab === 'notes' && (
+              <div className="island-notes-area">
+                <div className="island-notes-toolbar">
+                  <div className="island-notes-view-toggle">
+                    <button
+                      type="button"
+                      className={`island-tab ${!notesPreview ? 'active' : ''}`}
+                      onClick={() => setNotesPreview(false)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className={`island-tab ${notesPreview ? 'active' : ''}`}
+                      onClick={() => setNotesPreview(true)}
+                    >
+                      {t('ui.preview')}
+                    </button>
+                  </div>
+                  <button type="button" className="island-tab" onClick={() => void copyNotes()}>{t('ui.copy')}</button>
+                </div>
+                {notesPreview ? (
+                  <div className="island-notes-preview">
+                    {notes ? renderMarkdown(notes) : <p className="island-hint">{t('ui.notesEmpty')}</p>}
+                  </div>
+                ) : (
+                  <textarea
+                    className="island-notes-editor"
+                    aria-label="Scratchpad notes in Markdown"
+                    placeholder={t('ui.notesPlaceholder')}
+                    maxLength={100_000}
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    onBlur={() => {
+                      if (noteSaveTimer.current) window.clearTimeout(noteSaveTimer.current);
+                      void window.deskSprout.scratchpad.save(notes).then(() => {
+                        setNotesStatus(t('ui.notesSaved'));
+                      }).catch((error: unknown) => {
+                        console.error('Scratchpad save failed:', error);
+                        setNotesStatus(t('ui.notesSaveFailed'));
+                      });
+                    }}
+                  />
+                )}
+                <div className="island-notes-status" aria-live="polite">
+                  {notesStatus || t('ui.notesStored')}
+                </div>
               </div>
             )}
             </>

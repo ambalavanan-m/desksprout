@@ -99,6 +99,21 @@ describe('ActivityDatabase', () => {
     db.close();
   });
 
+  it('saves and reloads scratchpad markdown', async () => {
+    const dbPath = makeTempDbPath();
+    const db = new ActivityDatabase({ dbPath });
+    await db.init();
+    const markdown = '# Notes\n\n- Local scratchpad';
+    db.saveScratchpad(markdown);
+    expect(db.getScratchpad()).toBe(markdown);
+    db.close();
+
+    const reopened = new ActivityDatabase({ dbPath });
+    await reopened.init();
+    expect(reopened.getScratchpad()).toBe(markdown);
+    reopened.close();
+  });
+
   it('pads 30-day summaries and includes locally completed focus sessions', async () => {
     const db = new ActivityDatabase({ dbPath: makeTempDbPath() });
     await db.init();

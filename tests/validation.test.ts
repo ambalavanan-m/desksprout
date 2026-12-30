@@ -13,6 +13,28 @@ describe('settings density', () => {
   });
 });
 
+describe('Island and file-search settings', () => {
+  it('clamps delays and depth and normalizes extension and folder-glob filters', () => {
+    expect(sanitizeSettingsPatch({
+      islandHoverExpandMs: 4000,
+      islandPinnedExpanded: true,
+      islandCompactMode: 'pet-status',
+      fileSearchExtensions: ['*.PDF', '.ts', 'pdf', '../bad'],
+      fileSearchExcludeGlobs: ['**\\node_modules\\**', '**/node_modules/**', ''],
+      fileSearchMaxDepth: 20,
+    })).toEqual({
+      islandHoverExpandMs: 3000,
+      islandPinnedExpanded: true,
+      islandCompactMode: 'pet-status',
+      fileSearchExtensions: ['pdf', 'ts'],
+      fileSearchExcludeGlobs: ['**/node_modules/**'],
+      fileSearchMaxDepth: 10,
+    });
+    expect(mergeWithDefaults({}).islandCompactMode).toBe('clock-pomodoro');
+    expect(sanitizeSettingsPatch({ islandCompactMode: 'unknown' })).toEqual({});
+  });
+});
+
 describe('adaptive polling interval', () => {
   it('defaults to five seconds and clamps saved intervals to 3–15 seconds', () => {
     expect(mergeWithDefaults({}).adaptivePollingIntervalSeconds).toBe(5);

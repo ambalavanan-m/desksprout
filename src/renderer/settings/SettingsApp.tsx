@@ -218,7 +218,7 @@ const SETTINGS_SEARCH_ENTRIES: Array<{
   { label: 'Pet, avatar and stickers', labelKey: 'ui.searchPets', keywords: 'pet character avatar skin hair outfit accessories stickers import image gallery preview', tab: 'appearance', target: 'settings-pet' },
   { label: 'Pet size, mute and visibility', labelKey: 'ui.searchPetOptions', keywords: 'scale size speech mute hide reminder walk', tab: 'appearance', target: 'settings-pet' },
   { label: 'Floating island position', labelKey: 'ui.searchIsland', keywords: 'top island position minimize delay', tab: 'island', target: 'settings-island' },
-  { label: 'Focus timer and search folders', labelKey: 'ui.searchFocus', keywords: 'pomodoro focus break folders file search', tab: 'island', target: 'settings-island' },
+  { label: 'Focus timer and search folders', labelKey: 'ui.searchFocus', keywords: 'pomodoro focus break folders file search extensions filters exclude depth recent', tab: 'island', target: 'settings-island' },
   { label: 'Startup and keyboard shortcuts', labelKey: 'ui.searchStartup', keywords: 'launch login startup hotkey shortcut alt space', tab: 'general', target: 'settings-general' },
   { label: 'Automatic updates', labelKey: 'ui.searchUpdates', keywords: 'update github releases version', tab: 'general', target: 'settings-updates' },
   { label: 'Tracking consent and pause', labelKey: 'ui.searchTracking', keywords: 'privacy tracking opt in pause resume', tab: 'privacy', target: 'settings-privacy' },
@@ -297,6 +297,8 @@ export const SettingsApp: React.FC = () => {
   const [dataStatus, setDataStatus] = useState<string | null>(null);
   const [ruleStatus, setRuleStatus] = useState<string | null>(null);
   const [newApp, setNewApp] = useState('');
+  const [fileExtensionDraft, setFileExtensionDraft] = useState('');
+  const [fileExcludeGlobDraft, setFileExcludeGlobDraft] = useState('');
 
   // Custom rule draft
   const [ruleId, setRuleId] = useState('');
@@ -310,6 +312,12 @@ export const SettingsApp: React.FC = () => {
   const [pendingSearchTarget, setPendingSearchTarget] = useState<string | null>(null);
   const [compactNav, setCompactNav] = useState(() => window.matchMedia('(max-width: 820px)').matches);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    if (!settings) return;
+    setFileExtensionDraft(settings.fileSearchExtensions.map((extension) => `*.${extension}`).join(', '));
+    setFileExcludeGlobDraft(settings.fileSearchExcludeGlobs.join(', '));
+  }, [settings?.fileSearchExtensions, settings?.fileSearchExcludeGlobs]);
 
   const loadInitialData = useCallback(async () => {
     setSettingsLoading(true);
@@ -1238,6 +1246,54 @@ export const SettingsApp: React.FC = () => {
 
         <div className="row">
           <div>
+            <strong>{t('ui.islandPinned')}</strong>
+            <p className="muted">{t('ui.islandPinnedDescription')}</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.islandPinnedExpanded}
+              onChange={(e) => void update({ islandPinnedExpanded: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>{t('ui.hoverExpandDelay', { seconds: (settings.islandHoverExpandMs / 1000).toFixed(1) })}</strong>
+            <p className="muted">{t('ui.hoverExpandDescription')}</p>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max="2000"
+            step="100"
+            value={settings.islandHoverExpandMs}
+            onChange={(e) => void update({ islandHoverExpandMs: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>{t('ui.islandCompactMode')}</strong>
+            <p className="muted">{t('ui.islandCompactModeDescription')}</p>
+          </div>
+          <select
+            className="text-input"
+            style={{ width: 'auto' }}
+            value={settings.islandCompactMode}
+            onChange={(e) => void update({ islandCompactMode: e.target.value as AppSettings['islandCompactMode'] })}
+          >
+            <option value="clock-pomodoro">{t('ui.compactClockPomodoro')}</option>
+            <option value="media-marquee">{t('ui.compactMediaMarquee')}</option>
+            <option value="pet-status">{t('ui.compactPetStatus')}</option>
+            <option value="minimal">{t('ui.compactMinimal')}</option>
+          </select>
+        </div>
+
+        <div className="row">
+          <div>
             <strong>{t('ui.pomodoroDurations')}</strong>
             <p className="muted">{t('ui.pomodoroDescription')}</p>
           </div>
@@ -1347,6 +1403,53 @@ export const SettingsApp: React.FC = () => {
               </span>
             ))}
           </div>
+        </div>
+        <div className="chip-group">
+          <label className="group-label" htmlFor="file-search-extensions">{t('ui.fileSearchExtensions')}</label>
+          <input
+            id="file-search-extensions"
+            className="text-input"
+            value={fileExtensionDraft}
+            placeholder={t('ui.fileSearchExtensionsPlaceholder')}
+            onChange={(e) => setFileExtensionDraft(e.target.value)}
+            onBlur={() => void update({
+              fileSearchExtensions: fileExtensionDraft.split(',').map((extension) => extension.trim()).filter(Boolean),
+            })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+          <p className="muted">{t('ui.fileSearchExtensionsHint')}</p>
+        </div>
+        <div className="chip-group">
+          <label className="group-label" htmlFor="file-search-excludes">{t('ui.fileSearchExcludeGlobs')}</label>
+          <input
+            id="file-search-excludes"
+            className="text-input"
+            value={fileExcludeGlobDraft}
+            placeholder={t('ui.fileSearchExcludePlaceholder')}
+            onChange={(e) => setFileExcludeGlobDraft(e.target.value)}
+            onBlur={() => void update({
+              fileSearchExcludeGlobs: fileExcludeGlobDraft.split(',').map((glob) => glob.trim()).filter(Boolean),
+            })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+        </div>
+        <div className="row">
+          <div>
+            <strong>{t('ui.fileSearchDepth', { depth: settings.fileSearchMaxDepth })}</strong>
+            <p className="muted">{t('ui.fileSearchDepthDescription')}</p>
+          </div>
+          <input
+            type="range"
+            min="1"
+            max="10"
+            step="1"
+            value={settings.fileSearchMaxDepth}
+            onChange={(e) => void update({ fileSearchMaxDepth: Number(e.target.value) })}
+          />
         </div>
       </section>
 
