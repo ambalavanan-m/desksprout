@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { matchSearchEntries } from '../src/main/fileSearch';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { LocalFileSearch, matchSearchEntries } from '../src/main/fileSearch';
 import { FileSearchResult } from '../src/shared/types';
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
 
 describe('matchSearchEntries', () => {
   const sample: FileSearchResult[] = [
@@ -45,5 +54,33 @@ describe('matchSearchEntries', () => {
 
   it('returns empty array for blank query', () => {
     expect(matchSearchEntries(sample, '   ')).toEqual([]);
+  });
+
+  it('filters files by extension while retaining matching folders', () => {
+    expect(matchSearchEntries(sample, 'notes', 16, ['*.md'])).toEqual([
+      sample[2],
+      sample[1],
+    ]);
+  });
+
+  it('limits traversal depth and skips excluded folder glob matches', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'desksprout-search-'));
+    tempDirs.push(root);
+    fs.mkdirSync(path.join(root, 'keep', 'deeper'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'node_modules'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'root.txt'), 'root');
+    fs.writeFileSync(path.join(root, 'keep', 'near.txt'), 'near');
+    fs.writeFileSync(path.join(root, 'keep', 'deeper', 'deep.txt'), 'deep');
+    fs.writeFileSync(path.join(root, 'node_modules', 'hidden.txt'), 'hidden');
+
+    const search = new LocalFileSearch();
+    const matches = search.query('txt', [root], 16, {
+      maxDepth: 1,
+      excludeGlobs: ['**/node_modules/**'],
+    });
+
+    expect(matches.map((item) => item.name)).toEqual(expect.arrayContaining(['root.txt', 'near.txt']));
+    expect(matches.map((item) => item.name)).not.toContain('deep.txt');
+    expect(matches.map((item) => item.name)).not.toContain('hidden.txt');
   });
 });

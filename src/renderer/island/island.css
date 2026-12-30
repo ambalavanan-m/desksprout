@@ -171,6 +171,7 @@ body,
   display: flex;
   align-items: center;
   gap: 5px;
+  flex-wrap: wrap;
 }
 
 .island-tab,
@@ -273,6 +274,130 @@ body,
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.island-recent-heading {
+  margin: 3px 4px 1px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.island-quick-result,
+.island-command-help {
+  margin-top: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.island-command-help {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.island-pet-status-dot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.island-pet-status-dot.is-visible {
+  background: var(--accent-strong);
+  box-shadow: 0 0 7px var(--accent-strong);
+}
+
+.island-title-marquee {
+  animation: island-marquee 8s ease-in-out infinite alternate;
+}
+
+.island-notes-area {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 0;
+}
+
+.island-notes-toolbar,
+.island-notes-view-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.island-notes-toolbar {
+  justify-content: space-between;
+}
+
+.island-notes-editor,
+.island-notes-preview {
+  width: 100%;
+  min-height: 205px;
+  max-height: 226px;
+  overflow: auto;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-alt);
+  color: var(--text);
+  padding: 10px;
+  font: 12px/1.5 'Segoe UI', system-ui, sans-serif;
+  user-select: text;
+}
+
+.island-notes-editor {
+  outline: none;
+}
+
+.island-notes-editor:focus-visible {
+  border-color: var(--accent-strong);
+}
+
+.island-notes-preview p,
+.island-notes-preview h3,
+.island-notes-preview h4,
+.island-notes-preview h5 {
+  margin: 0 0 7px;
+}
+
+.island-notes-preview h3 {
+  font-size: 16px;
+}
+
+.island-notes-preview h4 {
+  font-size: 14px;
+}
+
+.island-notes-preview h5 {
+  font-size: 12px;
+}
+
+.island-notes-preview code {
+  border-radius: 4px;
+  padding: 1px 3px;
+  background: var(--surface);
+}
+
+.island-notes-preview .island-note-bullet::before {
+  content: '• ';
+  color: var(--accent-strong);
+}
+
+.island-notes-status {
+  min-height: 13px;
+  color: var(--text-muted);
+  font-size: 10px;
+  text-align: right;
 }
 
 .island-result-row {
@@ -460,6 +585,11 @@ body,
   to { transform: scaleY(1.35); }
 }
 
+@keyframes island-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-8px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .island-shell,
   .island-panel,
@@ -468,6 +598,10 @@ body,
   }
 
   .island-playback-indicator span {
+    animation: none;
+  }
+
+  .island-title-marquee {
     animation: none;
   }
 }

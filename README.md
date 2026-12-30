@@ -52,10 +52,14 @@ DeskSprout keeps you company **without watching you**:
   - Message-style **todo composer** attached directly above the pet with optional due date/time reminders, check-off, and delete (stored locally in SQLite).
   - **Hide-until-reminder mode** (default ON): the pet stays hidden until a task reminder, focus timer, or reaction rule fires, then walks in from the left edge, pauses to remind, and walks out to the right.
 - **Top Floating Island (Dynamic Island Style)**
-  - Transparent, borderless pill with **auto-minimize** (window blur, `Escape`, or configurable mouse-leave delay) and selectable position (**Top Left**, **Top Center**, **Top Right**).
+  - Transparent, borderless pill with delayed hover-to-expand, optional always-expanded pin, configurable auto-minimize, and selectable position (**Top Left**, **Top Center**, **Top Right**).
+  - Four compact displays: clock with Pomodoro progress ring, media marquee, pet visibility dot, or a minimal pill.
+  - Local **Scratchpad / Quick Notes** with auto-save to SQLite, safe Markdown preview, and copy-to-clipboard.
+  - Island search also provides a safe arithmetic calculator and common length, mass, temperature, and time conversions without dynamic code execution.
+  - Command palette prefixes include `>focus`, `>mute`, `>pet fox`, `>theme ocean-dusk`, and `>todo task`.
   - Choose a target display for the Pet and Island; saved pet placement follows the selected monitor and recovers when displays are unplugged or their resolution/scaling changes.
   - **Quick Pet toggle** to show/hide the pet anytime.
-  - **Instant Local File Search** over user-selected folders (defaulting to Desktop, Documents, Downloads) with **native Windows file & software icons** via `app.getFileIcon`.
+  - **Instant Local File Search** over user-selected folders (defaulting to Desktop, Documents, Downloads), with extension filters, folder-exclude globs, configurable scan depth, session-only Recent Files, and **native Windows icons** via `app.getFileIcon`.
   - **Now Playing Media Controls** via Windows SMTC (title, artist, play/pause, previous, next); an optional off-by-default setting lets the pet bop while local media is playing.
   - **Focus / Pomodoro Timer** with configurable focus, short-break, and long-break durations, 25/5, 50/10, and 90/15 presets, optional auto-start, and a daily completed-focus counter. Pause or resume from the system tray.
 - **Adaptive resource polling** — foreground-process and media checks share a persistent Windows PowerShell worker instead of repeatedly spawning processes. Choose a 3–15 second polling interval; polling automatically slows on battery, and media checks pause when both the Floating Island and music-bop are disabled.
@@ -81,7 +85,7 @@ DeskSprout keeps you company **without watching you**:
 
 - **Runtime:** Electron (`45.x`) + `electron-updater`
 - **UI:** React 19, TypeScript, Vite 6, Tailwind CSS 4 for Settings, CSS + inline SVG icons/avatars/stickers
-- **Persistence:** `sql.js` (WASM SQLite) for activity summaries, Pomodoro session totals, rule cooldowns, and todos; JSON for settings and custom rules
+- **Persistence:** `sql.js` (WASM SQLite) for activity summaries, Pomodoro session totals, rule cooldowns, todos, and local scratchpad notes; JSON for settings and custom rules
 - **Testing:** Vitest
 - **Packaging:** `electron-builder` (Windows NSIS installer, GitHub Releases publishing)
 - **Security:** `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, strict CSP (`default-src 'self'`), narrow `contextBridge` API

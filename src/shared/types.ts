@@ -125,6 +125,14 @@ export const ISLAND_POSITIONS = ['top-left', 'top-center', 'top-right'] as const
 
 export type IslandPosition = (typeof ISLAND_POSITIONS)[number];
 
+export const ISLAND_COMPACT_MODES = [
+  'clock-pomodoro',
+  'media-marquee',
+  'pet-status',
+  'minimal',
+] as const;
+export type IslandCompactMode = (typeof ISLAND_COMPACT_MODES)[number];
+
 export type WalkPhase = 'none' | 'in' | 'stay' | 'out';
 
 export interface RuleCondition {
@@ -277,7 +285,13 @@ export interface AppSettings {
   islandPosition: IslandPosition;
   islandDisplayId: string;
   islandAutoMinimizeMs: number;
+  islandHoverExpandMs: number;
+  islandPinnedExpanded: boolean;
+  islandCompactMode: IslandCompactMode;
   searchFolders: string[];
+  fileSearchExtensions: string[];
+  fileSearchExcludeGlobs: string[];
+  fileSearchMaxDepth: number;
   autoUpdateEnabled: boolean;
   theme: ThemeId;
   glassyUi: boolean;
@@ -318,7 +332,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   islandPosition: 'top-center',
   islandDisplayId: 'primary',
   islandAutoMinimizeMs: 1500,
+  islandHoverExpandMs: 350,
+  islandPinnedExpanded: false,
+  islandCompactMode: 'clock-pomodoro',
   searchFolders: [],
+  fileSearchExtensions: [],
+  fileSearchExcludeGlobs: [],
+  fileSearchMaxDepth: 4,
   autoUpdateEnabled: true,
   theme: 'emerald-dark',
   glassyUi: true,
@@ -397,6 +417,10 @@ export interface DeskSproutAPI {
     setExpanded: (expanded: boolean) => void;
     onRequestCollapse: (cb: () => void) => () => void;
   };
+  scratchpad: {
+    get: () => Promise<string>;
+    save: (markdown: string) => Promise<void>;
+  };
   pomodoro: {
     getState: () => Promise<PomodoroState>;
     onStateChange: (cb: (state: PomodoroState) => void) => () => void;
@@ -413,6 +437,7 @@ export interface DeskSproutAPI {
   };
   search: {
     query: (term: string) => Promise<FileSearchResult[]>;
+    getRecentFiles: () => Promise<FileSearchResult[]>;
     openFile: (filePath: string) => Promise<boolean>;
     revealFile: (filePath: string) => Promise<boolean>;
     pickFolder: () => Promise<string | null>;

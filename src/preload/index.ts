@@ -84,6 +84,10 @@ const api: DeskSproutAPI = {
       };
     },
   },
+  scratchpad: {
+    get: () => ipcRenderer.invoke('scratchpad:get') as Promise<string>,
+    save: (markdown: string) => ipcRenderer.invoke('scratchpad:save', markdown) as Promise<void>,
+  },
   pomodoro: {
     getState: () => ipcRenderer.invoke('pomodoro:getState') as Promise<PomodoroState>,
     onStateChange: (cb: (state: PomodoroState) => void) => {
@@ -136,6 +140,7 @@ const api: DeskSproutAPI = {
   },
   search: {
     query: (term: string) => ipcRenderer.invoke('search:query', term) as Promise<FileSearchResult[]>,
+    getRecentFiles: () => ipcRenderer.invoke('search:getRecentFiles') as Promise<FileSearchResult[]>,
     openFile: (filePath: string) => ipcRenderer.invoke('search:openFile', filePath) as Promise<boolean>,
     revealFile: (filePath: string) => ipcRenderer.invoke('search:revealFile', filePath) as Promise<boolean>,
     pickFolder: () => ipcRenderer.invoke('search:pickFolder') as Promise<string | null>,

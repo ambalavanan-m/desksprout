@@ -42,7 +42,7 @@ export function formatLocalDay(date: Date = new Date()): string {
 /**
  * Local SQLite persistence backed by `sql.js` (WASM fallback for zero native
  * rebuild issues on Windows / Node 26 / Electron 35).
- * Stores ONLY aggregated daily category/focus totals, todos, and cooldown timestamps.
+ * Stores aggregated activity totals, todos, cooldown timestamps, and a local scratchpad.
  * Never stores window titles, keystrokes, or process-level history.
  */
 export class ActivityDatabase {
@@ -100,6 +100,12 @@ export class ActivityDatabase {
         reminded_at INTEGER,
         created_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS scratchpad (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        markdown TEXT NOT NULL DEFAULT ''
+      );
+      INSERT OR IGNORE INTO scratchpad (id, markdown) VALUES (1, '');
 
       CREATE TABLE IF NOT EXISTS pomodoro_daily (
         day TEXT PRIMARY KEY,
@@ -288,6 +294,28 @@ export class ActivityDatabase {
     }
     stmt.free();
     return result;
+  }
+
+  public getScratchpad(): string {
+    if (!this.db) return '';
+    const stmt = this.db.prepare(`SELECT markdown FROM scratchpad WHERE id = 1`);
+    const value = stmt.step() ? stmt.getAsObject().markdown : '';
+    stmt.free();
+    return typeof value === 'string' ? value : '';
+  }
+
+  public saveScratchpad(markdown: string): void {
+    if (!this.db) throw new Error('The local database is not initialized.');
+    const safeMarkdown = markdown.slice(0, 100_000);
+    this.db.run(
+      `INSERT INTO scratchpad (id, markdown) VALUES (1, ?)
+       ON CONFLICT(id) DO UPDATE SET markdown = excluded.markdown`,
+      [safeMarkdown]
+    );
+    this.dirty = true;
+    if (!this.flush()) {
+      throw new Error('Could not save the scratchpad to the local database.');
+    }
   }
 
   private mapTodoRow(row: Record<string, unknown>): TodoItem {
@@ -502,15 +530,16 @@ export class ActivityDatabase {
     this.flush();
   }
 
-  public flush(): void {
-    if (!this.db) return;
+  public flush(): boolean {
+    if (!this.db) return false;
     try {
       fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
       const data = this.db.export();
       fs.writeFileSync(this.dbPath, Buffer.from(data));
       this.dirty = false;
+      return true;
     } catch {
-      // Avoid crashing the desktop pet if disk is temporarily busy.
+      return false;
     }
   }
 
