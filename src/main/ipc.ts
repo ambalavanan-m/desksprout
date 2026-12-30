@@ -14,6 +14,9 @@ import {
   ReactionRule,
   ThemeId,
   TodoItem,
+  TodoPriority,
+  TodoRecurrence,
+  TodoSnooze,
   UpdaterState,
 } from '../shared/types';
 import { sanitizeSettingsPatch } from '../shared/validation';
@@ -33,9 +36,11 @@ export interface IpcHandlersDeps {
   clearCustomPet: () => void;
   triggerWalkPreview: () => void;
   listTodos: () => TodoItem[];
-  addTodo: (text: string, dueAt: number | null) => TodoItem;
+  addTodo: (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => TodoItem;
   toggleTodo: (id: number) => TodoItem | null;
   deleteTodo: (id: number) => boolean;
+  updateTodo: (id: number, text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => TodoItem | null;
+  snoozeTodo: (id: number, duration: TodoSnooze) => boolean;
   setIslandIgnoreMouseEvents: (ignore: boolean) => void;
   setIslandExpanded: (expanded: boolean) => void;
   searchFiles: (term: string) => Promise<FileSearchResult[]>;
@@ -131,14 +136,29 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
 
   ipcMain.handle('todos:add', (_event, payload: unknown) => {
     if (typeof payload !== 'object' || payload === null) {
-      return { id: 0, text: '', dueAt: null, done: false, remindedAt: null, createdAt: Date.now() };
+      return {
+        id: 0,
+        text: '',
+        dueAt: null,
+        done: false,
+        remindedAt: null,
+        createdAt: Date.now(),
+        recurrence: 'none',
+        priority: 'normal',
+      };
     }
     const text = typeof (payload as { text?: unknown }).text === 'string'
       ? (payload as { text: string }).text
       : '';
     const dueAtRaw = (payload as { dueAt?: unknown }).dueAt;
     const dueAt = typeof dueAtRaw === 'number' && Number.isFinite(dueAtRaw) ? dueAtRaw : null;
-    return deps.addTodo(text, dueAt);
+    const recurrenceRaw = (payload as { recurrence?: unknown }).recurrence;
+    const recurrence: TodoRecurrence =
+      recurrenceRaw === 'daily' || recurrenceRaw === 'weekdays' || recurrenceRaw === 'weekly'
+        ? recurrenceRaw
+        : 'none';
+    const priority: TodoPriority = (payload as { priority?: unknown }).priority === 'high' ? 'high' : 'normal';
+    return deps.addTodo(text, dueAt, recurrence, priority);
   });
 
   ipcMain.handle('todos:toggle', (_event, id: unknown) => {
@@ -149,6 +169,38 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   ipcMain.handle('todos:remove', (_event, id: unknown) => {
     if (typeof id !== 'number' || !Number.isFinite(id)) return false;
     return deps.deleteTodo(id);
+  });
+
+  ipcMain.handle('todos:update', (_event, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) return null;
+    const data = payload as {
+      id?: unknown;
+      text?: unknown;
+      dueAt?: unknown;
+      recurrence?: unknown;
+      priority?: unknown;
+    };
+    if (typeof data.id !== 'number' || !Number.isFinite(data.id) || typeof data.text !== 'string') return null;
+    const dueAt = typeof data.dueAt === 'number' && Number.isFinite(data.dueAt) ? data.dueAt : null;
+    const recurrence: TodoRecurrence =
+      data.recurrence === 'daily' || data.recurrence === 'weekdays' || data.recurrence === 'weekly'
+        ? data.recurrence
+        : 'none';
+    const priority: TodoPriority = data.priority === 'high' ? 'high' : 'normal';
+    return deps.updateTodo(data.id, data.text, dueAt, recurrence, priority);
+  });
+
+  ipcMain.handle('todos:snooze', (_event, payload: unknown) => {
+    if (typeof payload !== 'object' || payload === null) return false;
+    const data = payload as { id?: unknown; duration?: unknown };
+    if (
+      typeof data.id !== 'number' ||
+      !Number.isFinite(data.id) ||
+      (data.duration !== '10m' && data.duration !== '1h' && data.duration !== 'tomorrow')
+    ) {
+      return false;
+    }
+    return deps.snoozeTodo(data.id, data.duration);
   });
 
   ipcMain.on('island:setIgnoreMouseEvents', (_event, ignore: unknown) => {

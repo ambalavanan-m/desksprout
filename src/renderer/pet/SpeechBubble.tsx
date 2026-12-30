@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { TodoSnooze } from '../../shared/types';
+import { useTranslation } from '../shared/useTranslation';
 
 interface SpeechBubbleProps {
   text: string | null;
   muted: boolean;
+  todoReminder?: boolean;
+  onSnooze?: (duration: TodoSnooze) => void;
   autoDismissMs?: number;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
@@ -13,10 +17,13 @@ const DEFAULT_AUTO_DISMISS_MS = 6000;
 export const SpeechBubble: React.FC<SpeechBubbleProps> = ({
   text,
   muted,
+  todoReminder = false,
+  onSnooze,
   autoDismissMs = DEFAULT_AUTO_DISMISS_MS,
   onMouseEnter,
   onMouseLeave,
 }) => {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(Boolean(text && !muted));
 
   useEffect(() => {
@@ -47,7 +54,14 @@ export const SpeechBubble: React.FC<SpeechBubbleProps> = ({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      {text}
+      <span>{text}</span>
+      {todoReminder && onSnooze && (
+        <div className="todo-snooze-actions">
+          <button type="button" onClick={() => onSnooze('10m')}>{t('ui.snooze10m')}</button>
+          <button type="button" onClick={() => onSnooze('1h')}>{t('ui.snooze1h')}</button>
+          <button type="button" onClick={() => onSnooze('tomorrow')}>{t('ui.snoozeTomorrow')}</button>
+        </div>
+      )}
     </div>
   );
 };

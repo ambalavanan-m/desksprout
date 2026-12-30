@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DEFAULT_AVATAR_CONFIG, PetState } from '../../shared/types';
+import { DEFAULT_AVATAR_CONFIG, PetState, TodoPriority, TodoRecurrence, TodoSnooze } from '../../shared/types';
 import { SpeechBubble } from './SpeechBubble';
 import { TodoBubble } from './TodoBubble';
 import { PetCharacter } from './pets/PetCharacter';
@@ -18,6 +18,7 @@ const INITIAL_STATE: PetState = {
   customPetDataUrl: null,
   stickerPack: 'botanical',
   walkPhase: 'none',
+  activeTodoReminderId: null,
   hideUntilReminder: true,
   todos: [],
   petVisible: true,
@@ -124,8 +125,8 @@ export const PetApp: React.FC = () => {
     setPetState(next);
   };
 
-  const handleAddTodo = async (text: string, dueAt: number | null) => {
-    await window.deskSprout.todos.add(text, dueAt);
+  const handleAddTodo = async (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => {
+    await window.deskSprout.todos.add(text, dueAt, recurrence, priority);
   };
 
   const handleToggleTodo = async (id: number) => {
@@ -134,6 +135,21 @@ export const PetApp: React.FC = () => {
 
   const handleDeleteTodo = async (id: number) => {
     await window.deskSprout.todos.remove(id);
+  };
+
+  const handleUpdateTodo = async (
+    id: number,
+    text: string,
+    dueAt: number | null,
+    recurrence: TodoRecurrence,
+    priority: TodoPriority
+  ) => {
+    await window.deskSprout.todos.update(id, text, dueAt, recurrence, priority);
+  };
+
+  const handleSnoozeTodo = async (duration: TodoSnooze) => {
+    const id = petState.activeTodoReminderId;
+    if (id !== null) await window.deskSprout.todos.snooze(id, duration);
   };
 
   const walkClass =
@@ -182,6 +198,7 @@ export const PetApp: React.FC = () => {
           onAdd={handleAddTodo}
           onToggle={handleToggleTodo}
           onDelete={handleDeleteTodo}
+          onUpdate={handleUpdateTodo}
           onMouseEnter={enterInteractive}
           onMouseLeave={leaveInteractive}
         />
@@ -191,6 +208,8 @@ export const PetApp: React.FC = () => {
         <SpeechBubble
           text={petState.bubbleText}
           muted={petState.muted}
+          todoReminder={petState.activeTodoReminderId !== null}
+          onSnooze={(duration) => void handleSnoozeTodo(duration)}
           onMouseEnter={enterInteractive}
           onMouseLeave={leaveInteractive}
         />
