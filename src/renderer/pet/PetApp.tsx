@@ -26,6 +26,8 @@ const INITIAL_STATE: PetState = {
   effectiveTheme: 'emerald-dark',
   glassyUi: true,
   avatarConfig: DEFAULT_AVATAR_CONFIG,
+  cozyAccessories: [],
+  seasonalMood: 'off',
 };
 
 export const PetApp: React.FC = () => {
@@ -233,6 +235,8 @@ export const PetApp: React.FC = () => {
           animation={effectiveAnimation}
           stickerPack={petState.stickerPack}
           avatarConfig={petState.avatarConfig}
+          cozyAccessories={petState.cozyAccessories}
+          seasonalMood={petState.seasonalMood}
         />
       </div>
     </div>

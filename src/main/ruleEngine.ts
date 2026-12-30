@@ -99,6 +99,7 @@ export class RuleEngine {
   public evaluate(observation: ActivityObservation): TriggeredReaction | null {
     const { category, timestamp } = observation;
     const categoryChanged = this.currentCategory !== null && this.currentCategory !== category;
+    const returnedFromIdle = this.currentCategory === 'idle' && category !== 'idle';
 
     if (this.currentCategory !== category || this.categoryStartedAt === null) {
       this.currentCategory = category;
@@ -118,6 +119,7 @@ export class RuleEngine {
     for (const rule of this.rules) {
       if (!this.matchesCategory(rule, category)) continue;
       if (rule.when.onChange && !categoryChanged) continue;
+      if (rule.id === 'welcome-back' && !returnedFromIdle) continue;
 
       const requiredMinutes = this.resolveThresholdMinutes(rule);
       const requiredMs = requiredMinutes * MS_PER_MINUTE;

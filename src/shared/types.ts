@@ -4,6 +4,17 @@ export const ANIMATION_STATES = [
   'glasses',
   'sleepy',
   'yawn',
+  'half-awake',
+  'proud',
+  'cozy-smile',
+  'squint',
+  'shy',
+  'sleepy-left',
+  'sleepy-right',
+  'blanket-tuck',
+  'reading',
+  'mug-sip',
+  'tail-flick',
   'low-battery',
   'stretch',
   'wave',
@@ -23,6 +34,12 @@ export type RuleCategory = (typeof RULE_CATEGORIES)[number];
 export const PET_IDS = ['sprout', 'kitty', 'bunny', 'robot', 'male', 'female', 'custom'] as const;
 
 export type PetId = (typeof PET_IDS)[number];
+
+export const COZY_ACCESSORIES = ['beanie', 'scarf', 'headphones', 'coffee-mug'] as const;
+export type CozyAccessory = (typeof COZY_ACCESSORIES)[number];
+
+export const SEASONAL_MOODS = ['off', 'rainy-window', 'hot-cocoa', 'lamp-glow', 'snowflake'] as const;
+export type SeasonalMood = (typeof SEASONAL_MOODS)[number];
 
 export interface AvatarConfig {
   skinTone: string;
@@ -224,6 +241,8 @@ export interface AppSettings {
   autoStartNextPhase: boolean;
   dailyFocusGoalMinutes: number;
   avatarConfig: AvatarConfig;
+  cozyAccessories: CozyAccessory[];
+  seasonalMood: SeasonalMood;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -259,6 +278,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoStartNextPhase: false,
   dailyFocusGoalMinutes: 120,
   avatarConfig: DEFAULT_AVATAR_CONFIG,
+  cozyAccessories: [],
+  seasonalMood: 'off',
 };
 
 export interface PetState {
@@ -281,6 +302,8 @@ export interface PetState {
   effectiveTheme: Exclude<ThemeId, 'system'>;
   glassyUi: boolean;
   avatarConfig: AvatarConfig;
+  cozyAccessories: CozyAccessory[];
+  seasonalMood: SeasonalMood;
 }
 
 export const COMMUNITY_LINKS = {

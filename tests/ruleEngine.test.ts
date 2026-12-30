@@ -19,7 +19,7 @@ describe('RuleEngine', () => {
     const t0 = 1_000_000;
 
     expect(engine.evaluate(obs('coding', t0))).toBeNull();
-    expect(engine.evaluate(obs('coding', t0 + 29 * MIN))).toBeNull();
+    expect(engine.evaluate(obs('coding', t0 + 29 * MIN))?.ruleId).toBe('eye-rest-reminder');
 
     const triggered = engine.evaluate(obs('coding', t0 + 30 * MIN));
     expect(triggered).toMatchObject({
@@ -34,11 +34,11 @@ describe('RuleEngine', () => {
     const t0 = 1_000_000;
 
     expect(engine.evaluate(obs('coding', t0))).toBeNull();
-    expect(engine.evaluate(obs('coding', t0 + 25 * MIN))).toBeNull();
+    expect(engine.evaluate(obs('coding', t0 + 25 * MIN))?.ruleId).toBe('eye-rest-reminder');
     // Going idle resets both coding and active timers
     expect(engine.evaluate(obs('idle', t0 + 26 * MIN))).toBeNull();
     expect(engine.evaluate(obs('coding', t0 + 27 * MIN))).toBeNull();
-    expect(engine.evaluate(obs('coding', t0 + 56 * MIN))).toBeNull();
+    expect(engine.evaluate(obs('coding', t0 + 56 * MIN))?.ruleId).toBe('eye-rest-reminder');
     expect(engine.evaluate(obs('coding', t0 + 57 * MIN))?.ruleId).toBe('deep-focus');
   });
 
@@ -50,8 +50,8 @@ describe('RuleEngine', () => {
     const t0 = 1_000_000;
 
     expect(engine.evaluate(obs('coding', t0))).toBeNull();
-    expect(engine.evaluate(obs('general', t0 + 25 * MIN))).toBeNull();
-    expect(engine.evaluate(obs('coding', t0 + 49 * MIN))).toBeNull();
+    expect(engine.evaluate(obs('general', t0 + 25 * MIN))?.ruleId).toBe('eye-rest-reminder');
+    expect(engine.evaluate(obs('coding', t0 + 49 * MIN))?.ruleId).toBe('eye-rest-reminder');
 
     const triggered = engine.evaluate(obs('general', t0 + 50 * MIN));
     expect(triggered).toMatchObject({
