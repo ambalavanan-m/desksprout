@@ -70,6 +70,9 @@ export interface IpcHandlersDeps {
   resetPomodoro: (mode?: 'focus' | 'break' | 'longBreak') => PomodoroState;
   listRules: () => ReactionRule[];
   saveRules: (rules: unknown) => { ok: boolean; errors?: string[]; rules?: ReactionRule[] };
+  previewRule: (rule: unknown) => boolean;
+  exportRulesJson: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+  importRulesJson: () => Promise<{ ok: boolean; rules?: ReactionRule[]; errors?: string[]; canceled?: boolean }>;
   exportDataJson: () => Promise<{ ok: boolean; path?: string }>;
   clearHistory: () => boolean;
   exportAppearancePack: () => Promise<{ ok: boolean; path?: string; error?: string }>;
@@ -301,6 +304,9 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
 
   ipcMain.handle('rules:list', () => deps.listRules());
   ipcMain.handle('rules:save', (_event, rules: unknown) => deps.saveRules(rules));
+  ipcMain.handle('rules:preview', (_event, rule: unknown) => deps.previewRule(rule));
+  ipcMain.handle('rules:exportJson', () => deps.exportRulesJson());
+  ipcMain.handle('rules:importJson', () => deps.importRulesJson());
 
   ipcMain.handle('data:exportJson', () => deps.exportDataJson());
   ipcMain.handle('data:clearHistory', () => deps.clearHistory());

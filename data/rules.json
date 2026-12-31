@@ -73,10 +73,13 @@
   },
   {
     "id": "welcome-back",
+    "enabled": true,
+    "priority": 10,
     "when": {
       "category": "any",
       "minutes": 1,
-      "onChange": true
+      "trigger": "return-from-idle",
+      "duringFocus": false
     },
     "then": {
       "animation": "cozy-smile",

@@ -575,6 +575,7 @@ function saveCustomRules(raw: unknown): { ok: boolean; errors?: string[]; rules?
       rules: res.rules,
       initialCooldowns: activityDb?.getReactionCooldowns() ?? {},
       getSettings: () => store.get(),
+      isFocusActive: () => pomodoroState.running && pomodoroState.mode === 'focus',
     });
     return { ok: true, rules: res.rules };
   } catch {
@@ -1407,6 +1408,7 @@ async function initApp(): Promise<void> {
     rules: loadActiveRules(),
     initialCooldowns: activityDb.getReactionCooldowns(),
     getSettings: () => store.get(),
+    isFocusActive: () => pomodoroState.running && pomodoroState.mode === 'focus',
   });
   resetPomodoro('focus');
   applyStartupSetting();
@@ -1592,6 +1594,71 @@ async function initApp(): Promise<void> {
     resetPomodoro,
     listRules: loadActiveRules,
     saveRules: saveCustomRules,
+    previewRule: (rawRule: unknown) => {
+      const validated = validateRules([rawRule]);
+      if (!validated.valid || validated.rules.length === 0) return false;
+      const rule = validated.rules[0];
+      const s = store.get();
+      const rawSay = Array.isArray(rule.then.say)
+        ? rule.then.say[Math.floor(Math.random() * rule.then.say.length)]
+        : rule.then.say;
+      const say = rule.then.sayKey
+        ? translate(s.locale, rule.then.sayKey)
+        : rawSay ?? '';
+      if (s.hideUntilReminder || !petVisible) {
+        triggerWalkReminder(s.muted ? '' : say, rule.then.animation, REACTION_BUBBLE_MS);
+        return true;
+      }
+      clearBriefExpressionTimer();
+      currentAnimation = rule.then.animation;
+      if (!s.muted) {
+        showBubble(say, REACTION_BUBBLE_MS, 'idle');
+      } else {
+        briefExpressionTimer = setTimeout(() => {
+          briefExpressionTimer = null;
+          currentAnimation = 'idle';
+          broadcastPetState();
+        }, REACTION_BUBBLE_MS);
+      }
+      broadcastPetState();
+      return true;
+    },
+    exportRulesJson: async () => {
+      const res = await dialog.showSaveDialog({
+        title: 'Export Reaction Rules JSON',
+        defaultPath: 'desksprout-rules.json',
+        filters: [{ name: 'JSON Files', extensions: ['json'] }],
+      });
+      if (res.canceled || !res.filePath) return { ok: false };
+      try {
+        fs.writeFileSync(res.filePath, JSON.stringify(loadActiveRules(), null, 2), 'utf-8');
+        return { ok: true, path: res.filePath };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to export rules.' };
+      }
+    },
+    importRulesJson: async () => {
+      const res = await dialog.showOpenDialog({
+        title: 'Import Reaction Rules JSON',
+        properties: ['openFile'],
+        filters: [{ name: 'JSON Files', extensions: ['json'] }],
+      });
+      if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+      try {
+        const rawText = fs.readFileSync(res.filePaths[0], 'utf-8');
+        const parsed: unknown = JSON.parse(rawText);
+        const validated = validateRules(parsed);
+        if (!validated.valid) {
+          return { ok: false, errors: validated.errors };
+        }
+        return { ok: true, rules: validated.rules };
+      } catch (err) {
+        return {
+          ok: false,
+          errors: [err instanceof Error ? `Invalid JSON file: ${err.message}` : 'Invalid JSON file.'],
+        };
+      }
+    },
     exportDataJson: async () => {
       const res = await dialog.showSaveDialog({
         title: 'Export DeskSprout Local Data',

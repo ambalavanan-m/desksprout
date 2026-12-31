@@ -127,6 +127,16 @@ const api: DeskSproutAPI = {
         errors?: string[];
         rules?: ReactionRule[];
       }>,
+    preview: (rule: ReactionRule) => ipcRenderer.invoke('rules:preview', rule) as Promise<boolean>,
+    exportJson: () =>
+      ipcRenderer.invoke('rules:exportJson') as Promise<{ ok: boolean; path?: string; error?: string }>,
+    importJson: () =>
+      ipcRenderer.invoke('rules:importJson') as Promise<{
+        ok: boolean;
+        rules?: ReactionRule[];
+        errors?: string[];
+        canceled?: boolean;
+      }>,
   },
   data: {
     exportJson: () =>

@@ -220,20 +220,35 @@ export type IslandCompactMode = (typeof ISLAND_COMPACT_MODES)[number];
 
 export type WalkPhase = 'none' | 'in' | 'stay' | 'out';
 
+export const RULE_TRIGGERS = ['duration', 'return-from-idle', 'category-change'] as const;
+
+export type RuleTrigger = (typeof RULE_TRIGGERS)[number];
+
+export interface RuleHoursWindow {
+  start: string;
+  end: string;
+}
+
 export interface RuleCondition {
   category: RuleCategory;
   minutes: number;
   onChange?: boolean;
+  trigger?: RuleTrigger;
+  days?: number[];
+  hours?: RuleHoursWindow;
+  duringFocus?: boolean;
 }
 
 export interface RuleAction {
   animation: AnimationState;
-  say?: string;
+  say?: string | string[];
   sayKey?: string;
 }
 
 export interface ReactionRule {
   id: string;
+  enabled?: boolean;
+  priority?: number;
   when: RuleCondition;
   then: RuleAction;
   cooldownMinutes: number;
@@ -608,6 +623,9 @@ export interface DeskSproutAPI {
   rules: {
     list: () => Promise<ReactionRule[]>;
     save: (rules: ReactionRule[]) => Promise<{ ok: boolean; errors?: string[]; rules?: ReactionRule[] }>;
+    preview: (rule: ReactionRule) => Promise<boolean>;
+    exportJson: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+    importJson: () => Promise<{ ok: boolean; rules?: ReactionRule[]; errors?: string[]; canceled?: boolean }>;
   };
   data: {
     exportJson: () => Promise<{ ok: boolean; path?: string }>;
