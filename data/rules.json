@@ -21,7 +21,7 @@
       "animation": "stretch",
       "sayKey": "reactions.takeABreak"
     },
-    "cooldownMinutes": 60
+    "cooldownMinutes": 50
   },
   {
     "id": "sleepy-idle",
@@ -45,7 +45,7 @@
       "animation": "mug-sip",
       "sayKey": "reactions.hydrationReminder"
     },
-    "cooldownMinutes": 120
+    "cooldownMinutes": 60
   },
   {
     "id": "eye-rest-reminder",
@@ -69,7 +69,7 @@
       "animation": "stretch",
       "sayKey": "reactions.postureReminder"
     },
-    "cooldownMinutes": 60
+    "cooldownMinutes": 45
   },
   {
     "id": "welcome-back",

@@ -137,6 +137,41 @@ export const AMBIENT_SLEEP_TIMERS = ['off', '15m', '30m', '60m', 'follow-focus']
 
 export type AmbientSleepTimer = (typeof AMBIENT_SLEEP_TIMERS)[number];
 
+export const BREATHING_PATTERNS = ['box', '4-7-8', 'off'] as const;
+
+export type BreathingPattern = (typeof BREATHING_PATTERNS)[number];
+
+export const WELLNESS_PRESET_KEYS = [
+  'eyeRest',
+  'hydration',
+  'posture',
+  'deskStretch',
+] as const;
+
+export type WellnessPresetKey = (typeof WELLNESS_PRESET_KEYS)[number];
+
+export interface WellnessPresetConfig {
+  enabled: boolean;
+  intervalMinutes: number;
+}
+
+export type WellnessPresets = Record<WellnessPresetKey, WellnessPresetConfig>;
+
+export const DEFAULT_WELLNESS_PRESETS: WellnessPresets = {
+  eyeRest: { enabled: true, intervalMinutes: 20 },
+  hydration: { enabled: true, intervalMinutes: 60 },
+  posture: { enabled: true, intervalMinutes: 45 },
+  deskStretch: { enabled: true, intervalMinutes: 50 },
+};
+
+export interface WellnessDailyStats {
+  day: string;
+  breaksTaken: number;
+  hydrationGlasses: number;
+}
+
+export type BreakReminderKind = 'stretch' | 'eye-rest' | 'hydration' | 'posture' | 'pomodoro-break';
+
 export const SEASONAL_MOODS = [
   'off',
   'rainy-window',
@@ -506,6 +541,10 @@ export interface AppSettings {
   ambientAutoFadeIdle: boolean;
   ambientAutoFadeMedia: boolean;
   ambientSleepTimer: AmbientSleepTimer;
+  breathingPattern: BreathingPattern;
+  wellnessPresets: WellnessPresets;
+  dailyBreaksGoal: number;
+  dailyHydrationGoal: number;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -579,6 +618,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ambientAutoFadeIdle: true,
   ambientAutoFadeMedia: true,
   ambientSleepTimer: 'off',
+  breathingPattern: 'box',
+  wellnessPresets: {
+    eyeRest: { ...DEFAULT_WELLNESS_PRESETS.eyeRest },
+    hydration: { ...DEFAULT_WELLNESS_PRESETS.hydration },
+    posture: { ...DEFAULT_WELLNESS_PRESETS.posture },
+    deskStretch: { ...DEFAULT_WELLNESS_PRESETS.deskStretch },
+  },
+  dailyBreaksGoal: 6,
+  dailyHydrationGoal: 8,
 };
 
 export interface PetState {
@@ -628,6 +676,12 @@ export interface PetState {
   pomodoroRunning: boolean;
   pomodoroMode: PomodoroState['mode'];
   isSystemIdle: boolean;
+  activeBreakKind: BreakReminderKind | null;
+  activeBreakRuleId: string | null;
+  breathingPattern: BreathingPattern;
+  wellnessStats: WellnessDailyStats;
+  dailyBreaksGoal: number;
+  dailyHydrationGoal: number;
 }
 
 export const COMMUNITY_LINKS = {
@@ -755,6 +809,14 @@ export interface DeskSproutAPI {
   };
   diagnostics: {
     getResources: () => Promise<ResourceDiagnostics>;
+  };
+  wellness: {
+    getToday: () => Promise<WellnessDailyStats>;
+    logBreak: () => Promise<WellnessDailyStats>;
+    logHydration: () => Promise<WellnessDailyStats>;
+    snoozeBreak: (ruleId: string | null) => Promise<void>;
+    skipBreak: () => Promise<void>;
+    onStatsChanged: (cb: (stats: WellnessDailyStats) => void) => () => void;
   };
   contributors: {
     get: () => Promise<Contributor[]>;

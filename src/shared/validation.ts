@@ -16,9 +16,14 @@ import {
   AVATAR_HAIR_STYLES,
   AVATAR_OUTFIT_STYLES,
   AVATAR_PRESET_SLOTS,
+  BREATHING_PATTERNS,
+  BreathingPattern,
   CategoryOverrides,
   CHIME_STYLES,
   ChimeStyle,
+  DEFAULT_WELLNESS_PRESETS,
+  WELLNESS_PRESET_KEYS,
+  WellnessPresets,
   DEFAULT_AVATAR_CONFIG,
   DEFAULT_HOTKEY_BINDINGS,
   DEFAULT_REACTION_CATEGORY_FILTERS,
@@ -79,6 +84,7 @@ const SEASONAL_MOOD_SET: ReadonlySet<string> = new Set(SEASONAL_MOODS);
 const AMBIENT_SOUND_SET: ReadonlySet<string> = new Set(AMBIENT_SOUNDS);
 const CHIME_STYLE_SET: ReadonlySet<string> = new Set(CHIME_STYLES);
 const AMBIENT_SLEEP_TIMER_SET: ReadonlySet<string> = new Set(AMBIENT_SLEEP_TIMERS);
+const BREATHING_PATTERN_SET: ReadonlySet<string> = new Set(BREATHING_PATTERNS);
 const AVATAR_HAIR_STYLE_SET: ReadonlySet<string> = new Set(AVATAR_HAIR_STYLES);
 const AVATAR_EYE_SHAPE_SET: ReadonlySet<string> = new Set(AVATAR_EYE_SHAPES);
 const AVATAR_FACIAL_HAIR_SET: ReadonlySet<string> = new Set(AVATAR_FACIAL_HAIR);
@@ -598,6 +604,34 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   }
   if (typeof patch.ambientSleepTimer === 'string' && AMBIENT_SLEEP_TIMER_SET.has(patch.ambientSleepTimer)) {
     clean.ambientSleepTimer = patch.ambientSleepTimer as AmbientSleepTimer;
+  }
+  if (typeof patch.breathingPattern === 'string' && BREATHING_PATTERN_SET.has(patch.breathingPattern)) {
+    clean.breathingPattern = patch.breathingPattern as BreathingPattern;
+  }
+  if (isRecord(patch.wellnessPresets)) {
+    const cleanPresets: WellnessPresets = {
+      eyeRest: { ...DEFAULT_WELLNESS_PRESETS.eyeRest },
+      hydration: { ...DEFAULT_WELLNESS_PRESETS.hydration },
+      posture: { ...DEFAULT_WELLNESS_PRESETS.posture },
+      deskStretch: { ...DEFAULT_WELLNESS_PRESETS.deskStretch },
+    };
+    for (const key of WELLNESS_PRESET_KEYS) {
+      const rawEntry = patch.wellnessPresets[key];
+      if (!isRecord(rawEntry)) continue;
+      if (typeof rawEntry.enabled === 'boolean') {
+        cleanPresets[key].enabled = rawEntry.enabled;
+      }
+      if (typeof rawEntry.intervalMinutes === 'number' && Number.isFinite(rawEntry.intervalMinutes)) {
+        cleanPresets[key].intervalMinutes = Math.round(clamp(rawEntry.intervalMinutes, 5, 240));
+      }
+    }
+    clean.wellnessPresets = cleanPresets;
+  }
+  if (typeof patch.dailyBreaksGoal === 'number' && Number.isFinite(patch.dailyBreaksGoal)) {
+    clean.dailyBreaksGoal = Math.round(clamp(patch.dailyBreaksGoal, 1, 30));
+  }
+  if (typeof patch.dailyHydrationGoal === 'number' && Number.isFinite(patch.dailyHydrationGoal)) {
+    clean.dailyHydrationGoal = Math.round(clamp(patch.dailyHydrationGoal, 1, 30));
   }
 
   return clean;

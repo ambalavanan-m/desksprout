@@ -23,6 +23,7 @@ import {
   TodoSnooze,
   UncategorizedCountEntry,
   UpdaterState,
+  WellnessDailyStats,
 } from '../shared/types';
 
 const api: DeskSproutAPI = {
@@ -284,6 +285,22 @@ const api: DeskSproutAPI = {
   },
   diagnostics: {
     getResources: () => ipcRenderer.invoke('diagnostics:getResources') as Promise<ResourceDiagnostics>,
+  },
+  wellness: {
+    getToday: () => ipcRenderer.invoke('wellness:getToday') as Promise<WellnessDailyStats>,
+    logBreak: () => ipcRenderer.invoke('wellness:logBreak') as Promise<WellnessDailyStats>,
+    logHydration: () => ipcRenderer.invoke('wellness:logHydration') as Promise<WellnessDailyStats>,
+    snoozeBreak: (ruleId: string | null) => ipcRenderer.invoke('wellness:snoozeBreak', ruleId) as Promise<void>,
+    skipBreak: () => ipcRenderer.invoke('wellness:skipBreak') as Promise<void>,
+    onStatsChanged: (cb: (stats: WellnessDailyStats) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, stats: WellnessDailyStats) => {
+        cb(stats);
+      };
+      ipcRenderer.on('wellness:statsChanged', listener);
+      return () => {
+        ipcRenderer.removeListener('wellness:statsChanged', listener);
+      };
+    },
   },
   links: {
     openExternal: (key: ExternalLinkKey) => {
