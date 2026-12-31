@@ -25,7 +25,7 @@ describe('RuleEngine', () => {
     expect(triggered).toMatchObject({
       ruleId: 'deep-focus',
       animation: 'glasses',
-      say: 'Deep focus!',
+      sayKey: 'reactions.deepFocus',
     });
   });
 
@@ -57,7 +57,7 @@ describe('RuleEngine', () => {
     expect(triggered).toMatchObject({
       ruleId: 'take-a-break',
       animation: 'stretch',
-      say: 'Time for a quick stretch?',
+      sayKey: 'reactions.takeABreak',
     });
 
     // Idle should never trigger take-a-break
@@ -80,7 +80,7 @@ describe('RuleEngine', () => {
     expect(first).toMatchObject({
       ruleId: 'sleepy-idle',
       animation: 'yawn',
-      say: 'Zzz... resting a bit.',
+      sayKey: 'reactions.sleepyIdle',
     });
 
     // Still on cooldown before 30 minutes pass

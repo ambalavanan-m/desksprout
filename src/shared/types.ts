@@ -162,7 +162,7 @@ export const SETTINGS_DENSITIES = ['comfortable', 'compact'] as const;
 
 export type SettingsDensity = (typeof SETTINGS_DENSITIES)[number];
 
-export const SUPPORTED_LOCALES = ['en', 'hi', 'gu'] as const;
+export const SUPPORTED_LOCALES = ['system', 'en', 'hi', 'gu', 'es', 'fr', 'ja'] as const;
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 
@@ -188,7 +188,8 @@ export interface RuleCondition {
 
 export interface RuleAction {
   animation: AnimationState;
-  say: string;
+  say?: string;
+  sayKey?: string;
 }
 
 export interface ReactionRule {
@@ -201,7 +202,8 @@ export interface ReactionRule {
 export interface TriggeredReaction {
   ruleId: string;
   animation: AnimationState;
-  say: string;
+  say?: string;
+  sayKey?: string;
   triggeredAt: number;
 }
 

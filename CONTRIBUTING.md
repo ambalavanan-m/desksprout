@@ -30,7 +30,7 @@ npm start
 - Required fields:
   - `id`: unique lowercase slug (`a-z`, `0-9`, `-`, `_`)
   - `when`: `{ "category": "coding" | "general" | "idle" | "any", "minutes": <positive number>, "onChange"?: <boolean> }`
-  - `then`: `{ "animation": <AnimationState>, "say": "<string up to 160 chars>" }`
+  - `then`: `{ "animation": <AnimationState>, "say": "<string up to 160 chars>" }` or `{ "animation": <AnimationState>, "sayKey": "reactions.messageKey" }`
   - `cooldownMinutes`: non-negative number
 - Unknown keys and invalid types are rejected automatically.
 
@@ -79,8 +79,7 @@ npm start
 ```
 
 ### 3. Add Translations
-- Copy `data/locales/en.json` to `data/locales/<code>.json` (e.g., `es.json`, `fr.json`).
-- Keep keys identical to `en.json`.
+- Follow the [Contributor Translation Guide](./TRANSLATION_GUIDE.md) to add or update a locale.
 
 ### 4. Update App Categories or Default Exclusions
 - App categories: `data/categories.json` (process names normalized to lowercase without `.exe`).

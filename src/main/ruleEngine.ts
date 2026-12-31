@@ -132,7 +132,8 @@ export class RuleEngine {
       return {
         ruleId: rule.id,
         animation: rule.then.animation,
-        say: rule.then.say,
+        ...(rule.then.say ? { say: rule.then.say } : {}),
+        ...(rule.then.sayKey ? { sayKey: rule.then.sayKey } : {}),
         triggeredAt: timestamp,
       };
     }
