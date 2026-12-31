@@ -10,11 +10,14 @@ import {
   AppSettings,
   AvatarConfig,
   AVATAR_PRESET_SLOTS,
+  BREATHING_PATTERNS,
+  BreathingPattern,
   CHIME_STYLES,
   ChimeStyle,
   COMMUNITY_LINKS,
   Contributor,
   DailySummaryEntry,
+  DEFAULT_WELLNESS_PRESETS,
   DisplayOption,
   IslandPosition,
   PetId,
@@ -26,12 +29,16 @@ import {
   StickerPosition,
   ThemeId,
   UpdaterState,
+  WELLNESS_PRESET_KEYS,
+  WellnessDailyStats,
+  WellnessPresetKey,
   CozyAccessory,
   SeasonalMood,
 } from '../../shared/types';
 import { SearchIcon, SproutLogoIcon, UploadIcon } from '../components/Icons';
 import { HumanAvatarSvg } from '../pet/pets/HumanAvatarSvg';
 import { PetCharacter } from '../pet/pets/PetCharacter';
+import { WellnessGoalRing } from '../pet/WellnessGoalRing';
 import { CategoriesPanel, CATEGORY_LABELS } from './CategoriesPanel';
 import { HotkeysPanel } from './HotkeysPanel';
 import { RulesPanel } from './RulesPanel';
@@ -223,6 +230,7 @@ type SettingsTabId =
   | 'appearance'
   | 'island'
   | 'sound'
+  | 'wellness'
   | 'privacy'
   | 'rules'
   | 'activity'
@@ -248,6 +256,11 @@ const SETTINGS_TABS: Array<{ id: SettingsTabId; label: string; icon: React.React
     id: 'sound',
     label: 'Sound & Audio',
     icon: <><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /><path d="M19.07 4.93a10 10 0 0 1 0 14.14" /></>,
+  },
+  {
+    id: 'wellness',
+    label: 'Wellness & Breaks',
+    icon: <><path d="M12 21c-4.5-3-8-6.4-8-10.5A4.5 4.5 0 0 1 12 7.2a4.5 4.5 0 0 1 8 3.3c0 4.1-3.5 7.5-8 10.5Z" /></>,
   },
   {
     id: 'privacy',
@@ -276,6 +289,7 @@ const TAB_LABEL_KEYS: Record<SettingsTabId, string> = {
   appearance: 'ui.tabAppearance',
   island: 'ui.tabIsland',
   sound: 'ui.tabSound',
+  wellness: 'ui.tabWellness',
   privacy: 'ui.tabPrivacy',
   rules: 'ui.tabRules',
   activity: 'ui.tabActivity',
@@ -296,6 +310,7 @@ const SETTINGS_SEARCH_ENTRIES: Array<{
   { label: 'Floating island position', labelKey: 'ui.searchIsland', keywords: 'top island position minimize delay', tab: 'island', target: 'settings-island' },
   { label: 'Focus timer and search folders', labelKey: 'ui.searchFocus', keywords: 'pomodoro focus break folders file search extensions filters exclude depth recent', tab: 'island', target: 'settings-island' },
   { label: 'Ambient soundscapes, volume and chimes', labelKey: 'ui.searchSound', keywords: 'audio sound ambient rain brown pink wind cafe volume mute chime bell marimba pop sleep timer preview fade', tab: 'sound', target: 'settings-sound' },
+  { label: 'Wellness breaks, hydration and breathing', labelKey: 'ui.searchWellness', keywords: 'wellness break breathing box 4-7-8 eye rest 20-20-20 hydration water posture stretch goal snooze', tab: 'wellness', target: 'settings-wellness' },
   { label: 'Startup and keyboard shortcuts', labelKey: 'ui.searchStartup', keywords: 'launch login startup hotkey shortcut alt space', tab: 'general', target: 'settings-general' },
   { label: 'Automatic updates', labelKey: 'ui.searchUpdates', keywords: 'update github releases version', tab: 'general', target: 'settings-updates' },
   { label: 'Tracking consent and pause', labelKey: 'ui.searchTracking', keywords: 'privacy tracking opt in pause resume', tab: 'privacy', target: 'settings-privacy' },
@@ -492,6 +507,28 @@ export const SettingsApp: React.FC = () => {
       active = false;
     };
   }, [summaryDays, locale]);
+
+  const [wellnessStats, setWellnessStats] = useState<WellnessDailyStats>({
+    day: '',
+    breaksTaken: 0,
+    hydrationGlasses: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    void window.deskSprout.wellness.getToday().then((stats) => {
+      if (active) setWellnessStats(stats);
+    }).catch(() => {
+      // Optional wellness stats remain zeroed if unavailable.
+    });
+    const unsubWellness = window.deskSprout.wellness.onStatsChanged((stats) => {
+      if (active) setWellnessStats(stats);
+    });
+    return () => {
+      active = false;
+      unsubWellness();
+    };
+  }, []);
 
   useEffect(() => {
     if (activeTab !== 'about') return;
@@ -2236,6 +2273,154 @@ export const SettingsApp: React.FC = () => {
             />
             <span className="slider" />
           </label>
+        </div>
+      </section>
+
+      <section className="card" id="settings-wellness" hidden={activeTab !== 'wellness'}>
+        <h2>Wellness &amp; Break Reminders</h2>
+        <p className="muted" style={{ marginTop: -4 }}>
+          Tracked locally in SQLite on this device — zero external sync.
+        </p>
+
+        <div className="row" style={{ alignItems: 'center' }}>
+          <WellnessGoalRing
+            stats={wellnessStats}
+            breaksGoal={settings.dailyBreaksGoal}
+            hydrationGoal={settings.dailyHydrationGoal}
+            size={62}
+          />
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={() => void window.deskSprout.wellness.logBreak().then(setWellnessStats)}
+            >
+              +1 Break
+            </button>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={() => void window.deskSprout.wellness.logHydration().then(setWellnessStats)}
+            >
+              +1 Water
+            </button>
+          </div>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Daily breaks goal</strong>
+            <p className="muted">Target breaks to take each day.</p>
+          </div>
+          <input
+            type="number"
+            className="text-input"
+            aria-label="Daily breaks goal"
+            style={{ width: 80 }}
+            min={1}
+            max={30}
+            value={settings.dailyBreaksGoal}
+            onChange={(e) => void update({ dailyBreaksGoal: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Daily hydration goal (glasses)</strong>
+            <p className="muted">Target glasses of water each day.</p>
+          </div>
+          <input
+            type="number"
+            className="text-input"
+            aria-label="Daily hydration goal"
+            style={{ width: 80 }}
+            min={1}
+            max={30}
+            value={settings.dailyHydrationGoal}
+            onChange={(e) => void update({ dailyHydrationGoal: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Breathing companion</strong>
+            <p className="muted">Animated SVG ring shown inside break bubbles.</p>
+          </div>
+          <select
+            className="text-input"
+            aria-label="Breathing companion pattern"
+            style={{ width: 175 }}
+            value={settings.breathingPattern}
+            onChange={(e) => void update({ breathingPattern: e.target.value as BreathingPattern })}
+          >
+            {BREATHING_PATTERNS.map((pattern) => (
+              <option key={pattern} value={pattern}>
+                {pattern === 'box'
+                  ? 'Box Breathing (4-4-4-4)'
+                  : pattern === '4-7-8'
+                    ? '4-7-8 Breathing'
+                    : 'Off'}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="chip-group">
+          <span className="group-label">Reminder presets</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 6 }}>
+            {(WELLNESS_PRESET_KEYS as readonly WellnessPresetKey[]).map((key) => {
+              const preset = settings.wellnessPresets?.[key] ?? DEFAULT_WELLNESS_PRESETS[key];
+              const meta: Record<WellnessPresetKey, { title: string; desc: string }> = {
+                eyeRest: { title: '20-20-20 Eye Rest', desc: 'Look 20 ft away for 20s to relax eyes.' },
+                hydration: { title: 'Hydration', desc: 'Gentle sip-of-water reminder.' },
+                posture: { title: 'Posture', desc: 'Unclench shoulders and sit tall.' },
+                deskStretch: { title: 'Desk Stretch', desc: 'Illustrated neck, shoulder & wrist stretches.' },
+              };
+              return (
+                <div key={key} className="row" style={{ padding: '6px 0' }}>
+                  <div>
+                    <strong>{meta[key].title}</strong>
+                    <p className="muted">{meta[key].desc}</p>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <input
+                      type="number"
+                      className="text-input"
+                      aria-label={`${meta[key].title} interval minutes`}
+                      style={{ width: 72 }}
+                      min={5}
+                      max={240}
+                      value={preset.intervalMinutes}
+                      onChange={(e) =>
+                        void update({
+                          wellnessPresets: {
+                            ...settings.wellnessPresets,
+                            [key]: { ...preset, intervalMinutes: Number(e.target.value) },
+                          },
+                        })
+                      }
+                    />
+                    <span className="muted" style={{ fontSize: 12 }}>min</span>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        checked={preset.enabled}
+                        onChange={(e) =>
+                          void update({
+                            wellnessPresets: {
+                              ...settings.wellnessPresets,
+                              [key]: { ...preset, enabled: e.target.checked },
+                            },
+                          })
+                        }
+                      />
+                      <span className="slider" />
+                    </label>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
 

@@ -8,6 +8,7 @@ import {
   AnimationState,
   AppearancePack,
   AppSettings,
+  BreakReminderKind,
   CategoryOverrides,
   ChimeEvent,
   COMMUNITY_LINKS,
@@ -28,6 +29,7 @@ import {
   ResourceDiagnostics,
   ThemeId,
   UpdaterState,
+  WellnessDailyStats,
 } from '../shared/types';
 import { detectHotkeyConflicts, normalizeHotkeyAccelerator, validateAppearancePack, validateRules } from '../shared/validation';
 import { translate } from '../shared/i18n';
@@ -89,6 +91,8 @@ let petDragging = false;
 let hiddenByFullscreen = false;
 let walkPhase: PetState['walkPhase'] = 'none';
 let activeTodoReminderId: number | null = null;
+let activeBreakKind: BreakReminderKind | null = null;
+let activeBreakRuleId: string | null = null;
 let walkTimer: NodeJS.Timeout | null = null;
 let walkInterval: NodeJS.Timeout | null = null;
 let todoCheckTimer: NodeJS.Timeout | null = null;
@@ -523,7 +527,10 @@ function startPausePomodoro(): PomodoroState {
       triggerWalkReminder(
         translate(locale, wasFocus ? 'ui.focusDone' : 'ui.breakFinished'),
         wasFocus ? 'stretch' : 'happy',
-        5500
+        wasFocus ? 25000 : 5500,
+        null,
+        wasFocus ? 'pomodoro-break' : null,
+        null
       );
       const sessionResult = wasFocus
         ? activityDb?.recordPomodoroFocusSession(pomodoroState.totalSeconds)
@@ -692,6 +699,12 @@ function buildPetState(): PetState {
     pomodoroRunning: pomodoroState.running,
     pomodoroMode: pomodoroState.mode,
     isSystemIdle: lastCategory === 'idle',
+    activeBreakKind,
+    activeBreakRuleId,
+    breathingPattern: s.breathingPattern,
+    wellnessStats: getWellnessToday(),
+    dailyBreaksGoal: s.dailyBreaksGoal,
+    dailyHydrationGoal: s.dailyHydrationGoal,
   };
 }
 
@@ -751,6 +764,58 @@ function broadcastUpdaterState(state: UpdaterState): void {
   }
 }
 
+function resolveBreakKind(ruleId: string): BreakReminderKind | null {
+  if (ruleId === 'take-a-break') return 'stretch';
+  if (ruleId === 'eye-rest-reminder') return 'eye-rest';
+  if (ruleId === 'hydration-reminder') return 'hydration';
+  if (ruleId === 'posture-reminder') return 'posture';
+  return null;
+}
+
+function getWellnessToday(): WellnessDailyStats {
+  return activityDb?.getWellnessStats() ?? {
+    day: new Date().toISOString().slice(0, 10),
+    breaksTaken: 0,
+    hydrationGlasses: 0,
+  };
+}
+
+function broadcastWellnessStats(stats: WellnessDailyStats): void {
+  for (const win of [petWindow, islandWindow, settingsWindow]) {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('wellness:statsChanged', stats);
+    }
+  }
+}
+
+function maybeCelebrateWellnessGoal(before: WellnessDailyStats, after: WellnessDailyStats): void {
+  const s = store.get();
+  const wasDone = before.breaksTaken >= s.dailyBreaksGoal && before.hydrationGlasses >= s.dailyHydrationGoal;
+  const isNowDone = after.breaksTaken >= s.dailyBreaksGoal && after.hydrationGlasses >= s.dailyHydrationGoal;
+  if (!wasDone && isNowDone) {
+    clearBriefExpressionTimer();
+    currentAnimation = 'celebrate';
+    showBubble('Daily wellness goal complete! Nice work!', STATUS_BUBBLE_MS, 'idle');
+    broadcastPetState();
+  }
+}
+
+function dismissActiveBreak(): void {
+  activeBreakKind = null;
+  activeBreakRuleId = null;
+  currentBubbleText = null;
+  clearBubbleTimer();
+  if (walkPhase !== 'none') {
+    stopWalkAnimation();
+    if (store.get().hideUntilReminder && petWindow && !petWindow.isDestroyed()) {
+      petWindow.hide();
+      petVisible = false;
+    }
+  }
+  currentAnimation = 'idle';
+  broadcastPetState();
+}
+
 function stopWalkAnimation(): void {
   if (walkInterval) {
     clearInterval(walkInterval);
@@ -762,6 +827,8 @@ function stopWalkAnimation(): void {
   }
   walkPhase = 'none';
   activeTodoReminderId = null;
+  activeBreakKind = null;
+  activeBreakRuleId = null;
 }
 
 function ensurePetWindow(): BrowserWindow {
@@ -952,7 +1019,9 @@ function triggerWalkReminder(
   text: string,
   animation: PetState['animation'],
   stayMs = 4500,
-  todoReminderId: number | null = null
+  todoReminderId: number | null = null,
+  breakKind: BreakReminderKind | null = null,
+  breakRuleId: string | null = null
 ): void {
   const win = ensurePetWindow();
   stopWalkAnimation();
@@ -967,6 +1036,8 @@ function triggerWalkReminder(
   currentAnimation = animation;
   currentBubbleText = text;
   activeTodoReminderId = todoReminderId;
+  activeBreakKind = breakKind;
+  activeBreakRuleId = breakRuleId;
   walkPhase = 'in';
   petVisible = true;
   win.setPosition(startX, y, false);
@@ -984,6 +1055,8 @@ function triggerWalkReminder(
         walkPhase = 'none';
         currentBubbleText = null;
         activeTodoReminderId = null;
+        activeBreakKind = null;
+        activeBreakRuleId = null;
         currentAnimation = 'idle';
         if (store.get().hideUntilReminder) {
           win.hide();
@@ -1059,6 +1132,8 @@ function showBubble(text: string | null, durationMs: number, settleAnimation?: P
   bubbleTimer = setTimeout(() => {
     bubbleTimer = null;
     currentBubbleText = null;
+    activeBreakKind = null;
+    activeBreakRuleId = null;
     if (settleAnimation) {
       currentAnimation = settleAnimation;
     }
@@ -1128,10 +1203,21 @@ function handleObservation(observation: ActivityObservation): void {
     const say = reaction.sayKey
       ? translate(s.locale, reaction.sayKey)
       : reaction.say ?? '';
+    const breakKind = resolveBreakKind(reaction.ruleId);
+    const bubbleDuration = breakKind ? 25000 : REACTION_BUBBLE_MS;
     if (s.hideUntilReminder || !petVisible) {
-      triggerWalkReminder(s.muted ? '' : say, reaction.animation, REACTION_BUBBLE_MS);
+      triggerWalkReminder(
+        s.muted ? '' : say,
+        reaction.animation,
+        bubbleDuration,
+        null,
+        breakKind,
+        breakKind ? reaction.ruleId : null
+      );
       return;
     }
+    activeBreakKind = breakKind;
+    activeBreakRuleId = breakKind ? reaction.ruleId : null;
     currentAnimation = reaction.animation;
     if (s.muted) {
       clearBubbleTimer();
@@ -1793,6 +1879,32 @@ async function initApp(): Promise<void> {
       fileSearchCacheEntries: fileSearch?.getCacheCount() ?? 0,
       appMemoryBytes: app.getAppMetrics().reduce((total, metric) => total + metric.memory.workingSetSize * 1024, 0),
     }),
+    getWellnessToday: () => getWellnessToday(),
+    logWellnessBreak: () => {
+      const before = getWellnessToday();
+      const after = activityDb?.incrementBreaksTaken(1) ?? before;
+      dismissActiveBreak();
+      broadcastWellnessStats(after);
+      maybeCelebrateWellnessGoal(before, after);
+      return after;
+    },
+    logWellnessHydration: () => {
+      const before = getWellnessToday();
+      const after = activityDb?.incrementHydrationGlasses(1) ?? before;
+      broadcastWellnessStats(after);
+      broadcastPetState();
+      maybeCelebrateWellnessGoal(before, after);
+      return after;
+    },
+    snoozeBreak: (ruleId: string | null) => {
+      if (ruleId) {
+        ruleEngine?.snoozeRule(ruleId, 5 * 60 * 1000);
+      }
+      dismissActiveBreak();
+    },
+    skipBreak: () => {
+      dismissActiveBreak();
+    },
     getContributors: () => loadContributors(),
     openExternalLink: (key: ExternalLinkKey) => {
       void shell.openExternal(COMMUNITY_LINKS[key]);

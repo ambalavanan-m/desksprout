@@ -17,7 +17,7 @@ export interface RuleEngineOptions {
   rules?: ReactionRule[];
   initialCooldowns?: Record<string, number>;
   getSettings?: () => Pick<AppSettings, 'longSessionMinutes' | 'breakReminderMinutes'> &
-    Partial<Pick<AppSettings, 'reactionCategories'>>;
+    Partial<Pick<AppSettings, 'reactionCategories' | 'wellnessPresets'>>;
   isFocusActive?: () => boolean;
 }
 
@@ -91,8 +91,9 @@ export class RuleEngine {
   private readonly lastTriggeredAt = new Map<string, number>();
   private readonly sayRotationIndex = new Map<string, number>();
   private readonly getSettings?: () => Pick<AppSettings, 'longSessionMinutes' | 'breakReminderMinutes'> &
-    Partial<Pick<AppSettings, 'reactionCategories'>>;
+    Partial<Pick<AppSettings, 'reactionCategories' | 'wellnessPresets'>>;
   private readonly isFocusActive?: () => boolean;
+  private readonly snoozedUntil = new Map<string, number>();
 
   private currentCategory: ActivityCategory | null = null;
   private categoryStartedAt: number | null = null;
@@ -147,6 +148,16 @@ export class RuleEngine {
   }
 
   /**
+   * Snoozes a specific rule so it stays suppressed for `delayMs` and can
+   * re-trigger immediately once that snooze expires (even if normally on a longer cooldown).
+   */
+  public snoozeRule(ruleId: string, delayMs: number, now: number = Date.now()): void {
+    if (!ruleId || !Number.isFinite(delayMs) || delayMs <= 0) return;
+    this.snoozedUntil.set(ruleId, now + delayMs);
+    this.lastTriggeredAt.delete(ruleId);
+  }
+
+  /**
    * Resolves a rule's message text (single string or rotating array entry).
    */
   public pickSayMessage(rule: ReactionRule): string | undefined {
@@ -193,25 +204,32 @@ export class RuleEngine {
 
     for (const rule of this.rules) {
       if (rule.enabled === false) continue;
+      if (!this.isPresetEnabled(rule)) continue;
       if (!this.matchesCategory(rule, category)) continue;
       if (focusActive && rule.when.duringFocus === false) continue;
       if (!isWithinScheduleWindow(timestamp, rule.when.days, rule.when.hours)) continue;
 
-      const trigger = resolveRuleTrigger(rule);
-      if (trigger === 'return-from-idle') {
-        if (!returnedFromIdle) continue;
-      } else if (trigger === 'category-change') {
-        if (!categoryChanged) continue;
-        const requiredMs = this.resolveThresholdMinutes(rule) * MS_PER_MINUTE;
-        const elapsedMs = rule.when.category === 'any' ? activeElapsedMs : categoryElapsedMs;
-        if (elapsedMs < requiredMs) continue;
+      const snoozeExpiry = this.snoozedUntil.get(rule.id);
+      if (snoozeExpiry !== undefined) {
+        if (timestamp < snoozeExpiry) continue;
+        this.snoozedUntil.delete(rule.id);
       } else {
-        const requiredMs = this.resolveThresholdMinutes(rule) * MS_PER_MINUTE;
-        const elapsedMs = rule.when.category === 'any' ? activeElapsedMs : categoryElapsedMs;
-        if (elapsedMs < requiredMs) continue;
-      }
+        const trigger = resolveRuleTrigger(rule);
+        if (trigger === 'return-from-idle') {
+          if (!returnedFromIdle) continue;
+        } else if (trigger === 'category-change') {
+          if (!categoryChanged) continue;
+          const requiredMs = this.resolveThresholdMinutes(rule) * MS_PER_MINUTE;
+          const elapsedMs = rule.when.category === 'any' ? activeElapsedMs : categoryElapsedMs;
+          if (elapsedMs < requiredMs) continue;
+        } else {
+          const requiredMs = this.resolveThresholdMinutes(rule) * MS_PER_MINUTE;
+          const elapsedMs = rule.when.category === 'any' ? activeElapsedMs : categoryElapsedMs;
+          if (elapsedMs < requiredMs) continue;
+        }
 
-      if (this.isOnCooldown(rule, timestamp)) continue;
+        if (this.isOnCooldown(rule, timestamp)) continue;
+      }
 
       this.lastTriggeredAt.set(rule.id, timestamp);
       const pickedSay = this.pickSayMessage(rule);
@@ -234,13 +252,38 @@ export class RuleEngine {
     return rule.when.category === category;
   }
 
+  private isPresetEnabled(rule: ReactionRule): boolean {
+    const presets = this.getSettings?.().wellnessPresets;
+    if (!presets) return true;
+    if (rule.id === 'eye-rest-reminder') return presets.eyeRest.enabled;
+    if (rule.id === 'hydration-reminder') return presets.hydration.enabled;
+    if (rule.id === 'posture-reminder') return presets.posture.enabled;
+    if (rule.id === 'take-a-break') return presets.deskStretch.enabled;
+    return true;
+  }
+
   private resolveThresholdMinutes(rule: ReactionRule): number {
     const settings = this.getSettings?.();
     if (!settings) {
       return rule.when.minutes;
     }
-    if (rule.id === 'take-a-break' && settings.longSessionMinutes > 0) {
-      return settings.longSessionMinutes;
+    const presets = settings.wellnessPresets;
+    if (rule.id === 'eye-rest-reminder' && presets && presets.eyeRest.intervalMinutes > 0) {
+      return presets.eyeRest.intervalMinutes;
+    }
+    if (rule.id === 'hydration-reminder' && presets && presets.hydration.intervalMinutes > 0) {
+      return presets.hydration.intervalMinutes;
+    }
+    if (rule.id === 'posture-reminder' && presets && presets.posture.intervalMinutes > 0) {
+      return presets.posture.intervalMinutes;
+    }
+    if (rule.id === 'take-a-break') {
+      if (presets && presets.deskStretch.intervalMinutes > 0) {
+        return presets.deskStretch.intervalMinutes;
+      }
+      if (settings.longSessionMinutes > 0) {
+        return settings.longSessionMinutes;
+      }
     }
     if (rule.id === 'sleepy-idle' && settings.breakReminderMinutes > 0) {
       return settings.breakReminderMinutes;

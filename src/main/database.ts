@@ -10,6 +10,7 @@ import {
   TodoRecurrence,
   TodoSnooze,
   UncategorizedCountEntry,
+  WellnessDailyStats,
 } from '../shared/types';
 
 export interface ActivityDatabaseOptions {
@@ -126,6 +127,12 @@ export class ActivityDatabase {
         focus_sessions_since_long_break INTEGER NOT NULL DEFAULT 0
       );
       INSERT OR IGNORE INTO pomodoro_cycle (id, focus_sessions_since_long_break) VALUES (1, 0);
+
+      CREATE TABLE IF NOT EXISTS wellness_daily (
+        day TEXT PRIMARY KEY,
+        breaks_taken INTEGER NOT NULL DEFAULT 0,
+        hydration_glasses INTEGER NOT NULL DEFAULT 0
+      );
     `);
     const todoColumns = new Set(
       this.db
@@ -279,6 +286,60 @@ export class ActivityDatabase {
     const count = stmt.step() ? Number(stmt.getAsObject().completed_sessions ?? 0) : 0;
     stmt.free();
     return Number.isFinite(count) ? count : 0;
+  }
+
+  public getWellnessStats(day: string = formatLocalDay()): WellnessDailyStats {
+    if (!this.db) {
+      return { day, breaksTaken: 0, hydrationGlasses: 0 };
+    }
+    const stmt = this.db.prepare(
+      `SELECT breaks_taken, hydration_glasses FROM wellness_daily WHERE day = ?`
+    );
+    stmt.bind([day]);
+    let breaksTaken = 0;
+    let hydrationGlasses = 0;
+    if (stmt.step()) {
+      const row = stmt.getAsObject() as { breaks_taken?: unknown; hydration_glasses?: unknown };
+      breaksTaken = typeof row.breaks_taken === 'number' && Number.isFinite(row.breaks_taken) ? row.breaks_taken : 0;
+      hydrationGlasses =
+        typeof row.hydration_glasses === 'number' && Number.isFinite(row.hydration_glasses)
+          ? row.hydration_glasses
+          : 0;
+    }
+    stmt.free();
+    return { day, breaksTaken, hydrationGlasses };
+  }
+
+  public incrementBreaksTaken(delta = 1, day: string = formatLocalDay()): WellnessDailyStats {
+    if (!this.db) {
+      return { day, breaksTaken: 0, hydrationGlasses: 0 };
+    }
+    const safeDelta = Math.max(1, Math.round(delta));
+    this.db.run(
+      `INSERT INTO wellness_daily (day, breaks_taken, hydration_glasses)
+       VALUES (?, ?, 0)
+       ON CONFLICT(day) DO UPDATE SET breaks_taken = breaks_taken + excluded.breaks_taken`,
+      [day, safeDelta]
+    );
+    this.dirty = true;
+    this.flush();
+    return this.getWellnessStats(day);
+  }
+
+  public incrementHydrationGlasses(delta = 1, day: string = formatLocalDay()): WellnessDailyStats {
+    if (!this.db) {
+      return { day, breaksTaken: 0, hydrationGlasses: 0 };
+    }
+    const safeDelta = Math.max(1, Math.round(delta));
+    this.db.run(
+      `INSERT INTO wellness_daily (day, breaks_taken, hydration_glasses)
+       VALUES (?, 0, ?)
+       ON CONFLICT(day) DO UPDATE SET hydration_glasses = hydration_glasses + excluded.hydration_glasses`,
+      [day, safeDelta]
+    );
+    this.dirty = true;
+    this.flush();
+    return this.getWellnessStats(day);
   }
 
   public setReactionCooldown(ruleId: string, triggeredAtMs: number): void {
@@ -596,6 +657,7 @@ export class ActivityDatabase {
     this.db.run(`DELETE FROM daily_summary`);
     this.db.run(`DELETE FROM uncategorized_counts`);
     this.db.run(`DELETE FROM pomodoro_daily`);
+    this.db.run(`DELETE FROM wellness_daily`);
     this.db.run(`DELETE FROM reaction_log`);
     this.db.run(`UPDATE pomodoro_cycle SET focus_sessions_since_long_break = 0 WHERE id = 1`);
     this.dirty = true;

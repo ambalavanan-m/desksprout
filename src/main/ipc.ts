@@ -23,6 +23,7 @@ import {
   TodoSnooze,
   UncategorizedCountEntry,
   UpdaterState,
+  WellnessDailyStats,
 } from '../shared/types';
 import { sanitizeSettingsPatch } from '../shared/validation';
 
@@ -92,6 +93,11 @@ export interface IpcHandlersDeps {
   dismissUncategorized: (processName: string) => boolean;
   getDefaultExclusions: () => string[];
   getResourceDiagnostics: () => ResourceDiagnostics;
+  getWellnessToday: () => WellnessDailyStats;
+  logWellnessBreak: () => WellnessDailyStats;
+  logWellnessHydration: () => WellnessDailyStats;
+  snoozeBreak: (ruleId: string | null) => void;
+  skipBreak: () => void;
   getContributors: () => Contributor[];
   openExternalLink: (key: ExternalLinkKey) => void;
 }
@@ -374,6 +380,16 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   });
 
   ipcMain.handle('diagnostics:getResources', () => deps.getResourceDiagnostics());
+
+  ipcMain.handle('wellness:getToday', () => deps.getWellnessToday());
+  ipcMain.handle('wellness:logBreak', () => deps.logWellnessBreak());
+  ipcMain.handle('wellness:logHydration', () => deps.logWellnessHydration());
+  ipcMain.handle('wellness:snoozeBreak', (_event, ruleId: unknown) => {
+    deps.snoozeBreak(typeof ruleId === 'string' && ruleId.length > 0 ? ruleId : null);
+  });
+  ipcMain.handle('wellness:skipBreak', () => {
+    deps.skipBreak();
+  });
 
   ipcMain.handle('contributors:get', () => {
     return deps.getContributors();

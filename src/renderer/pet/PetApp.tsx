@@ -58,6 +58,12 @@ const INITIAL_STATE: PetState = {
   pomodoroRunning: false,
   pomodoroMode: 'focus',
   isSystemIdle: false,
+  activeBreakKind: null,
+  activeBreakRuleId: null,
+  breathingPattern: 'box',
+  wellnessStats: { day: '', breaksTaken: 0, hydrationGlasses: 0 },
+  dailyBreaksGoal: 6,
+  dailyHydrationGoal: 8,
 };
 
 export const PetApp: React.FC = () => {
@@ -367,6 +373,13 @@ export const PetApp: React.FC = () => {
           muted={petState.muted}
           todoReminder={petState.activeTodoReminderId !== null}
           onSnooze={(duration) => void handleSnoozeTodo(duration)}
+          breakKind={petState.activeBreakKind}
+          breathingPattern={petState.breathingPattern}
+          reducedMotion={petState.reducedMotion}
+          onLogBreak={() => void window.deskSprout.wellness.logBreak()}
+          onLogHydration={() => void window.deskSprout.wellness.logHydration()}
+          onSnoozeBreak={() => void window.deskSprout.wellness.snoozeBreak(petState.activeBreakRuleId)}
+          onSkipBreak={() => void window.deskSprout.wellness.skipBreak()}
           onMouseEnter={enterInteractive}
           onMouseLeave={leaveInteractive}
         />
