@@ -12,7 +12,10 @@ export const HumanAvatarSvg: React.FC<HumanAvatarSvgProps> = ({
   variant,
   config,
 }) => {
-  const { skinTone, hairStyle, hairColor, outfitColor, accessory } = config;
+  const {
+    skinTone, hairStyle, hairColor, outfitColor, accessory, eyeShape, eyeColor,
+    facialHair, outfitStyle, glassesFrame, blushIntensity, freckles, mole,
+  } = config;
   const showZzz = animation === 'sleepy' || animation === 'yawn' || animation === 'low-battery';
   const showGlasses =
     accessory === 'glasses' || animation === 'glasses' || animation === 'coding';
@@ -29,10 +32,12 @@ export const HumanAvatarSvg: React.FC<HumanAvatarSvgProps> = ({
       aria-label={variant === 'female' ? 'Female avatar pet' : 'Male avatar pet'}
     >
       <g className="sprout-character">
-        {/* Back hair layer for long / bob / bun */}
-        {hairStyle === 'long' && (
+        {/* Back hair layer */}
+        {(hairStyle === 'long' || hairStyle === 'ponytail') && (
           <path
-            d="M40 60 C36 86 38 106 44 114 L96 114 C102 106 104 86 100 60 Z"
+            d={hairStyle === 'ponytail'
+              ? 'M92 39 C112 35 113 61 104 83 C100 71 96 61 88 56 Z M40 60 C36 86 38 106 44 114 L96 114 C102 106 104 86 100 60 Z'
+              : 'M40 60 C36 86 38 106 44 114 L96 114 C102 106 104 86 100 60 Z'}
             fill={hairColor}
           />
         )}
@@ -42,8 +47,16 @@ export const HumanAvatarSvg: React.FC<HumanAvatarSvgProps> = ({
             fill={hairColor}
           />
         )}
-        {hairStyle === 'bun' && (
-          <circle cx="70" cy="24" r="13" fill={hairColor} />
+        {(hairStyle === 'bun' || hairStyle === 'afro') && (
+          hairStyle === 'bun'
+            ? <circle cx="70" cy="24" r="13" fill={hairColor} />
+            : <path d="M41 54 C36 41 41 24 53 24 C56 14 67 15 71 19 C80 13 91 19 91 26 C103 29 104 43 98 55 C90 47 82 43 70 44 C58 43 49 47 41 54 Z" fill={hairColor} />
+        )}
+        {hairStyle === 'braids' && (
+          <>
+            <path d="M44 57 C36 70 44 79 39 91 C34 103 43 109 47 101 C43 94 52 88 46 79 C52 70 48 63 44 57 Z" fill={hairColor} />
+            <path d="M96 57 C104 70 96 79 101 91 C106 103 97 109 93 101 C97 94 88 88 94 79 C88 70 92 63 96 57 Z" fill={hairColor} />
+          </>
         )}
 
         {/* Torso / Outfit */}
@@ -57,6 +70,21 @@ export const HumanAvatarSvg: React.FC<HumanAvatarSvgProps> = ({
           stroke="rgba(0,0,0,0.25)"
           strokeWidth="2"
         />
+        {outfitStyle === 'hoodie' && (
+          <>
+            <path d="M55 92 Q70 112 85 92" fill="none" stroke="rgba(15,23,42,0.28)" strokeWidth="3" />
+            <path d="M65 98 L64 112 M75 98 L76 112" stroke="rgba(255,255,255,0.75)" strokeWidth="1.5" />
+          </>
+        )}
+        {outfitStyle === 'sweater' && (
+          <path d="M43 108 H97 M43 113 H97" stroke="rgba(255,255,255,0.36)" strokeWidth="1.5" />
+        )}
+        {outfitStyle === 'blazer' && (
+          <>
+            <path d="M60 91 L67 103 L60 109 L54 94 M80 91 L73 103 L80 109 L86 94" fill="rgba(255,255,255,0.2)" stroke="rgba(15,23,42,0.32)" strokeWidth="1.5" />
+            <circle cx="70" cy="108" r="1.5" fill="rgba(15,23,42,0.5)" />
+          </>
+        )}
         {/* Collar accent */}
         <path
           d="M60 90 Q70 100 80 90"
@@ -113,8 +141,8 @@ export const HumanAvatarSvg: React.FC<HumanAvatarSvgProps> = ({
         />
 
         {/* Blush */}
-        <ellipse cx="54" cy="68" rx="5" ry="2.8" fill="#fb7185" opacity={variant === 'female' ? 0.52 : 0.28} />
-        <ellipse cx="86" cy="68" rx="5" ry="2.8" fill="#fb7185" opacity={variant === 'female' ? 0.52 : 0.28} />
+        <ellipse cx="54" cy="68" rx="5" ry="2.8" fill="#fb7185" opacity={blushIntensity * (variant === 'female' ? 0.72 : 0.58)} />
+        <ellipse cx="86" cy="68" rx="5" ry="2.8" fill="#fb7185" opacity={blushIntensity * (variant === 'female' ? 0.72 : 0.58)} />
 
         {/* Front Hair Styles */}
         {hairStyle === 'short' && (
@@ -145,6 +173,15 @@ export const HumanAvatarSvg: React.FC<HumanAvatarSvgProps> = ({
             fill={hairColor}
           />
         )}
+        {hairStyle === 'ponytail' && (
+          <path d="M42 56 C41 34 55 27 70 27 C85 27 99 34 98 56 C90 46 81 42 70 45 C58 42 49 46 42 56 Z" fill={hairColor} />
+        )}
+        {hairStyle === 'buzz' && (
+          <path d="M45 51 C45 35 56 29 70 29 C84 29 95 35 95 51 C84 43 56 43 45 51 Z" fill={hairColor} />
+        )}
+        {hairStyle === 'braids' && (
+          <path d="M42 56 C41 34 55 27 70 27 C85 27 99 34 98 56 C90 46 81 42 70 45 C58 42 49 46 42 56 Z" fill={hairColor} />
+        )}
 
         {/* Eyes */}
         <g className="sprout-eyes">
@@ -155,8 +192,17 @@ export const HumanAvatarSvg: React.FC<HumanAvatarSvgProps> = ({
             </>
           ) : (
             <>
-              <circle cx="59" cy="60" r="4" fill="#1e293b" />
-              <circle cx="81" cy="60" r="4" fill="#1e293b" />
+              {eyeShape === 'almond' ? (
+                <>
+                  <path d="M53 60 Q59 53 65 60 Q59 67 53 60 Z" fill={eyeColor} />
+                  <path d="M75 60 Q81 53 87 60 Q81 67 75 60 Z" fill={eyeColor} />
+                </>
+              ) : (
+                <>
+                  <ellipse cx="59" cy="60" rx={eyeShape === 'wide' ? 5 : 4} ry={eyeShape === 'wide' ? 5 : 4} fill={eyeColor} />
+                  <ellipse cx="81" cy="60" rx={eyeShape === 'wide' ? 5 : 4} ry={eyeShape === 'wide' ? 5 : 4} fill={eyeColor} />
+                </>
+              )}
               <circle cx="60.4" cy="58.6" r="1.3" fill="#ffffff" />
               <circle cx="82.4" cy="58.6" r="1.3" fill="#ffffff" />
               {variant === 'female' && (
@@ -176,11 +222,32 @@ export const HumanAvatarSvg: React.FC<HumanAvatarSvgProps> = ({
           <path d="M64 73 Q70 77 76 73" stroke="#7c2d12" strokeWidth="2" fill="none" strokeLinecap="round" />
         )}
 
+        {facialHair === 'stubble' && (
+          <g fill={hairColor} opacity="0.5">
+            <circle cx="61" cy="79" r="0.8" /><circle cx="66" cy="81" r="0.8" />
+            <circle cx="72" cy="81" r="0.8" /><circle cx="78" cy="79" r="0.8" />
+          </g>
+        )}
+        {facialHair === 'mustache' && (
+          <path d="M62 77 Q66 74 70 77 Q74 74 78 77 Q75 82 70 79 Q65 82 62 77 Z" fill={hairColor} />
+        )}
+        {facialHair === 'beard' && (
+          <path d="M51 71 Q53 85 70 88 Q87 85 89 71 Q84 77 79 77 Q70 82 61 77 Q56 77 51 71 Z" fill={hairColor} opacity="0.92" />
+        )}
+        {freckles && (
+          <g fill="#8a5638" opacity="0.52">
+            <circle cx="52" cy="67" r="0.75" /><circle cx="56" cy="70" r="0.75" /><circle cx="59" cy="67" r="0.75" />
+            <circle cx="81" cy="67" r="0.75" /><circle cx="84" cy="70" r="0.75" /><circle cx="88" cy="67" r="0.75" />
+          </g>
+        )}
+        {mole && <circle cx="88" cy="73" r="1.1" fill="#70402d" />}
+
         {/* Glasses accessory */}
         {showGlasses && (
           <g fill="rgba(255,255,255,0.18)" stroke="#1e293b" strokeWidth="2.2">
-            <rect x="50" y="53" width="17" height="13" rx="4" />
-            <rect x="73" y="53" width="17" height="13" rx="4" />
+            {glassesFrame === 'round' && <><circle cx="59" cy="59.5" r="8" /><circle cx="81" cy="59.5" r="8" /></>}
+            {glassesFrame === 'square' && <><rect x="50" y="52" width="18" height="15" rx="2" /><rect x="72" y="52" width="18" height="15" rx="2" /></>}
+            {glassesFrame === 'aviator' && <><path d="M50 53 H68 L66 64 Q59 72 52 64 Z" /><path d="M72 53 H90 L88 64 Q81 72 74 64 Z" /></>}
             <line x1="67" y1="59" x2="73" y2="59" />
           </g>
         )}

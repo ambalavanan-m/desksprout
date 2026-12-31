@@ -82,12 +82,26 @@ export const SEASONAL_MOODS = [
 ] as const;
 export type SeasonalMood = (typeof SEASONAL_MOODS)[number];
 
+export const AVATAR_HAIR_STYLES = ['short', 'quiff', 'curly', 'long', 'bob', 'bun', 'ponytail', 'buzz', 'braids', 'afro'] as const;
+export const AVATAR_EYE_SHAPES = ['round', 'almond', 'wide'] as const;
+export const AVATAR_FACIAL_HAIR = ['none', 'stubble', 'beard', 'mustache'] as const;
+export const AVATAR_OUTFIT_STYLES = ['tee', 'hoodie', 'sweater', 'blazer'] as const;
+export const AVATAR_GLASSES_FRAMES = ['round', 'square', 'aviator'] as const;
+
 export interface AvatarConfig {
   skinTone: string;
-  hairStyle: 'short' | 'quiff' | 'curly' | 'long' | 'bob' | 'bun';
+  hairStyle: (typeof AVATAR_HAIR_STYLES)[number];
   hairColor: string;
   outfitColor: string;
   accessory: 'none' | 'glasses' | 'headphones';
+  eyeShape: (typeof AVATAR_EYE_SHAPES)[number];
+  eyeColor: string;
+  facialHair: (typeof AVATAR_FACIAL_HAIR)[number];
+  outfitStyle: (typeof AVATAR_OUTFIT_STYLES)[number];
+  glassesFrame: (typeof AVATAR_GLASSES_FRAMES)[number];
+  blushIntensity: number;
+  freckles: boolean;
+  mole: boolean;
 }
 
 export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
@@ -96,7 +110,17 @@ export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   hairColor: '#2c1e16',
   outfitColor: '#10b981',
   accessory: 'none',
+  eyeShape: 'round',
+  eyeColor: '#1e293b',
+  facialHair: 'none',
+  outfitStyle: 'tee',
+  glassesFrame: 'round',
+  blushIntensity: 0.35,
+  freckles: false,
+  mole: false,
 };
+
+export const AVATAR_PRESET_SLOTS = 6;
 
 export const STICKER_PACKS = ['botanical', 'cozy', 'sparkle', 'none'] as const;
 
@@ -304,6 +328,7 @@ export interface AppSettings {
   autoStartNextPhase: boolean;
   dailyFocusGoalMinutes: number;
   avatarConfig: AvatarConfig;
+  avatarPresets: Array<AvatarConfig | null>;
   cozyAccessories: CozyAccessory[];
   cozyAccessoryColors: Partial<Record<CozyAccessory, string>>;
   seasonalMood: SeasonalMood;
@@ -351,6 +376,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoStartNextPhase: false,
   dailyFocusGoalMinutes: 120,
   avatarConfig: DEFAULT_AVATAR_CONFIG,
+  avatarPresets: Array.from({ length: AVATAR_PRESET_SLOTS }, () => null),
   cozyAccessories: [],
   cozyAccessoryColors: {},
   seasonalMood: 'off',
