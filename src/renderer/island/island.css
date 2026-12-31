@@ -219,6 +219,59 @@ body,
   margin-left: auto;
 }
 
+.island-action-btn.is-muted {
+  color: var(--text-muted);
+  opacity: 0.72;
+}
+
+.island-ambient-bar {
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.island-ambient-select {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--text);
+  padding: 5px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.island-ambient-select:focus-visible,
+.island-ambient-mute:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.island-ambient-mute {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  background: var(--surface-alt);
+  color: var(--accent-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.island-ambient-mute.is-muted {
+  color: var(--text-muted);
+}
+
 .island-update-bar {
   display: flex;
   align-items: center;

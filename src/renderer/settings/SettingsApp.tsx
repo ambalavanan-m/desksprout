@@ -1,11 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ACTIVITY_CATEGORIES,
+  AMBIENT_SLEEP_TIMERS,
+  AMBIENT_SOUNDS,
+  AmbientSleepTimer,
+  AmbientSound,
   ANIMATION_STATES,
   AnimationState,
   AppSettings,
   AvatarConfig,
   AVATAR_PRESET_SLOTS,
+  CHIME_STYLES,
+  ChimeStyle,
   COMMUNITY_LINKS,
   Contributor,
   DailySummaryEntry,
@@ -29,6 +35,12 @@ import { PetCharacter } from '../pet/pets/PetCharacter';
 import { CategoriesPanel, CATEGORY_LABELS } from './CategoriesPanel';
 import { HotkeysPanel } from './HotkeysPanel';
 import { RulesPanel } from './RulesPanel';
+import {
+  AMBIENT_SOUND_LABELS,
+  CHIME_STYLE_LABELS,
+  SLEEP_TIMER_LABELS,
+  previewChime,
+} from '../shared/audioEngine';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
 import { normalizeLocale, translate } from '../../shared/i18n';
@@ -210,6 +222,7 @@ type SettingsTabId =
   | 'general'
   | 'appearance'
   | 'island'
+  | 'sound'
   | 'privacy'
   | 'rules'
   | 'activity'
@@ -230,6 +243,11 @@ const SETTINGS_TABS: Array<{ id: SettingsTabId; label: string; icon: React.React
     id: 'island',
     label: 'Floating Island',
     icon: <><rect x="3" y="6" width="18" height="12" rx="5" /><path d="M8 12h8" /></>,
+  },
+  {
+    id: 'sound',
+    label: 'Sound & Audio',
+    icon: <><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /><path d="M19.07 4.93a10 10 0 0 1 0 14.14" /></>,
   },
   {
     id: 'privacy',
@@ -257,6 +275,7 @@ const TAB_LABEL_KEYS: Record<SettingsTabId, string> = {
   general: 'ui.tabGeneral',
   appearance: 'ui.tabAppearance',
   island: 'ui.tabIsland',
+  sound: 'ui.tabSound',
   privacy: 'ui.tabPrivacy',
   rules: 'ui.tabRules',
   activity: 'ui.tabActivity',
@@ -276,6 +295,7 @@ const SETTINGS_SEARCH_ENTRIES: Array<{
   { label: 'Pet size, mute and visibility', labelKey: 'ui.searchPetOptions', keywords: 'scale size speech mute hide reminder walk opacity hover lock ghost click-through snap edge fullscreen roam patrol bounds monitor reset', tab: 'appearance', target: 'settings-pet' },
   { label: 'Floating island position', labelKey: 'ui.searchIsland', keywords: 'top island position minimize delay', tab: 'island', target: 'settings-island' },
   { label: 'Focus timer and search folders', labelKey: 'ui.searchFocus', keywords: 'pomodoro focus break folders file search extensions filters exclude depth recent', tab: 'island', target: 'settings-island' },
+  { label: 'Ambient soundscapes, volume and chimes', labelKey: 'ui.searchSound', keywords: 'audio sound ambient rain brown pink wind cafe volume mute chime bell marimba pop sleep timer preview fade', tab: 'sound', target: 'settings-sound' },
   { label: 'Startup and keyboard shortcuts', labelKey: 'ui.searchStartup', keywords: 'launch login startup hotkey shortcut alt space', tab: 'general', target: 'settings-general' },
   { label: 'Automatic updates', labelKey: 'ui.searchUpdates', keywords: 'update github releases version', tab: 'general', target: 'settings-updates' },
   { label: 'Tracking consent and pause', labelKey: 'ui.searchTracking', keywords: 'privacy tracking opt in pause resume', tab: 'privacy', target: 'settings-privacy' },
@@ -2023,6 +2043,199 @@ export const SettingsApp: React.FC = () => {
             value={settings.fileSearchMaxDepth}
             onChange={(e) => void update({ fileSearchMaxDepth: Number(e.target.value) })}
           />
+        </div>
+      </section>
+
+      <section className="card" id="settings-sound" hidden={activeTab !== 'sound'}>
+        <h2>Sound &amp; Ambient Audio</h2>
+        <p className="muted" style={{ marginTop: -4 }}>
+          100% offline procedural Web Audio synthesis — zero bundled MP3s or network calls.
+        </p>
+
+        <div className="row">
+          <div>
+            <strong>Ambient soundscape</strong>
+            <p className="muted">Choose a synthesized background soundscape.</p>
+          </div>
+          <select
+            className="text-input"
+            aria-label="Ambient soundscape"
+            style={{ width: 170 }}
+            value={settings.ambientSound}
+            onChange={(e) => void update({ ambientSound: e.target.value as AmbientSound })}
+          >
+            {AMBIENT_SOUNDS.map((sound) => (
+              <option key={sound} value={sound}>
+                {AMBIENT_SOUND_LABELS[sound]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Mute ambient sound</strong>
+            <p className="muted">Quickly silence ambient audio without clearing your soundscape.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.ambientMuted}
+              onChange={(e) => void update({ ambientMuted: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Ambient Volume ({settings.ambientVolume}%)</strong>
+            <p className="muted">Independent volume level for procedural soundscapes.</p>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            aria-label="Ambient Volume"
+            value={settings.ambientVolume}
+            onChange={(e) => void update({ ambientVolume: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Sleep / Stop timer</strong>
+            <p className="muted">Automatically fade out ambient audio after a set duration or follow the Focus timer.</p>
+          </div>
+          <select
+            className="text-input"
+            aria-label="Sleep or stop timer"
+            style={{ width: 170 }}
+            value={settings.ambientSleepTimer}
+            onChange={(e) => void update({ ambientSleepTimer: e.target.value as AmbientSleepTimer })}
+          >
+            {AMBIENT_SLEEP_TIMERS.map((timer) => (
+              <option key={timer} value={timer}>
+                {SLEEP_TIMER_LABELS[timer]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Auto-fade during idle or pause</strong>
+            <p className="muted">Gently fade out ambient audio when tracking is paused or you step away.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.ambientAutoFadeIdle}
+              onChange={(e) => void update({ ambientAutoFadeIdle: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Auto-fade when system media plays</strong>
+            <p className="muted">Gently fade out ambient audio while music or video plays on Windows.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.ambientAutoFadeMedia}
+              onChange={(e) => void update({ ambientAutoFadeMedia: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Chime Volume ({settings.chimeVolume}%)</strong>
+            <p className="muted">Independent volume level for gentle Pomodoro and Todo chimes.</p>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            aria-label="Chime Volume"
+            value={settings.chimeVolume}
+            onChange={(e) => void update({ chimeVolume: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="chip-group">
+          <span className="group-label">Chime style</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+            {CHIME_STYLES.map((style) => {
+              const selected = settings.chimeStyle === style;
+              return (
+                <div
+                  key={style}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className={`pill-btn ${selected ? 'active' : ''}`}
+                    style={{ flex: 1, textAlign: 'left' }}
+                    aria-pressed={selected}
+                    onClick={() => void update({ chimeStyle: style as ChimeStyle })}
+                  >
+                    {CHIME_STYLE_LABELS[style]}
+                  </button>
+                  <button
+                    type="button"
+                    className="pill-btn small"
+                    disabled={style === 'silent' || settings.chimeVolume <= 0}
+                    onClick={() => previewChime(style, settings.chimeVolume)}
+                    aria-label={`Preview ${CHIME_STYLE_LABELS[style]} chime`}
+                  >
+                    Preview
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Pomodoro chimes</strong>
+            <p className="muted">Play gentle cues on focus start, break start, and session complete.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.chimePomodoroEnabled}
+              onChange={(e) => void update({ chimePomodoroEnabled: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Todo reminder chimes</strong>
+            <p className="muted">Play a gentle cue when a scheduled todo reminder appears.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.chimeTodoEnabled}
+              onChange={(e) => void update({ chimeTodoEnabled: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
         </div>
       </section>
 

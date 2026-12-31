@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import {
   AppSettings,
   CategoryOverrides,
+  ChimeEvent,
   Contributor,
   DailySummaryEntry,
   DisplayOption,
@@ -73,6 +74,15 @@ const api: DeskSproutAPI = {
       ipcRenderer.on('pet:openQuickTodo', listener);
       return () => {
         ipcRenderer.removeListener('pet:openQuickTodo', listener);
+      };
+    },
+    onChime: (cb: (event: ChimeEvent) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, chime: ChimeEvent) => {
+        cb(chime);
+      };
+      ipcRenderer.on('pet:chime', listener);
+      return () => {
+        ipcRenderer.removeListener('pet:chime', listener);
       };
     },
   },

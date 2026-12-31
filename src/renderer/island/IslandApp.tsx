@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AMBIENT_SLEEP_TIMERS,
+  AMBIENT_SOUNDS,
+  AmbientSleepTimer,
+  AmbientSound,
   AppSettings,
   FileSearchResult,
   MediaState,
@@ -9,6 +13,10 @@ import {
   ThemeId,
   UpdaterState,
 } from '../../shared/types';
+import {
+  AMBIENT_SOUND_LABELS,
+  SLEEP_TIMER_LABELS,
+} from '../shared/audioEngine';
 import { evaluateQuickInput } from '../../shared/quickInput';
 import {
   ExternalIcon,
@@ -24,6 +32,8 @@ import {
   SearchIcon,
   SettingsIcon,
   TimerIcon,
+  VolumeOffIcon,
+  VolumeOnIcon,
 } from '../components/Icons';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
@@ -129,6 +139,9 @@ export const IslandApp: React.FC = () => {
   const [hoverExpandMs, setHoverExpandMs] = useState(350);
   const [pinned, setPinned] = useState(false);
   const [compactMode, setCompactMode] = useState<AppSettings['islandCompactMode']>('clock-pomodoro');
+  const [ambientSound, setAmbientSound] = useState<AmbientSound>('off');
+  const [ambientMuted, setAmbientMuted] = useState(false);
+  const [ambientSleepTimer, setAmbientSleepTimer] = useState<AmbientSleepTimer>('off');
   const [recentFiles, setRecentFiles] = useState<FileSearchResult[]>([]);
   const [notes, setNotes] = useState('');
   const [notesLoaded, setNotesLoaded] = useState(false);
@@ -181,6 +194,9 @@ export const IslandApp: React.FC = () => {
       setPinned(s.islandPinnedExpanded);
       pinnedRef.current = s.islandPinnedExpanded;
       setCompactMode(s.islandCompactMode);
+      setAmbientSound(s.ambientSound);
+      setAmbientMuted(s.ambientMuted);
+      setAmbientSleepTimer(s.ambientSleepTimer);
       setExpanded(s.islandPinnedExpanded);
       setNotes(scratchpadText);
       setNotesLoaded(true);
@@ -202,6 +218,9 @@ export const IslandApp: React.FC = () => {
       setPinned(s.islandPinnedExpanded);
       pinnedRef.current = s.islandPinnedExpanded;
       setCompactMode(s.islandCompactMode);
+      setAmbientSound(s.ambientSound);
+      setAmbientMuted(s.ambientMuted);
+      setAmbientSleepTimer(s.ambientSleepTimer);
       if (s.islandPinnedExpanded) {
         clearCollapseTimer();
         clearHoverTimer();
@@ -331,6 +350,10 @@ export const IslandApp: React.FC = () => {
         setExpanded(false);
       }, autoMinMs);
     }
+  };
+
+  const toggleAmbientMute = () => {
+    void window.deskSprout.settings.update({ ambientMuted: !ambientMuted });
   };
 
   const togglePet = () => {
@@ -511,6 +534,16 @@ export const IslandApp: React.FC = () => {
                 onClick={() => setTab('notes')}
               >
                 {t('ui.islandNotes')}
+              </button>
+              <button
+                type="button"
+                className={`island-action-btn ${ambientMuted ? 'is-muted' : ''}`}
+                onClick={toggleAmbientMute}
+                title={ambientMuted ? 'Unmute ambient sound' : 'Mute ambient sound'}
+                aria-label={ambientMuted ? 'Unmute ambient sound' : 'Mute ambient sound'}
+                aria-pressed={ambientMuted}
+              >
+                {ambientMuted ? <VolumeOffIcon size={13} /> : <VolumeOnIcon size={13} />}
               </button>
               <button type="button" className="island-action-btn" onClick={togglePet} title={petVisible ? t('ui.hidePet') : t('ui.openPet')}>
                 <LeafIcon size={13} />
@@ -747,6 +780,50 @@ export const IslandApp: React.FC = () => {
                 <p className="island-hint" style={{ margin: '2px 0 0' }}>
                   {t('ui.completedFocusSessions', { count: pomo.completedSessionsToday })}
                 </p>
+                <div className="island-ambient-bar" aria-label="Ambient soundscape">
+                  <select
+                    className="island-ambient-select"
+                    aria-label="Ambient sound"
+                    value={ambientSound}
+                    onChange={(e) => {
+                      const next = e.target.value as AmbientSound;
+                      setAmbientSound(next);
+                      void window.deskSprout.settings.update({ ambientSound: next });
+                    }}
+                  >
+                    {AMBIENT_SOUNDS.map((sound) => (
+                      <option key={sound} value={sound}>
+                        {AMBIENT_SOUND_LABELS[sound]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="island-ambient-select"
+                    aria-label="Ambient sleep timer"
+                    value={ambientSleepTimer}
+                    onChange={(e) => {
+                      const next = e.target.value as AmbientSleepTimer;
+                      setAmbientSleepTimer(next);
+                      void window.deskSprout.settings.update({ ambientSleepTimer: next });
+                    }}
+                  >
+                    {AMBIENT_SLEEP_TIMERS.map((timer) => (
+                      <option key={timer} value={timer}>
+                        {SLEEP_TIMER_LABELS[timer]}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className={`island-ambient-mute ${ambientMuted ? 'is-muted' : ''}`}
+                    onClick={toggleAmbientMute}
+                    title={ambientMuted ? 'Unmute ambient sound' : 'Mute ambient sound'}
+                    aria-label={ambientMuted ? 'Unmute ambient sound' : 'Mute ambient sound'}
+                    aria-pressed={ambientMuted}
+                  >
+                    {ambientMuted ? <VolumeOffIcon size={13} /> : <VolumeOnIcon size={13} />}
+                  </button>
+                </div>
               </div>
             )}
             {tab === 'notes' && (

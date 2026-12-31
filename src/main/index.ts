@@ -9,6 +9,7 @@ import {
   AppearancePack,
   AppSettings,
   CategoryOverrides,
+  ChimeEvent,
   COMMUNITY_LINKS,
   Contributor,
   DisplayOption,
@@ -440,9 +441,33 @@ function syncGlobalHotkeys(): void {
   broadcastHotkeyStatus();
 }
 
+function emitChime(event: ChimeEvent): void {
+  const s = store.get();
+  if (s.chimeStyle === 'silent' || s.chimeVolume <= 0) return;
+  const isPomodoroEvent =
+    event === 'pomodoro-start' || event === 'pomodoro-break' || event === 'pomodoro-complete';
+  if (isPomodoroEvent && !s.chimePomodoroEnabled) return;
+  if (event === 'todo-reminder' && !s.chimeTodoEnabled) return;
+  if (petWindow && !petWindow.isDestroyed()) {
+    petWindow.webContents.send('pet:chime', event);
+  }
+}
+
+let lastBroadcastPomoRunning: boolean | null = null;
+let lastBroadcastPomoMode: PomodoroState['mode'] | null = null;
+
 function broadcastPomodoroState(): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('pomodoro:stateChanged', pomodoroState);
+  }
+  if (
+    petWindow &&
+    !petWindow.isDestroyed() &&
+    (lastBroadcastPomoRunning !== pomodoroState.running || lastBroadcastPomoMode !== pomodoroState.mode)
+  ) {
+    lastBroadcastPomoRunning = pomodoroState.running;
+    lastBroadcastPomoMode = pomodoroState.mode;
+    petWindow.webContents.send('pet:stateChanged', buildPetState());
   }
   if (appTray && store) {
     const settings = store.get();
@@ -484,6 +509,7 @@ function startPausePomodoro(): PomodoroState {
 
   pomodoroState = { ...pomodoroState, running: true };
   broadcastPomodoroState();
+  emitChime(pomodoroState.mode === 'focus' ? 'pomodoro-start' : 'pomodoro-break');
   pomodoroTimer = setInterval(() => {
     const nextRem = Math.max(0, pomodoroState.remainingSeconds - 1);
     if (nextRem === 0) {
@@ -493,6 +519,7 @@ function startPausePomodoro(): PomodoroState {
       }
       const wasFocus = pomodoroState.mode === 'focus';
       const locale = store.get().locale;
+      emitChime('pomodoro-complete');
       triggerWalkReminder(
         translate(locale, wasFocus ? 'ui.focusDone' : 'ui.breakFinished'),
         wasFocus ? 'stretch' : 'happy',
@@ -651,6 +678,20 @@ function buildPetState(): PetState {
     cozyAccessoryColors: s.cozyAccessoryColors,
     seasonalMood: s.seasonalMood,
     reducedMotion: s.reducedMotion,
+    ambientSound: s.ambientSound,
+    ambientVolume: s.ambientVolume,
+    ambientMuted: s.ambientMuted,
+    chimeVolume: s.chimeVolume,
+    chimeStyle: s.chimeStyle,
+    chimePomodoroEnabled: s.chimePomodoroEnabled,
+    chimeTodoEnabled: s.chimeTodoEnabled,
+    ambientAutoFadeIdle: s.ambientAutoFadeIdle,
+    ambientAutoFadeMedia: s.ambientAutoFadeMedia,
+    ambientSleepTimer: s.ambientSleepTimer,
+    systemMediaPlaying: mediaTracker?.getState().playbackStatus === 'playing',
+    pomodoroRunning: pomodoroState.running,
+    pomodoroMode: pomodoroState.mode,
+    isSystemIdle: lastCategory === 'idle',
   };
 }
 
@@ -695,7 +736,8 @@ function broadcastMediaState(state: MediaState): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('media:stateChanged', state);
   }
-  if (store.get().musicBopEnabled) {
+  const s = store.get();
+  if (s.musicBopEnabled || (s.ambientAutoFadeMedia && s.ambientSound !== 'off')) {
     broadcastPetState();
   }
 }
@@ -1041,6 +1083,7 @@ function checkDueTodos(): void {
   if (due.length === 0) return;
   const next = due[0];
   activityDb.markTodoReminded(next.id, Date.now());
+  emitChime('todo-reminder');
   triggerWalkReminder(translate(store.get().locale, 'ui.todoReminder', { text: next.text }), 'wave', 5000, next.id);
 }
 

@@ -109,6 +109,34 @@ export const COZY_ACCESSORIES = [
 ] as const;
 export type CozyAccessory = (typeof COZY_ACCESSORIES)[number];
 
+export const AMBIENT_SOUNDS = [
+  'off',
+  'soft-rain',
+  'brown-noise',
+  'pink-noise',
+  'gentle-wind',
+  'cafe-hum',
+] as const;
+
+export type AmbientSound = (typeof AMBIENT_SOUNDS)[number];
+
+export const CHIME_STYLES = ['bell', 'marimba', 'soft-pop', 'silent'] as const;
+
+export type ChimeStyle = (typeof CHIME_STYLES)[number];
+
+export const CHIME_EVENTS = [
+  'pomodoro-start',
+  'pomodoro-break',
+  'pomodoro-complete',
+  'todo-reminder',
+] as const;
+
+export type ChimeEvent = (typeof CHIME_EVENTS)[number];
+
+export const AMBIENT_SLEEP_TIMERS = ['off', '15m', '30m', '60m', 'follow-focus'] as const;
+
+export type AmbientSleepTimer = (typeof AMBIENT_SLEEP_TIMERS)[number];
+
 export const SEASONAL_MOODS = [
   'off',
   'rainy-window',
@@ -468,6 +496,16 @@ export interface AppSettings {
   seasonalMood: SeasonalMood;
   reducedMotion: boolean;
   musicBopEnabled: boolean;
+  ambientSound: AmbientSound;
+  ambientVolume: number;
+  ambientMuted: boolean;
+  chimeVolume: number;
+  chimeStyle: ChimeStyle;
+  chimePomodoroEnabled: boolean;
+  chimeTodoEnabled: boolean;
+  ambientAutoFadeIdle: boolean;
+  ambientAutoFadeMedia: boolean;
+  ambientSleepTimer: AmbientSleepTimer;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -531,6 +569,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   seasonalMood: 'off',
   reducedMotion: false,
   musicBopEnabled: false,
+  ambientSound: 'off',
+  ambientVolume: 50,
+  ambientMuted: false,
+  chimeVolume: 65,
+  chimeStyle: 'bell',
+  chimePomodoroEnabled: true,
+  chimeTodoEnabled: true,
+  ambientAutoFadeIdle: true,
+  ambientAutoFadeMedia: true,
+  ambientSleepTimer: 'off',
 };
 
 export interface PetState {
@@ -566,6 +614,20 @@ export interface PetState {
   cozyAccessoryColors: Partial<Record<CozyAccessory, string>>;
   seasonalMood: SeasonalMood;
   reducedMotion: boolean;
+  ambientSound: AmbientSound;
+  ambientVolume: number;
+  ambientMuted: boolean;
+  chimeVolume: number;
+  chimeStyle: ChimeStyle;
+  chimePomodoroEnabled: boolean;
+  chimeTodoEnabled: boolean;
+  ambientAutoFadeIdle: boolean;
+  ambientAutoFadeMedia: boolean;
+  ambientSleepTimer: AmbientSleepTimer;
+  systemMediaPlaying: boolean;
+  pomodoroRunning: boolean;
+  pomodoroMode: PomodoroState['mode'];
+  isSystemIdle: boolean;
 }
 
 export const COMMUNITY_LINKS = {
@@ -596,6 +658,7 @@ export interface DeskSproutAPI {
     triggerWalkPreview: () => Promise<void>;
     showContextMenu: () => void;
     onOpenQuickTodo: (cb: () => void) => () => void;
+    onChime: (cb: (event: ChimeEvent) => void) => () => void;
   };
   todos: {
     list: () => Promise<TodoItem[]>;
