@@ -277,11 +277,14 @@ Expose via `window.deskSprout` in `src/preload/index.ts`:
 - [x] Preserved the offline-only privacy pledge and version-only updater; no accounts, backend, checkout, telemetry, analytics, or activity transmission.
 - **Verification completed:** Pending implementation and validation.
 
+### v1.2.1: Version Bump — ✅ Completed
+- [x] Bumped repo version from `1.1.0` to `1.2.1` across `package.json`, `package-lock.json`, `src/renderer/settings/SettingsApp.tsx`, `README.md`, and `GEMINI.md`.
+
 ---
 
 ## 9. Working Rules for Next Session
 
-- Read this `GEMINI.md` first — v1.1.0 is the current release.
+- Read this `GEMINI.md` first — v1.2.1 is the current release.
 - Keep responses brief: report only completed work, changed files, test results, and the next immediate step.
 - Do not print entire source files in responses.
 - Never introduce telemetry, analytics, or window-title storage. Keep GitHub Releases update checks strictly version-only.
