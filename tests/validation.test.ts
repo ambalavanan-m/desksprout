@@ -477,4 +477,55 @@ describe('validateRules', () => {
       },
     ]).valid).toBe(false);
   });
+
+  it('validates trigger, enabled, priority, days, hours, duringFocus, and say arrays', () => {
+    const valid = validateRules([
+      {
+        id: 'full-featured-rule',
+        enabled: true,
+        priority: 5,
+        when: {
+          category: 'design',
+          minutes: 10,
+          trigger: 'return-from-idle',
+          days: [1, 3, 5],
+          hours: { start: '09:00', end: '18:30' },
+          duringFocus: false,
+        },
+        then: {
+          animation: 'cozy-smile',
+          say: ['Welcome back!', 'Ready to design?'],
+        },
+        cooldownMinutes: 15,
+      },
+    ]);
+    expect(valid.valid).toBe(true);
+
+    expect(validateRules([
+      {
+        id: 'bad-trigger',
+        when: { category: 'coding', minutes: 5, trigger: 'hover' },
+        then: { animation: 'wave', say: 'Hi' },
+        cooldownMinutes: 0,
+      },
+    ]).valid).toBe(false);
+
+    expect(validateRules([
+      {
+        id: 'bad-hours',
+        when: { category: 'coding', minutes: 5, hours: { start: '25:00', end: '09:00' } },
+        then: { animation: 'wave', say: 'Hi' },
+        cooldownMinutes: 0,
+      },
+    ]).valid).toBe(false);
+
+    expect(validateRules([
+      {
+        id: 'empty-say-array',
+        when: { category: 'coding', minutes: 5 },
+        then: { animation: 'wave', say: [] },
+        cooldownMinutes: 0,
+      },
+    ]).valid).toBe(false);
+  });
 });

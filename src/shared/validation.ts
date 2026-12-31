@@ -28,9 +28,12 @@ import {
   PetId,
   PetPosition,
   RULE_CATEGORIES,
+  RULE_TRIGGERS,
   ReactionCategoryFilters,
   ReactionRule,
   RuleCategory,
+  RuleHoursWindow,
+  RuleTrigger,
   SETTINGS_DENSITIES,
   SettingsDensity,
   SUPPORTED_LOCALES,
@@ -49,12 +52,15 @@ import {
 
 const RULE_ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const MAX_RULE_SAY_LENGTH = 160;
-const ALLOWED_RULE_KEYS = new Set(['id', 'when', 'then', 'cooldownMinutes']);
-const ALLOWED_WHEN_KEYS = new Set(['category', 'minutes', 'onChange']);
+const MAX_RULE_SAY_MESSAGES = 20;
+const HH_MM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+const ALLOWED_RULE_KEYS = new Set(['id', 'enabled', 'priority', 'when', 'then', 'cooldownMinutes']);
+const ALLOWED_WHEN_KEYS = new Set(['category', 'minutes', 'onChange', 'trigger', 'days', 'hours', 'duringFocus']);
 const ALLOWED_THEN_KEYS = new Set(['animation', 'say', 'sayKey']);
 const ANIMATION_SET: ReadonlySet<string> = new Set(ANIMATION_STATES);
 const ACTIVITY_CATEGORY_SET: ReadonlySet<string> = new Set(ACTIVITY_CATEGORIES);
 const RULE_CATEGORY_SET: ReadonlySet<string> = new Set(RULE_CATEGORIES);
+const RULE_TRIGGER_SET: ReadonlySet<string> = new Set(RULE_TRIGGERS);
 const PET_ID_SET: ReadonlySet<string> = new Set(PET_IDS);
 const STICKER_PACK_SET: ReadonlySet<string> = new Set(STICKER_PACKS);
 const STICKER_POSITION_SET: ReadonlySet<string> = new Set(STICKER_POSITIONS);
@@ -670,6 +676,14 @@ function validateSingleRule(raw: unknown, index: number): { rule?: ReactionRule;
     errors.push(`${prefix}.cooldownMinutes: must be a non-negative finite number`);
   }
 
+  if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') {
+    errors.push(`${prefix}.enabled: must be a boolean if provided`);
+  }
+
+  if (raw.priority !== undefined && (typeof raw.priority !== 'number' || !Number.isFinite(raw.priority))) {
+    errors.push(`${prefix}.priority: must be a finite number if provided`);
+  }
+
   let validatedWhen: ReactionRule['when'] | null = null;
   if (!isRecord(raw.when)) {
     errors.push(`${prefix}.when: must be an object`);
@@ -692,18 +706,76 @@ function validateSingleRule(raw: unknown, index: number): { rule?: ReactionRule;
       errors.push(`${prefix}.when.onChange: must be a boolean if provided`);
     }
 
+    let validatedTrigger: RuleTrigger | undefined;
+    if (raw.when.trigger !== undefined) {
+      if (typeof raw.when.trigger !== 'string' || !RULE_TRIGGER_SET.has(raw.when.trigger)) {
+        errors.push(`${prefix}.when.trigger: must be one of ${RULE_TRIGGERS.join(', ')}`);
+      } else {
+        validatedTrigger = raw.when.trigger as RuleTrigger;
+      }
+    }
+
+    let validatedDays: number[] | undefined;
+    if (raw.when.days !== undefined) {
+      if (!Array.isArray(raw.when.days) || raw.when.days.length === 0) {
+        errors.push(`${prefix}.when.days: must be a non-empty array of weekday numbers (0-6)`);
+      } else {
+        const seen = new Set<number>();
+        const cleanDays: number[] = [];
+        for (const day of raw.when.days) {
+          if (typeof day !== 'number' || !Number.isInteger(day) || day < 0 || day > 6) {
+            errors.push(`${prefix}.when.days: each day must be an integer from 0 (Sun) to 6 (Sat)`);
+            break;
+          }
+          if (!seen.has(day)) {
+            seen.add(day);
+            cleanDays.push(day);
+          }
+        }
+        validatedDays = cleanDays;
+      }
+    }
+
+    let validatedHours: RuleHoursWindow | undefined;
+    if (raw.when.hours !== undefined) {
+      if (
+        !isRecord(raw.when.hours) ||
+        typeof raw.when.hours.start !== 'string' ||
+        typeof raw.when.hours.end !== 'string' ||
+        !HH_MM_REGEX.test(raw.when.hours.start) ||
+        !HH_MM_REGEX.test(raw.when.hours.end)
+      ) {
+        errors.push(`${prefix}.when.hours: must have valid "start" and "end" in HH:MM (24-hour) format`);
+      } else {
+        const unknownHoursKeys = findUnknownKeys(raw.when.hours, new Set(['start', 'end']));
+        for (const key of unknownHoursKeys) {
+          errors.push(`${prefix}.when.hours: unknown key "${key}"`);
+        }
+        validatedHours = { start: raw.when.hours.start, end: raw.when.hours.end };
+      }
+    }
+
+    if (raw.when.duringFocus !== undefined && typeof raw.when.duringFocus !== 'boolean') {
+      errors.push(`${prefix}.when.duringFocus: must be a boolean if provided`);
+    }
+
     if (
       typeof category === 'string' &&
       RULE_CATEGORY_SET.has(category) &&
       typeof minutes === 'number' &&
       Number.isFinite(minutes) &&
       minutes > 0 &&
-      (raw.when.onChange === undefined || typeof raw.when.onChange === 'boolean')
+      (raw.when.onChange === undefined || typeof raw.when.onChange === 'boolean') &&
+      (raw.when.duringFocus === undefined || typeof raw.when.duringFocus === 'boolean')
     ) {
       validatedWhen = {
         category: category as RuleCategory,
         minutes,
         ...(raw.when.onChange !== undefined ? { onChange: raw.when.onChange } : {}),
+        ...(validatedTrigger !== undefined ? { trigger: validatedTrigger } : {}),
+        ...(validatedDays !== undefined ? { days: validatedDays } : {}),
+        ...(validatedHours !== undefined ? { hours: validatedHours } : {}),
+        ...(raw.when.duringFocus !== undefined ? { duringFocus: raw.when.duringFocus } : {}),
       };
     }
   }
@@ -721,9 +793,44 @@ function validateSingleRule(raw: unknown, index: number): { rule?: ReactionRule;
       errors.push(`${prefix}.then.animation: must be one of ${ANIMATION_STATES.join(', ')}`);
     }
 
-    const say = typeof raw.then.say === 'string' ? raw.then.say.trim() : '';
+    let validatedSay: string | string[] | undefined;
+    if (raw.then.say !== undefined) {
+      if (typeof raw.then.say === 'string') {
+        const trimmed = raw.then.say.trim();
+        if (trimmed.length > 0 && trimmed.length <= MAX_RULE_SAY_LENGTH) {
+          validatedSay = trimmed;
+        }
+      } else if (Array.isArray(raw.then.say)) {
+        if (raw.then.say.length === 0 || raw.then.say.length > MAX_RULE_SAY_MESSAGES) {
+          errors.push(`${prefix}.then.say: array must contain 1 to ${MAX_RULE_SAY_MESSAGES} messages`);
+        } else {
+          const cleanMessages: string[] = [];
+          let badMessage = false;
+          for (const item of raw.then.say) {
+            if (typeof item !== 'string') {
+              badMessage = true;
+              break;
+            }
+            const trimmed = item.trim();
+            if (trimmed.length === 0 || trimmed.length > MAX_RULE_SAY_LENGTH) {
+              badMessage = true;
+              break;
+            }
+            cleanMessages.push(trimmed);
+          }
+          if (badMessage) {
+            errors.push(`${prefix}.then.say: every message must be 1 to ${MAX_RULE_SAY_LENGTH} characters`);
+          } else {
+            validatedSay = cleanMessages;
+          }
+        }
+      } else {
+        errors.push(`${prefix}.then.say: must be a string or an array of strings`);
+      }
+    }
+
     const sayKey = typeof raw.then.sayKey === 'string' ? raw.then.sayKey.trim() : '';
-    const hasSay = say.length > 0 && say.length <= MAX_RULE_SAY_LENGTH;
+    const hasSay = validatedSay !== undefined;
     const hasSayKey = /^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/.test(sayKey) &&
       sayKey.length <= MAX_RULE_SAY_LENGTH;
     if (hasSay && hasSayKey) {
@@ -739,7 +846,7 @@ function validateSingleRule(raw: unknown, index: number): { rule?: ReactionRule;
     ) {
       validatedThen = {
         animation: animation as AnimationState,
-        ...(hasSay ? { say } : {}),
+        ...(hasSay ? { say: validatedSay } : {}),
         ...(hasSayKey ? { sayKey } : {}),
       };
     }
@@ -752,6 +859,8 @@ function validateSingleRule(raw: unknown, index: number): { rule?: ReactionRule;
   return {
     rule: {
       id,
+      ...(raw.enabled !== undefined ? { enabled: raw.enabled as boolean } : {}),
+      ...(raw.priority !== undefined ? { priority: raw.priority as number } : {}),
       when: validatedWhen,
       then: validatedThen,
       cooldownMinutes: raw.cooldownMinutes as number,

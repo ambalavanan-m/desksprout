@@ -28,6 +28,7 @@ import { HumanAvatarSvg } from '../pet/pets/HumanAvatarSvg';
 import { PetCharacter } from '../pet/pets/PetCharacter';
 import { CategoriesPanel, CATEGORY_LABELS } from './CategoriesPanel';
 import { HotkeysPanel } from './HotkeysPanel';
+import { RulesPanel } from './RulesPanel';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
 import { normalizeLocale, translate } from '../../shared/i18n';
@@ -2136,78 +2137,14 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       <section className="card" id="settings-rules" hidden={activeTab !== 'rules'}>
-        <h2>Custom Reaction Rules</h2>
-        <p className="muted section-desc">{t('ui.rulesDescription')}</p>
-        <form className="rule-form" onSubmit={(e) => void handleAddRule(e)}>
-          <input
-            type="text"
-            className="text-input"
-            placeholder={t('ui.ruleIdPlaceholder')}
-            value={ruleId}
-            onChange={(e) => setRuleId(e.target.value)}
-          />
-          <select
-            className="text-input"
-            value={ruleCategory}
-            onChange={(e) => setRuleCategory(e.target.value as RuleCategory)}
-          >
-            {RULE_CATEGORIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-          <input
-            type="number"
-            className="number-input"
-            min={1}
-            max={240}
-            value={ruleMinutes}
-            onChange={(e) => setRuleMinutes(Number(e.target.value))}
-            title={t('ui.minutes')}
-          />
-          <select
-            className="text-input"
-            value={ruleAnimation}
-            onChange={(e) => setRuleAnimation(e.target.value as AnimationState)}
-          >
-            {ANIMATION_STATES.map((a) => (
-              <option key={a} value={a}>{a}</option>
-            ))}
-          </select>
-          <input
-            type="number"
-            className="number-input"
-            min={0}
-            max={720}
-            value={ruleCooldown}
-            onChange={(e) => setRuleCooldown(Number(e.target.value))}
-            title={t('ui.cooldownMinutes')}
-          />
-          <input
-            type="text"
-            className="text-input rule-say-input"
-            placeholder={t('ui.reminderMessagePlaceholder')}
-            value={ruleSay}
-            maxLength={160}
-            onChange={(e) => setRuleSay(e.target.value)}
-          />
-          <button type="submit" className="pill-btn small">{t('ui.addRule')}</button>
-        </form>
-        {ruleStatus && <p className="muted" style={{ marginTop: 6 }}>{ruleStatus}</p>}
-        <div className="chips" style={{ marginTop: 8 }}>
-          {rules.map((r) => (
-            <span key={r.id} className="chip">
-              {r.id}: {r.when.category} {r.when.minutes}m &rarr; &ldquo;{r.then.say ?? r.then.sayKey}&rdquo;
-              <button
-                type="button"
-                className="chip-remove"
-                aria-label={t('ui.removeRule', { id: r.id })}
-                onClick={() => void handleDeleteRule(r.id)}
-              >
-                &times;
-              </button>
-            </span>
-          ))}
-        </div>
+        <RulesPanel
+          rules={rules}
+          onSaveRules={async (nextRules) => {
+            const res = await window.deskSprout.rules.save(nextRules);
+            if (res.ok && res.rules) setRules(res.rules);
+            return res;
+          }}
+        />
       </section>
 
       <section className="card" id="settings-exclusions" hidden={activeTab !== 'privacy'}>
