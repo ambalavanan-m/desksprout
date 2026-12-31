@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron';
 import {
+  AnimationState,
   AppSettings,
   COMMUNITY_LINKS,
   Contributor,
@@ -33,7 +34,12 @@ export interface IpcHandlersDeps {
   setConsent: (accepted: boolean) => PetState;
   showPet: () => void;
   hidePet: () => void;
-  importCustomPet: () => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
+  importCustomPet: (mode: 'file' | 'folder') => Promise<{
+    ok: boolean;
+    dataUrl?: string;
+    dataUrls?: Partial<Record<AnimationState, string>>;
+    error?: string;
+  }>;
   clearCustomPet: () => void;
   triggerWalkPreview: () => void;
   listTodos: () => TodoItem[];
@@ -59,6 +65,8 @@ export interface IpcHandlersDeps {
   saveRules: (rules: unknown) => { ok: boolean; errors?: string[]; rules?: ReactionRule[] };
   exportDataJson: () => Promise<{ ok: boolean; path?: string }>;
   clearHistory: () => boolean;
+  exportAppearancePack: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+  importAppearancePack: () => Promise<{ ok: boolean; error?: string }>;
   getEffectiveTheme: () => Exclude<ThemeId, 'system'>;
   getMediaState: () => MediaState;
   controlMedia: (command: MediaCommand) => Promise<void>;
@@ -125,8 +133,8 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
     deps.hidePet();
   });
 
-  ipcMain.handle('pet:importCustomPet', () => {
-    return deps.importCustomPet();
+  ipcMain.handle('pet:importCustomPet', (_event, mode: unknown) => {
+    return deps.importCustomPet(mode === 'folder' ? 'folder' : 'file');
   });
 
   ipcMain.handle('pet:clearCustomPet', () => {
@@ -263,6 +271,8 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
 
   ipcMain.handle('data:exportJson', () => deps.exportDataJson());
   ipcMain.handle('data:clearHistory', () => deps.clearHistory());
+  ipcMain.handle('appearancePack:export', () => deps.exportAppearancePack());
+  ipcMain.handle('appearancePack:import', () => deps.importAppearancePack());
 
   ipcMain.handle('theme:getEffective', () => deps.getEffectiveTheme());
 

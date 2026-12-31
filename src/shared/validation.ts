@@ -2,6 +2,7 @@ import {
   ANIMATION_STATES,
   AnimationState,
   AppSettings,
+  AppearancePack,
   AvatarConfig,
   AVATAR_EYE_SHAPES,
   AVATAR_FACIAL_HAIR,
@@ -26,6 +27,8 @@ import {
   SUPPORTED_LOCALES,
   STICKER_PACKS,
   StickerPack,
+  STICKER_POSITIONS,
+  StickerPosition,
   THEME_IDS,
   ThemeId,
   Locale,
@@ -44,6 +47,7 @@ const ANIMATION_SET: ReadonlySet<string> = new Set(ANIMATION_STATES);
 const RULE_CATEGORY_SET: ReadonlySet<string> = new Set(RULE_CATEGORIES);
 const PET_ID_SET: ReadonlySet<string> = new Set(PET_IDS);
 const STICKER_PACK_SET: ReadonlySet<string> = new Set(STICKER_PACKS);
+const STICKER_POSITION_SET: ReadonlySet<string> = new Set(STICKER_POSITIONS);
 const THEME_ID_SET: ReadonlySet<string> = new Set(THEME_IDS);
 const ISLAND_POS_SET: ReadonlySet<string> = new Set(ISLAND_POSITIONS);
 const ISLAND_COMPACT_MODE_SET: ReadonlySet<string> = new Set(ISLAND_COMPACT_MODES);
@@ -181,6 +185,12 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   if (typeof patch.stickerPack === 'string' && STICKER_PACK_SET.has(patch.stickerPack)) {
     clean.stickerPack = patch.stickerPack as StickerPack;
   }
+  if (typeof patch.stickerPosition === 'string' && STICKER_POSITION_SET.has(patch.stickerPosition)) {
+    clean.stickerPosition = patch.stickerPosition as StickerPosition;
+  }
+  if (typeof patch.stickerSize === 'number' && Number.isFinite(patch.stickerSize)) {
+    clean.stickerSize = Math.round(clamp(patch.stickerSize, 16, 48));
+  }
   if (typeof patch.islandEnabled === 'boolean') {
     clean.islandEnabled = patch.islandEnabled;
   }
@@ -202,6 +212,11 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   }
   if (typeof patch.theme === 'string' && THEME_ID_SET.has(patch.theme)) {
     clean.theme = patch.theme as ThemeId;
+  }
+  if (patch.customAccentColor === null) {
+    clean.customAccentColor = null;
+  } else if (typeof patch.customAccentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(patch.customAccentColor)) {
+    clean.customAccentColor = patch.customAccentColor;
   }
   if (typeof patch.glassyUi === 'boolean') {
     clean.glassyUi = patch.glassyUi;
@@ -341,6 +356,64 @@ export function mergeWithDefaults(raw: unknown): AppSettings {
 export type RulesValidationResult =
   | { valid: true; rules: ReactionRule[] }
   | { valid: false; errors: string[] };
+
+export type AppearancePackValidationResult =
+  | { valid: true; pack: AppearancePack }
+  | { valid: false; errors: string[] };
+
+export function validateAppearancePack(raw: unknown): AppearancePackValidationResult {
+  if (!isRecord(raw)) {
+    return { valid: false, errors: ['Appearance pack must be a JSON object.'] };
+  }
+  const allowedKeys = new Set([
+    'formatVersion',
+    'name',
+    'theme',
+    'customAccentColor',
+    'stickerPack',
+    'stickerPosition',
+    'stickerSize',
+  ]);
+  const errors = findUnknownKeys(raw, allowedKeys).map((key) => `Unknown appearance pack field "${key}".`);
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  if (raw.formatVersion !== 1) errors.push('formatVersion must be 1.');
+  if (!name || name.length > 64) errors.push('name must contain 1-64 characters.');
+  if (typeof raw.theme !== 'string' || !THEME_ID_SET.has(raw.theme)) {
+    errors.push(`theme must be one of ${THEME_IDS.join(', ')}.`);
+  }
+  if (raw.customAccentColor !== null && (
+    typeof raw.customAccentColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(raw.customAccentColor)
+  )) {
+    errors.push('customAccentColor must be null or a six-digit hex color.');
+  }
+  if (typeof raw.stickerPack !== 'string' || !STICKER_PACK_SET.has(raw.stickerPack)) {
+    errors.push(`stickerPack must be one of ${STICKER_PACKS.join(', ')}.`);
+  }
+  if (typeof raw.stickerPosition !== 'string' || !STICKER_POSITION_SET.has(raw.stickerPosition)) {
+    errors.push(`stickerPosition must be one of ${STICKER_POSITIONS.join(', ')}.`);
+  }
+  if (
+    typeof raw.stickerSize !== 'number' ||
+    !Number.isInteger(raw.stickerSize) ||
+    raw.stickerSize < 16 ||
+    raw.stickerSize > 48
+  ) {
+    errors.push('stickerSize must be an integer from 16 to 48.');
+  }
+  if (errors.length > 0) return { valid: false, errors };
+  return {
+    valid: true,
+    pack: {
+      formatVersion: 1,
+      name,
+      theme: raw.theme as AppearancePack['theme'],
+      customAccentColor: raw.customAccentColor as string | null,
+      stickerPack: raw.stickerPack as StickerPack,
+      stickerPosition: raw.stickerPosition as StickerPosition,
+      stickerSize: raw.stickerSize as number,
+    },
+  };
+}
 
 function findUnknownKeys(obj: Record<string, unknown>, allowed: ReadonlySet<string>): string[] {
   return Object.keys(obj).filter((key) => !allowed.has(key));

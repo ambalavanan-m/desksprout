@@ -27,4 +27,24 @@ describe('sanitizeCustomPetSvg', () => {
     expect(sanitizeCustomPetSvg(safe).ok).toBe(true);
     expect(sanitizeCustomPetSvg(`${SVG_START}<path fill="url(#missing)"/></svg>`)).toMatchObject({ ok: false });
   });
+
+  it('reports the source line and rejected tag for unsafe SVG elements', () => {
+    const result = sanitizeCustomPetSvg(`${SVG_START}\n<script>alert(1)</script></svg>`);
+    expect(result).toMatchObject({ ok: false });
+    if (result.ok) return;
+    expect(result.error).toContain('Line 2 <script>');
+    expect(result.error).toContain('not allowed');
+  });
+
+  it('enforces bounded nesting, gradient stops, and transform chains', () => {
+    const nested = `${SVG_START}${'<g>'.repeat(64)}<path d="M0 0"/>${'</g>'.repeat(64)}</svg>`;
+    const stops = `${SVG_START}<defs><linearGradient id="g">${'<stop offset="0"/>'.repeat(129)}</linearGradient></defs></svg>`;
+    const transforms = `translate(1 1) ${'scale(1) '.repeat(16)}`;
+
+    expect(sanitizeCustomPetSvg(nested)).toMatchObject({ ok: false });
+    expect(sanitizeCustomPetSvg(stops)).toMatchObject({ ok: false });
+    expect(sanitizeCustomPetSvg(`${SVG_START}<path transform="${transforms}" d="M0 0"/></svg>`)).toMatchObject({
+      ok: false,
+    });
+  });
 });

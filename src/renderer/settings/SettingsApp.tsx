@@ -16,6 +16,7 @@ import {
   ResourceDiagnostics,
   RuleCategory,
   StickerPack,
+  StickerPosition,
   ThemeId,
   UpdaterState,
   CozyAccessory,
@@ -117,7 +118,15 @@ const STICKER_OPTIONS: Array<{ id: StickerPack; label: string }> = [
   { id: 'botanical', label: 'Botanical' },
   { id: 'cozy', label: 'Cozy' },
   { id: 'sparkle', label: 'Sparkle' },
+  { id: 'retro-pixel', label: 'Retro Pixel' },
+  { id: 'weather', label: 'Weather' },
+  { id: 'minimal-mono', label: 'Minimal Mono' },
   { id: 'none', label: 'Off' },
+];
+const STICKER_POSITION_OPTIONS: Array<{ id: StickerPosition; label: string }> = [
+  { id: 'top-right', label: 'Top-right' },
+  { id: 'top-left', label: 'Top-left' },
+  { id: 'floating-above', label: 'Floating above' },
 ];
 
 const COZY_ACCESSORY_OPTIONS: Array<{ id: CozyAccessory; label: string }> = [
@@ -336,7 +345,9 @@ export const SettingsApp: React.FC = () => {
   const [updater, setUpdater] = useState<UpdaterState | null>(null);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [customPetDataUrl, setCustomPetDataUrl] = useState<string | null>(null);
+  const [customPetDataUrls, setCustomPetDataUrls] = useState<Partial<Record<AnimationState, string>>>({});
   const [customPetPreviewState, setCustomPetPreviewState] = useState<AnimationState>('idle');
+  const [appearancePackStatus, setAppearancePackStatus] = useState<string | null>(null);
   const [petGalleryState, setPetGalleryState] = useState<AnimationState>('idle');
   const [dataStatus, setDataStatus] = useState<string | null>(null);
   const [ruleStatus, setRuleStatus] = useState<string | null>(null);
@@ -365,6 +376,17 @@ export const SettingsApp: React.FC = () => {
     setFileExcludeGlobDraft(settings.fileSearchExcludeGlobs.join(', '));
   }, [settings?.fileSearchExtensions, settings?.fileSearchExcludeGlobs]);
 
+  useEffect(() => {
+    if (!settings) return;
+    if (settings.customAccentColor) {
+      document.documentElement.style.setProperty('--accent', settings.customAccentColor);
+      document.documentElement.style.setProperty('--accent-strong', settings.customAccentColor);
+    } else {
+      document.documentElement.style.removeProperty('--accent');
+      document.documentElement.style.removeProperty('--accent-strong');
+    }
+  }, [settings?.customAccentColor]);
+
   const loadInitialData = useCallback(async () => {
     setSettingsLoading(true);
     setLocalLoadError(false);
@@ -389,7 +411,10 @@ export const SettingsApp: React.FC = () => {
       window.deskSprout.updater.getState().then(setUpdater),
       window.deskSprout.rules.list().then(setRules),
       window.deskSprout.settings.getDisplays().then(setDisplays),
-      window.deskSprout.pet.getState().then((petState) => setCustomPetDataUrl(petState.customPetDataUrl)),
+      window.deskSprout.pet.getState().then((petState) => {
+        setCustomPetDataUrl(petState.customPetDataUrl);
+        setCustomPetDataUrls(petState.customPetDataUrls);
+      }),
     ]);
     setLocalLoadError(results.some((result) => result.status === 'rejected'));
     setSettingsLoading(false);
@@ -411,6 +436,13 @@ export const SettingsApp: React.FC = () => {
     const unsubTheme = window.deskSprout.theme.onChanged((t) => {
       document.documentElement.setAttribute('data-theme', t.effectiveTheme);
       document.documentElement.setAttribute('data-glass', String(t.glassyUi));
+      if (t.customAccentColor) {
+        document.documentElement.style.setProperty('--accent', t.customAccentColor);
+        document.documentElement.style.setProperty('--accent-strong', t.customAccentColor);
+      } else {
+        document.documentElement.style.removeProperty('--accent');
+        document.documentElement.style.removeProperty('--accent-strong');
+      }
     });
     const unsubDisplays = window.deskSprout.settings.onDisplaysChanged(setDisplays);
     return () => {
@@ -802,6 +834,25 @@ export const SettingsApp: React.FC = () => {
         </div>
         <div className="row" style={{ marginTop: 12 }}>
           <div>
+            <strong>Custom theme accent</strong>
+            <p className="muted">Set a local accent color or restore the selected theme's default.</p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              type="color"
+              aria-label="Custom theme accent"
+              value={settings.customAccentColor ?? '#10b981'}
+              onChange={(event) => void update({ customAccentColor: event.target.value })}
+            />
+            {settings.customAccentColor && (
+              <button type="button" className="pill-btn small" onClick={() => void update({ customAccentColor: null })}>
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <div>
             <strong>Glassy UI</strong>
             <p className="muted">{t('ui.glassyDescription')}</p>
           </div>
@@ -814,6 +865,43 @@ export const SettingsApp: React.FC = () => {
             <span className="slider" />
           </label>
         </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <div>
+            <strong>Local appearance packs</strong>
+            <p className="muted">Export or import a validated JSON pack with your theme and sticker settings.</p>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={async () => {
+                try {
+                  const result = await window.deskSprout.appearancePack.export();
+                  setAppearancePackStatus(result.ok ? `Saved to ${result.path}` : result.error ?? 'Export canceled.');
+                } catch {
+                  setAppearancePackStatus(translate(locale, 'ui.localActionError'));
+                }
+              }}
+            >
+              Export JSON
+            </button>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={async () => {
+                try {
+                  const result = await window.deskSprout.appearancePack.import();
+                  setAppearancePackStatus(result.ok ? 'Appearance pack imported.' : result.error ?? 'Import canceled.');
+                } catch {
+                  setAppearancePackStatus(translate(locale, 'ui.localActionError'));
+                }
+              }}
+            >
+              Import JSON
+            </button>
+          </div>
+        </div>
+        {appearancePackStatus && <p className="muted" role="status">{appearancePackStatus}</p>}
       </section>
 
       <section className="card" id="settings-density" hidden={activeTab !== 'appearance'}>
@@ -869,9 +957,10 @@ export const SettingsApp: React.FC = () => {
             className={`pet-option ${settings.selectedPet === 'custom' ? 'active' : ''}`}
             onClick={async () => {
               try {
-                const res = await window.deskSprout.pet.importCustomPet();
+                const res = await window.deskSprout.pet.importCustomPet('file');
                 if (res.ok && res.dataUrl) {
                   setCustomPetDataUrl(res.dataUrl);
+                  setCustomPetDataUrls(res.dataUrls ?? { idle: res.dataUrl });
                   setCustomPetPreviewState('idle');
                   setImportStatus(t('ui.customPetImported'));
                 } else if (res.error) {
@@ -888,6 +977,28 @@ export const SettingsApp: React.FC = () => {
                 : <UploadIcon size={24} />}
             </span>
             <span>{customPetDataUrl ? 'Replace custom pet' : 'Import SVG/PNG'}</span>
+          </button>
+          <button
+            type="button"
+            className="pet-option"
+            onClick={async () => {
+              try {
+                const res = await window.deskSprout.pet.importCustomPet('folder');
+                if (res.ok && res.dataUrl) {
+                  setCustomPetDataUrl(res.dataUrl);
+                  setCustomPetDataUrls(res.dataUrls ?? { idle: res.dataUrl });
+                  setCustomPetPreviewState('idle');
+                  setImportStatus('Imported state-mapped pet folder. Missing states use idle.');
+                } else if (res.error) {
+                  setImportStatus(res.error);
+                }
+              } catch {
+                setImportStatus(translate(locale, 'ui.localActionError'));
+              }
+            }}
+          >
+            <span className="pet-thumb upload-thumb"><UploadIcon size={24} /></span>
+            <span>Import state folder</span>
           </button>
         </div>
         <div className="pet-gallery-heading">
@@ -935,7 +1046,10 @@ export const SettingsApp: React.FC = () => {
                 <p className="muted">{t('ui.customPetPreviewDescription')}</p>
               </div>
               <div className={`custom-pet-state-preview state-${customPetPreviewState}`}>
-                <img src={customPetDataUrl} alt={`${customPetPreviewState} custom pet preview`} />
+                <img
+                  src={customPetDataUrls[customPetPreviewState] ?? customPetDataUrls.idle ?? customPetDataUrl}
+                  alt={`${customPetPreviewState} custom pet preview`}
+                />
               </div>
             </div>
             <div className="custom-pet-state-list" aria-label={t('ui.previewState')}>
@@ -966,6 +1080,7 @@ export const SettingsApp: React.FC = () => {
                   try {
                     await window.deskSprout.pet.clearCustomPet();
                     setCustomPetDataUrl(null);
+                    setCustomPetDataUrls({});
                     setImportStatus(t('ui.customPetRemoved'));
                   } catch {
                     setImportStatus(translate(locale, 'ui.localActionError'));
@@ -1262,6 +1377,36 @@ export const SettingsApp: React.FC = () => {
               </option>
             ))}
           </select>
+        </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <div>
+            <strong>Sticker position</strong>
+            <p className="muted">Choose where the reaction sticker appears around your pet.</p>
+          </div>
+          <select
+            className="text-input"
+            style={{ width: 'auto' }}
+            value={settings.stickerPosition}
+            onChange={(event) => void update({ stickerPosition: event.target.value as StickerPosition })}
+          >
+            {STICKER_POSITION_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>{option.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <span>
+            <strong>Sticker size</strong>
+            <small className="muted">Current size: {settings.stickerSize}px</small>
+          </span>
+          <input
+            type="range"
+            min="16"
+            max="48"
+            step="1"
+            value={settings.stickerSize}
+            onChange={(event) => void update({ stickerSize: Number(event.target.value) })}
+          />
         </div>
 
         <div className="row" style={{ marginTop: 12 }}>

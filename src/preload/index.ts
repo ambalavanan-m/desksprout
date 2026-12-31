@@ -49,10 +49,11 @@ const api: DeskSproutAPI = {
     },
     show: () => ipcRenderer.invoke('pet:show') as Promise<void>,
     hide: () => ipcRenderer.invoke('pet:hide') as Promise<void>,
-    importCustomPet: () =>
-      ipcRenderer.invoke('pet:importCustomPet') as Promise<{
+    importCustomPet: (mode: 'file' | 'folder') =>
+      ipcRenderer.invoke('pet:importCustomPet', mode) as Promise<{
         ok: boolean;
         dataUrl?: string;
+        dataUrls?: Partial<Record<import('../shared/types').AnimationState, string>>;
         error?: string;
       }>,
     clearCustomPet: () => ipcRenderer.invoke('pet:clearCustomPet') as Promise<void>,
@@ -115,12 +116,17 @@ const api: DeskSproutAPI = {
       ipcRenderer.invoke('data:exportJson') as Promise<{ ok: boolean; path?: string }>,
     clearHistory: () => ipcRenderer.invoke('data:clearHistory') as Promise<boolean>,
   },
+  appearancePack: {
+    export: () => ipcRenderer.invoke('appearancePack:export') as Promise<{ ok: boolean; path?: string; error?: string }>,
+    import: () => ipcRenderer.invoke('appearancePack:import') as Promise<{ ok: boolean; error?: string }>,
+  },
   theme: {
     getEffective: () => ipcRenderer.invoke('theme:getEffective') as Promise<Exclude<ThemeId, 'system'>>,
     onChanged: (
       cb: (payload: {
         theme: ThemeId;
         effectiveTheme: Exclude<ThemeId, 'system'>;
+        customAccentColor: string | null;
         glassyUi: boolean;
       }) => void
     ) => {
@@ -129,6 +135,7 @@ const api: DeskSproutAPI = {
         payload: {
           theme: ThemeId;
           effectiveTheme: Exclude<ThemeId, 'system'>;
+          customAccentColor: string | null;
           glassyUi: boolean;
         }
       ) => cb(payload);
