@@ -755,7 +755,7 @@ export const SettingsApp: React.FC = () => {
           <div>
             <p className="brand-kicker">DESKSPROUT <span>/</span> {t('ui.settings')}</p>
             <h1>{t('ui.settings')}</h1>
-            <p className="subtitle">{t('app.tagline')} &bull; v1.1.0</p>
+            <p className="subtitle">{t('app.tagline')} &bull; v1.2.1</p>
           </div>
         </div>
         <div className="settings-header-actions">
@@ -2737,7 +2737,7 @@ export const SettingsApp: React.FC = () => {
           <div>
             <strong>{t('ui.autoUpdates')}</strong>
             <p className="muted">
-              {t('ui.currentVersion', { version: updater?.currentVersion ?? '1.1.0' })}{' '}
+              {t('ui.currentVersion', { version: updater?.currentVersion ?? '1.2.1' })}{' '}
               {updater?.status === 'dev'
                 ? t('ui.disabledDevMode')
                 : updater?.status === 'downloaded'
