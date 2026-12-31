@@ -5,6 +5,11 @@ import { TodoBubble } from './TodoBubble';
 import { PetCharacter } from './pets/PetCharacter';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
+import {
+  ProceduralAudioEngine,
+  computeTargetAmbientGain,
+  getSleepTimerDurationMs,
+} from '../shared/audioEngine';
 
 const INITIAL_STATE: PetState = {
   animation: 'idle',
@@ -39,6 +44,20 @@ const INITIAL_STATE: PetState = {
   cozyAccessoryColors: {},
   seasonalMood: 'off',
   reducedMotion: false,
+  ambientSound: 'off',
+  ambientVolume: 50,
+  ambientMuted: false,
+  chimeVolume: 65,
+  chimeStyle: 'bell',
+  chimePomodoroEnabled: true,
+  chimeTodoEnabled: true,
+  ambientAutoFadeIdle: true,
+  ambientAutoFadeMedia: true,
+  ambientSleepTimer: 'off',
+  systemMediaPlaying: false,
+  pomodoroRunning: false,
+  pomodoroMode: 'focus',
+  isSystemIdle: false,
 };
 
 export const PetApp: React.FC = () => {
@@ -49,6 +68,92 @@ export const PetApp: React.FC = () => {
   const [todoExpanded, setTodoExpanded] = useState(false);
   const [todoFocusTrigger, setTodoFocusTrigger] = useState(0);
   const dragOrigin = useRef<{ screenX: number; screenY: number; moved: boolean } | null>(null);
+  const audioEngineRef = useRef<ProceduralAudioEngine | null>(null);
+  const petStateRef = useRef<PetState>(INITIAL_STATE);
+  const sleepTimerRef = useRef<number | null>(null);
+  const [sleepExpired, setSleepExpired] = useState(false);
+
+  useEffect(() => {
+    petStateRef.current = petState;
+  }, [petState]);
+
+  useEffect(() => {
+    const engine = new ProceduralAudioEngine();
+    audioEngineRef.current = engine;
+    const unsubChime = window.deskSprout.pet.onChime((event) => {
+      const latest = petStateRef.current;
+      engine.playChime(latest.chimeStyle, event, latest.chimeVolume);
+    });
+    return () => {
+      unsubChime();
+      if (sleepTimerRef.current !== null) {
+        window.clearTimeout(sleepTimerRef.current);
+        sleepTimerRef.current = null;
+      }
+      engine.dispose();
+      audioEngineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (sleepTimerRef.current !== null) {
+      window.clearTimeout(sleepTimerRef.current);
+      sleepTimerRef.current = null;
+    }
+    setSleepExpired(false);
+
+    if (petState.ambientSound === 'off' || petState.ambientMuted) {
+      return;
+    }
+
+    const durationMs = getSleepTimerDurationMs(petState.ambientSleepTimer);
+    if (durationMs !== null) {
+      sleepTimerRef.current = window.setTimeout(() => {
+        sleepTimerRef.current = null;
+        setSleepExpired(true);
+        void window.deskSprout.settings.update({ ambientSound: 'off' });
+      }, durationMs);
+    }
+
+    return () => {
+      if (sleepTimerRef.current !== null) {
+        window.clearTimeout(sleepTimerRef.current);
+        sleepTimerRef.current = null;
+      }
+    };
+  }, [petState.ambientSound, petState.ambientSleepTimer, petState.ambientMuted]);
+
+  useEffect(() => {
+    const engine = audioEngineRef.current;
+    if (!engine) return;
+    const targetGain = computeTargetAmbientGain({
+      sound: petState.ambientSound,
+      volume: petState.ambientVolume,
+      muted: petState.ambientMuted,
+      autoFadeIdle: petState.ambientAutoFadeIdle,
+      autoFadeMedia: petState.ambientAutoFadeMedia,
+      isIdleOrPaused: petState.trackingPaused || petState.isSystemIdle,
+      systemMediaPlaying: petState.systemMediaPlaying,
+      sleepTimer: petState.ambientSleepTimer,
+      sleepExpired,
+      pomodoroRunning: petState.pomodoroRunning,
+      pomodoroMode: petState.pomodoroMode,
+    });
+    engine.updateAmbient(petState.ambientSound, targetGain);
+  }, [
+    petState.ambientSound,
+    petState.ambientVolume,
+    petState.ambientMuted,
+    petState.ambientAutoFadeIdle,
+    petState.ambientAutoFadeMedia,
+    petState.trackingPaused,
+    petState.isSystemIdle,
+    petState.systemMediaPlaying,
+    petState.ambientSleepTimer,
+    petState.pomodoroRunning,
+    petState.pomodoroMode,
+    sleepExpired,
+  ]);
 
   useEffect(() => {
     let active = true;

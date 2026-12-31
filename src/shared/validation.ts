@@ -1,6 +1,10 @@
 import {
   ACTIVITY_CATEGORIES,
   ActivityCategory,
+  AMBIENT_SLEEP_TIMERS,
+  AMBIENT_SOUNDS,
+  AmbientSleepTimer,
+  AmbientSound,
   ANIMATION_STATES,
   AnimationState,
   AppSettings,
@@ -13,6 +17,8 @@ import {
   AVATAR_OUTFIT_STYLES,
   AVATAR_PRESET_SLOTS,
   CategoryOverrides,
+  CHIME_STYLES,
+  ChimeStyle,
   DEFAULT_AVATAR_CONFIG,
   DEFAULT_HOTKEY_BINDINGS,
   DEFAULT_REACTION_CATEGORY_FILTERS,
@@ -70,6 +76,9 @@ const ISLAND_COMPACT_MODE_SET: ReadonlySet<string> = new Set(ISLAND_COMPACT_MODE
 const LOCALE_SET: ReadonlySet<string> = new Set(SUPPORTED_LOCALES);
 const COZY_ACCESSORY_SET: ReadonlySet<string> = new Set(COZY_ACCESSORIES);
 const SEASONAL_MOOD_SET: ReadonlySet<string> = new Set(SEASONAL_MOODS);
+const AMBIENT_SOUND_SET: ReadonlySet<string> = new Set(AMBIENT_SOUNDS);
+const CHIME_STYLE_SET: ReadonlySet<string> = new Set(CHIME_STYLES);
+const AMBIENT_SLEEP_TIMER_SET: ReadonlySet<string> = new Set(AMBIENT_SLEEP_TIMERS);
 const AVATAR_HAIR_STYLE_SET: ReadonlySet<string> = new Set(AVATAR_HAIR_STYLES);
 const AVATAR_EYE_SHAPE_SET: ReadonlySet<string> = new Set(AVATAR_EYE_SHAPES);
 const AVATAR_FACIAL_HAIR_SET: ReadonlySet<string> = new Set(AVATAR_FACIAL_HAIR);
@@ -559,6 +568,36 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   }
   if (typeof patch.musicBopEnabled === 'boolean') {
     clean.musicBopEnabled = patch.musicBopEnabled;
+  }
+  if (typeof patch.ambientSound === 'string' && AMBIENT_SOUND_SET.has(patch.ambientSound)) {
+    clean.ambientSound = patch.ambientSound as AmbientSound;
+  }
+  if (typeof patch.ambientVolume === 'number' && Number.isFinite(patch.ambientVolume)) {
+    clean.ambientVolume = Math.round(clamp(patch.ambientVolume, 0, 100));
+  }
+  if (typeof patch.ambientMuted === 'boolean') {
+    clean.ambientMuted = patch.ambientMuted;
+  }
+  if (typeof patch.chimeVolume === 'number' && Number.isFinite(patch.chimeVolume)) {
+    clean.chimeVolume = Math.round(clamp(patch.chimeVolume, 0, 100));
+  }
+  if (typeof patch.chimeStyle === 'string' && CHIME_STYLE_SET.has(patch.chimeStyle)) {
+    clean.chimeStyle = patch.chimeStyle as ChimeStyle;
+  }
+  if (typeof patch.chimePomodoroEnabled === 'boolean') {
+    clean.chimePomodoroEnabled = patch.chimePomodoroEnabled;
+  }
+  if (typeof patch.chimeTodoEnabled === 'boolean') {
+    clean.chimeTodoEnabled = patch.chimeTodoEnabled;
+  }
+  if (typeof patch.ambientAutoFadeIdle === 'boolean') {
+    clean.ambientAutoFadeIdle = patch.ambientAutoFadeIdle;
+  }
+  if (typeof patch.ambientAutoFadeMedia === 'boolean') {
+    clean.ambientAutoFadeMedia = patch.ambientAutoFadeMedia;
+  }
+  if (typeof patch.ambientSleepTimer === 'string' && AMBIENT_SLEEP_TIMER_SET.has(patch.ambientSleepTimer)) {
+    clean.ambientSleepTimer = patch.ambientSleepTimer as AmbientSleepTimer;
   }
 
   return clean;
