@@ -675,6 +675,7 @@ function buildPetState(): PetState {
     activeTodoReminderId,
     hideUntilReminder: s.hideUntilReminder,
     todos: activityDb?.listTodos() ?? [],
+    todoStreak: activityDb?.getTodoStreak() ?? 0,
     petVisible,
     theme: s.theme,
     effectiveTheme: getEffectiveTheme(),
@@ -1657,18 +1658,23 @@ async function initApp(): Promise<void> {
     showPetContextMenu,
     getHotkeyStatus: () => hotkeyStatus,
     listTodos: () => activityDb?.listTodos() ?? [],
-    addTodo: (text: string, dueAt: number | null, recurrence, priority) => {
-      const item = activityDb!.addTodo(text, dueAt, recurrence, priority);
+    addTodo: (text: string, dueAt: number | null, recurrence, priority, tag = '', parentId = null) => {
+      const item = activityDb!.addTodo(text, dueAt, recurrence, priority, Date.now(), tag, parentId);
       broadcastPetState();
       return item;
     },
     toggleTodo: (id: number) => {
       const item = activityDb?.toggleTodo(id) ?? null;
+      if (item && item.done && item.priority === 'high') {
+        clearBriefExpressionTimer();
+        currentAnimation = 'celebrate';
+        showBubble('High-priority task done! Way to go!', STATUS_BUBBLE_MS, 'idle');
+      }
       broadcastPetState();
       return item;
     },
-    updateTodo: (id, text, dueAt, recurrence, priority) => {
-      const item = activityDb?.updateTodo(id, text, dueAt, recurrence, priority) ?? null;
+    updateTodo: (id, text, dueAt, recurrence, priority, tag) => {
+      const item = activityDb?.updateTodo(id, text, dueAt, recurrence, priority, tag) ?? null;
       broadcastPetState();
       return item;
     },
@@ -1685,6 +1691,16 @@ async function initApp(): Promise<void> {
       broadcastPetState();
       return ok;
     },
+    clearCompletedTodos: () => {
+      const removed = activityDb?.clearCompletedTodos() ?? 0;
+      broadcastPetState();
+      return removed;
+    },
+    reorderTodos: (orderedIds: number[]) => {
+      activityDb?.reorderTodos(orderedIds);
+      broadcastPetState();
+    },
+    getTodoStreak: () => activityDb?.getTodoStreak() ?? 0,
     setIslandIgnoreMouseEvents: (ignore: boolean) => {
       if (islandWindow && !islandWindow.isDestroyed()) {
         islandWindow.setIgnoreMouseEvents(ignore, { forward: true });

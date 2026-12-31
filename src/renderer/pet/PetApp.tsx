@@ -34,6 +34,7 @@ const INITIAL_STATE: PetState = {
   activeTodoReminderId: null,
   hideUntilReminder: true,
   todos: [],
+  todoStreak: 0,
   petVisible: true,
   theme: 'emerald-dark',
   effectiveTheme: 'emerald-dark',
@@ -284,8 +285,15 @@ export const PetApp: React.FC = () => {
     setPetState(next);
   };
 
-  const handleAddTodo = async (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => {
-    await window.deskSprout.todos.add(text, dueAt, recurrence, priority);
+  const handleAddTodo = async (
+    text: string,
+    dueAt: number | null,
+    recurrence: TodoRecurrence,
+    priority: TodoPriority,
+    tag?: string,
+    parentId?: number | null
+  ) => {
+    await window.deskSprout.todos.add(text, dueAt, recurrence, priority, tag, parentId);
   };
 
   const handleToggleTodo = async (id: number) => {
@@ -301,9 +309,18 @@ export const PetApp: React.FC = () => {
     text: string,
     dueAt: number | null,
     recurrence: TodoRecurrence,
-    priority: TodoPriority
+    priority: TodoPriority,
+    tag?: string
   ) => {
-    await window.deskSprout.todos.update(id, text, dueAt, recurrence, priority);
+    await window.deskSprout.todos.update(id, text, dueAt, recurrence, priority, tag);
+  };
+
+  const handleClearCompletedTodos = async () => {
+    await window.deskSprout.todos.clearCompleted();
+  };
+
+  const handleReorderTodos = async (orderedIds: number[]) => {
+    await window.deskSprout.todos.reorder(orderedIds);
   };
 
   const handleSnoozeTodo = async (duration: TodoSnooze) => {
@@ -355,6 +372,7 @@ export const PetApp: React.FC = () => {
       {!showConsentPrompt && petState.walkPhase === 'none' && (
         <TodoBubble
           todos={petState.todos}
+          streak={petState.todoStreak}
           expanded={todoExpanded}
           focusTrigger={todoFocusTrigger}
           onToggleExpand={() => setTodoExpanded((v) => !v)}
@@ -362,6 +380,8 @@ export const PetApp: React.FC = () => {
           onToggle={handleToggleTodo}
           onDelete={handleDeleteTodo}
           onUpdate={handleUpdateTodo}
+          onClearCompleted={handleClearCompletedTodos}
+          onReorder={handleReorderTodos}
           onMouseEnter={enterInteractive}
           onMouseLeave={leaveInteractive}
         />

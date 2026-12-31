@@ -288,6 +288,163 @@ body,
 }
 
 /* Todo message-composer bubble attached above pet */
+.todo-nlp-preview {
+  display: flex;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--accent-strong);
+  padding: 2px 4px 0;
+}
+
+.todo-tag-select,
+.todo-sort-select,
+.todo-custom-tag-input,
+.todo-search-input {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 10.5px;
+  padding: 3px 5px;
+  outline: none;
+}
+
+.todo-custom-tag-input {
+  width: 68px;
+}
+
+.todo-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.todo-streak-pill {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-strong);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+
+.todo-clear-completed-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.todo-clear-completed-btn:hover {
+  color: var(--text);
+}
+
+.todo-tag-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.todo-tag-pill {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.todo-tag-pill.is-selected {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.todo-search-sort-row {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+
+.todo-search-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.todo-item-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.todo-reorder-btns {
+  display: flex;
+  gap: 2px;
+}
+
+.todo-reorder-btns button {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  border-radius: 4px;
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+
+.todo-subtasks {
+  margin-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.todo-subtask-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--text);
+}
+
+.todo-subtask-row.is-done .todo-subtask-text {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.todo-subcheck {
+  width: 13px;
+  height: 13px;
+}
+
+.todo-subtask-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.todo-subtask-composer {
+  margin-left: 20px;
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+
 .todo-bubble {
   pointer-events: auto;
   width: 262px;
