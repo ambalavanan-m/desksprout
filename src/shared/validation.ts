@@ -3,6 +3,12 @@ import {
   AnimationState,
   AppSettings,
   AvatarConfig,
+  AVATAR_EYE_SHAPES,
+  AVATAR_FACIAL_HAIR,
+  AVATAR_GLASSES_FRAMES,
+  AVATAR_HAIR_STYLES,
+  AVATAR_OUTFIT_STYLES,
+  AVATAR_PRESET_SLOTS,
   DEFAULT_AVATAR_CONFIG,
   DEFAULT_SETTINGS,
   ISLAND_COMPACT_MODES,
@@ -44,6 +50,11 @@ const ISLAND_COMPACT_MODE_SET: ReadonlySet<string> = new Set(ISLAND_COMPACT_MODE
 const LOCALE_SET: ReadonlySet<string> = new Set(SUPPORTED_LOCALES);
 const COZY_ACCESSORY_SET: ReadonlySet<string> = new Set(COZY_ACCESSORIES);
 const SEASONAL_MOOD_SET: ReadonlySet<string> = new Set(SEASONAL_MOODS);
+const AVATAR_HAIR_STYLE_SET: ReadonlySet<string> = new Set(AVATAR_HAIR_STYLES);
+const AVATAR_EYE_SHAPE_SET: ReadonlySet<string> = new Set(AVATAR_EYE_SHAPES);
+const AVATAR_FACIAL_HAIR_SET: ReadonlySet<string> = new Set(AVATAR_FACIAL_HAIR);
+const AVATAR_OUTFIT_STYLE_SET: ReadonlySet<string> = new Set(AVATAR_OUTFIT_STYLES);
+const AVATAR_GLASSES_FRAME_SET: ReadonlySet<string> = new Set(AVATAR_GLASSES_FRAMES);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -76,6 +87,41 @@ function sanitizeExcludedApps(value: unknown): string[] {
     result.push(normalized);
   }
   return result;
+}
+
+function sanitizeAvatarConfig(value: unknown): AvatarConfig | null {
+  if (!isRecord(value)) return null;
+  const hexRegex = /^#[0-9a-fA-F]{6}$/;
+  const validAccessories = new Set<AvatarConfig['accessory']>(['none', 'glasses', 'headphones']);
+  return {
+    skinTone: typeof value.skinTone === 'string' && hexRegex.test(value.skinTone) ? value.skinTone : DEFAULT_AVATAR_CONFIG.skinTone,
+    hairStyle: typeof value.hairStyle === 'string' && AVATAR_HAIR_STYLE_SET.has(value.hairStyle)
+      ? value.hairStyle as AvatarConfig['hairStyle']
+      : DEFAULT_AVATAR_CONFIG.hairStyle,
+    hairColor: typeof value.hairColor === 'string' && hexRegex.test(value.hairColor) ? value.hairColor : DEFAULT_AVATAR_CONFIG.hairColor,
+    outfitColor: typeof value.outfitColor === 'string' && hexRegex.test(value.outfitColor) ? value.outfitColor : DEFAULT_AVATAR_CONFIG.outfitColor,
+    accessory: typeof value.accessory === 'string' && validAccessories.has(value.accessory as AvatarConfig['accessory'])
+      ? value.accessory as AvatarConfig['accessory']
+      : DEFAULT_AVATAR_CONFIG.accessory,
+    eyeShape: typeof value.eyeShape === 'string' && AVATAR_EYE_SHAPE_SET.has(value.eyeShape)
+      ? value.eyeShape as AvatarConfig['eyeShape']
+      : DEFAULT_AVATAR_CONFIG.eyeShape,
+    eyeColor: typeof value.eyeColor === 'string' && hexRegex.test(value.eyeColor) ? value.eyeColor : DEFAULT_AVATAR_CONFIG.eyeColor,
+    facialHair: typeof value.facialHair === 'string' && AVATAR_FACIAL_HAIR_SET.has(value.facialHair)
+      ? value.facialHair as AvatarConfig['facialHair']
+      : DEFAULT_AVATAR_CONFIG.facialHair,
+    outfitStyle: typeof value.outfitStyle === 'string' && AVATAR_OUTFIT_STYLE_SET.has(value.outfitStyle)
+      ? value.outfitStyle as AvatarConfig['outfitStyle']
+      : DEFAULT_AVATAR_CONFIG.outfitStyle,
+    glassesFrame: typeof value.glassesFrame === 'string' && AVATAR_GLASSES_FRAME_SET.has(value.glassesFrame)
+      ? value.glassesFrame as AvatarConfig['glassesFrame']
+      : DEFAULT_AVATAR_CONFIG.glassesFrame,
+    blushIntensity: typeof value.blushIntensity === 'number' && Number.isFinite(value.blushIntensity)
+      ? Number(clamp(value.blushIntensity, 0, 1).toFixed(2))
+      : DEFAULT_AVATAR_CONFIG.blushIntensity,
+    freckles: typeof value.freckles === 'boolean' ? value.freckles : DEFAULT_AVATAR_CONFIG.freckles,
+    mole: typeof value.mole === 'boolean' ? value.mole : DEFAULT_AVATAR_CONFIG.mole,
+  };
 }
 
 export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
@@ -232,34 +278,13 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
     clean.dailyFocusGoalMinutes = Math.round(clamp(patch.dailyFocusGoalMinutes, 30, 720));
   }
   if (isRecord(patch.avatarConfig)) {
-    const hexRegex = /^#[0-9a-fA-F]{6}$/;
-    const validHairStyles = new Set<AvatarConfig['hairStyle']>(['short', 'quiff', 'curly', 'long', 'bob', 'bun']);
-    const validAccessories = new Set<AvatarConfig['accessory']>(['none', 'glasses', 'headphones']);
-    const cfg: AvatarConfig = {
-      skinTone:
-        typeof patch.avatarConfig.skinTone === 'string' && hexRegex.test(patch.avatarConfig.skinTone)
-          ? patch.avatarConfig.skinTone
-          : DEFAULT_AVATAR_CONFIG.skinTone,
-      hairStyle:
-        typeof patch.avatarConfig.hairStyle === 'string' &&
-        validHairStyles.has(patch.avatarConfig.hairStyle as AvatarConfig['hairStyle'])
-          ? (patch.avatarConfig.hairStyle as AvatarConfig['hairStyle'])
-          : DEFAULT_AVATAR_CONFIG.hairStyle,
-      hairColor:
-        typeof patch.avatarConfig.hairColor === 'string' && hexRegex.test(patch.avatarConfig.hairColor)
-          ? patch.avatarConfig.hairColor
-          : DEFAULT_AVATAR_CONFIG.hairColor,
-      outfitColor:
-        typeof patch.avatarConfig.outfitColor === 'string' && hexRegex.test(patch.avatarConfig.outfitColor)
-          ? patch.avatarConfig.outfitColor
-          : DEFAULT_AVATAR_CONFIG.outfitColor,
-      accessory:
-        typeof patch.avatarConfig.accessory === 'string' &&
-        validAccessories.has(patch.avatarConfig.accessory as AvatarConfig['accessory'])
-          ? (patch.avatarConfig.accessory as AvatarConfig['accessory'])
-          : DEFAULT_AVATAR_CONFIG.accessory,
-    };
-    clean.avatarConfig = cfg;
+    clean.avatarConfig = sanitizeAvatarConfig(patch.avatarConfig) ?? { ...DEFAULT_AVATAR_CONFIG };
+  }
+  const rawAvatarPresets = patch.avatarPresets;
+  if (Array.isArray(rawAvatarPresets)) {
+    clean.avatarPresets = Array.from({ length: AVATAR_PRESET_SLOTS }, (_, index) =>
+      sanitizeAvatarConfig(rawAvatarPresets[index]),
+    );
   }
   if (Array.isArray(patch.cozyAccessories)) {
     const seen = new Set<CozyAccessory>();
@@ -305,6 +330,7 @@ export function mergeWithDefaults(raw: unknown): AppSettings {
     fileSearchExtensions: patch.fileSearchExtensions ?? [...DEFAULT_SETTINGS.fileSearchExtensions],
     fileSearchExcludeGlobs: patch.fileSearchExcludeGlobs ?? [...DEFAULT_SETTINGS.fileSearchExcludeGlobs],
     avatarConfig: patch.avatarConfig ?? { ...DEFAULT_AVATAR_CONFIG },
+    avatarPresets: patch.avatarPresets ?? [...DEFAULT_SETTINGS.avatarPresets],
     cozyAccessories: patch.cozyAccessories ?? [...DEFAULT_SETTINGS.cozyAccessories],
     cozyAccessoryColors: patch.cozyAccessoryColors ? { ...patch.cozyAccessoryColors } : {},
     seasonalMood: patch.seasonalMood ?? DEFAULT_SETTINGS.seasonalMood,

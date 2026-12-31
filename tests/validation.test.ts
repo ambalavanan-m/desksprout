@@ -3,6 +3,48 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { mergeWithDefaults, sanitizeSettingsPatch, validateRules } from '../src/shared/validation';
 
+describe('avatar customization settings', () => {
+  it('accepts the expanded avatar options and clamps blush intensity', () => {
+    const result = sanitizeSettingsPatch({
+      avatarConfig: {
+        hairStyle: 'afro',
+        eyeShape: 'almond',
+        eyeColor: '#123456',
+        facialHair: 'mustache',
+        outfitStyle: 'blazer',
+        glassesFrame: 'aviator',
+        blushIntensity: 1.4,
+        freckles: true,
+        mole: true,
+      },
+    });
+    expect(result.avatarConfig).toMatchObject({
+      hairStyle: 'afro',
+      eyeShape: 'almond',
+      eyeColor: '#123456',
+      facialHair: 'mustache',
+      outfitStyle: 'blazer',
+      glassesFrame: 'aviator',
+      blushIntensity: 1,
+      freckles: true,
+      mole: true,
+    });
+  });
+
+  it('keeps six sanitized local preset slots and defaults older avatar configs', () => {
+    const config = mergeWithDefaults({}).avatarConfig;
+    const presets = sanitizeSettingsPatch({
+      avatarPresets: [{ hairStyle: 'braids', freckles: true }, null, { eyeColor: 'red' }, config, config, config, config],
+    }).avatarPresets!;
+    expect(presets).toHaveLength(6);
+    expect(presets[0]).toMatchObject({ hairStyle: 'braids', freckles: true });
+    expect(presets[1]).toBeNull();
+    expect(presets[2]?.eyeColor).toBe(config.eyeColor);
+    expect(mergeWithDefaults({}).avatarPresets).toHaveLength(6);
+    expect(mergeWithDefaults({ avatarConfig: { hairStyle: 'ponytail' } }).avatarConfig.hairStyle).toBe('ponytail');
+  });
+});
+
 describe('settings density', () => {
   it('uses comfortable spacing for existing settings and accepts only known density values', () => {
     expect(mergeWithDefaults({}).settingsDensity).toBe('comfortable');

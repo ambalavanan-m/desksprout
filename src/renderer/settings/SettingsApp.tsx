@@ -4,6 +4,7 @@ import {
   AnimationState,
   AppSettings,
   AvatarConfig,
+  AVATAR_PRESET_SLOTS,
   COMMUNITY_LINKS,
   Contributor,
   DailySummaryEntry,
@@ -54,7 +55,8 @@ const PET_GALLERY_STATES: AnimationState[] = [
 
 const SKIN_TONES = ['#f9d8c0', '#f1c29b', '#d9a074', '#b0764f', '#6e472f'];
 const HAIR_COLORS = ['#1f1612', '#4a2e1d', '#8c3b24', '#d4a657', '#94a3b8', '#0d9488'];
-const OUTFIT_COLORS = ['#10b981', '#0ea5e9', '#ec4899', '#8b5cf6', '#f59e0b', '#475569'];
+const OUTFIT_COLORS = ['#10b981', '#0ea5e9', '#ec4899', '#8b5cf6', '#f59e0b', '#475569', '#0f172a', '#f8fafc'];
+const EYE_COLORS = ['#1e293b', '#0f172a', '#7c2d12', '#1d4ed8', '#f8fafc'];
 const HAIR_STYLES: Array<{ id: AvatarConfig['hairStyle']; label: string }> = [
   { id: 'short', label: 'Short' },
   { id: 'quiff', label: 'Quiff' },
@@ -62,12 +64,54 @@ const HAIR_STYLES: Array<{ id: AvatarConfig['hairStyle']; label: string }> = [
   { id: 'bob', label: 'Bob' },
   { id: 'bun', label: 'Bun' },
   { id: 'long', label: 'Long' },
+  { id: 'ponytail', label: 'Ponytail' },
+  { id: 'buzz', label: 'Buzz cut' },
+  { id: 'braids', label: 'Braids' },
+  { id: 'afro', label: 'Afro' },
 ];
 const ACCESSORIES: Array<{ id: AvatarConfig['accessory']; label: string }> = [
   { id: 'none', label: 'None' },
   { id: 'glasses', label: 'Glasses' },
   { id: 'headphones', label: 'Headphones' },
 ];
+const EYE_SHAPES: Array<{ id: AvatarConfig['eyeShape']; label: string }> = [
+  { id: 'round', label: 'Round' },
+  { id: 'almond', label: 'Almond' },
+  { id: 'wide', label: 'Wide' },
+];
+const FACIAL_HAIR: Array<{ id: AvatarConfig['facialHair']; label: string }> = [
+  { id: 'none', label: 'None' },
+  { id: 'stubble', label: 'Stubble' },
+  { id: 'beard', label: 'Beard' },
+  { id: 'mustache', label: 'Mustache' },
+];
+const OUTFIT_STYLES: Array<{ id: AvatarConfig['outfitStyle']; label: string }> = [
+  { id: 'tee', label: 'T-shirt' },
+  { id: 'hoodie', label: 'Hoodie' },
+  { id: 'sweater', label: 'Sweater' },
+  { id: 'blazer', label: 'Blazer' },
+];
+const GLASSES_FRAMES: Array<{ id: AvatarConfig['glassesFrame']; label: string }> = [
+  { id: 'round', label: 'Round' },
+  { id: 'square', label: 'Square' },
+  { id: 'aviator', label: 'Aviator' },
+];
+
+function relativeLuminance(hex: string): number {
+  const channels = hex.slice(1).match(/.{2}/g)!.map((channel) => parseInt(channel, 16) / 255);
+  const linear = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(first: string, second: string): number {
+  const luminances = [relativeLuminance(first), relativeLuminance(second)].sort((a, b) => b - a);
+  return (luminances[0] + 0.05) / (luminances[1] + 0.05);
+}
+
+function randomAccessibleColor(candidates: string[], against: string): string {
+  const accessible = candidates.filter((color) => contrastRatio(color, against) >= 3);
+  return accessible[Math.floor(Math.random() * accessible.length)];
+}
 
 const STICKER_OPTIONS: Array<{ id: StickerPack; label: string }> = [
   { id: 'botanical', label: 'Botanical' },
@@ -299,6 +343,8 @@ export const SettingsApp: React.FC = () => {
   const [newApp, setNewApp] = useState('');
   const [fileExtensionDraft, setFileExtensionDraft] = useState('');
   const [fileExcludeGlobDraft, setFileExcludeGlobDraft] = useState('');
+  const [avatarPresetSlot, setAvatarPresetSlot] = useState(0);
+  const [avatarPresetStatus, setAvatarPresetStatus] = useState<string | null>(null);
 
   // Custom rule draft
   const [ruleId, setRuleId] = useState('');
@@ -456,6 +502,48 @@ export const SettingsApp: React.FC = () => {
       setPendingSettingsPatch(patch);
       setSaveError(true);
       return false;
+    }
+  };
+
+  const saveAvatarPreset = async () => {
+    if (!settings) return;
+    const avatarPresets = [...settings.avatarPresets];
+    avatarPresets[avatarPresetSlot] = { ...settings.avatarConfig };
+    if (await update({ avatarPresets })) {
+      setAvatarPresetStatus(`Preset ${avatarPresetSlot + 1} saved.`);
+    }
+  };
+
+  const loadAvatarPreset = async () => {
+    const preset = settings?.avatarPresets[avatarPresetSlot];
+    if (preset && await update({ avatarConfig: { ...preset } })) {
+      setAvatarPresetStatus(`Preset ${avatarPresetSlot + 1} loaded.`);
+    }
+  };
+
+  const randomizeAvatar = async () => {
+    if (!settings) return;
+    const skinTone = SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)];
+    const choose = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
+    if (await update({
+      avatarConfig: {
+        ...settings.avatarConfig,
+        skinTone,
+        hairStyle: choose(HAIR_STYLES.map(({ id }) => id)),
+        hairColor: randomAccessibleColor([...HAIR_COLORS, '#000000', '#ffffff'], skinTone),
+        outfitColor: randomAccessibleColor(OUTFIT_COLORS, skinTone),
+        accessory: choose(ACCESSORIES.map(({ id }) => id)),
+        eyeShape: choose(EYE_SHAPES.map(({ id }) => id)),
+        eyeColor: randomAccessibleColor(EYE_COLORS, skinTone),
+        facialHair: choose(FACIAL_HAIR.map(({ id }) => id)),
+        outfitStyle: choose(OUTFIT_STYLES.map(({ id }) => id)),
+        glassesFrame: choose(GLASSES_FRAMES.map(({ id }) => id)),
+        blushIntensity: Math.round(Math.random() * 100) / 100,
+        freckles: Math.random() < 0.35,
+        mole: Math.random() < 0.2,
+      },
+    })) {
+      setAvatarPresetStatus('Randomized with at least 3:1 WCAG contrast against skin.');
     }
   };
 
@@ -986,6 +1074,150 @@ export const SettingsApp: React.FC = () => {
                     <option key={acc.id} value={acc.id}>{acc.label}</option>
                   ))}
                 </select>
+              </div>
+              <div className="avatar-row">
+                <span className="group-label">Outfit style</span>
+                <select
+                  className="text-input"
+                  style={{ width: 'auto' }}
+                  aria-label="Outfit style"
+                  value={settings.avatarConfig.outfitStyle}
+                  onChange={(e) => void update({
+                    avatarConfig: { ...settings.avatarConfig, outfitStyle: e.target.value as AvatarConfig['outfitStyle'] },
+                  })}
+                >
+                  {OUTFIT_STYLES.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
+                </select>
+              </div>
+              <div className="avatar-row">
+                <span className="group-label">Eyes</span>
+                <select
+                  className="text-input"
+                  style={{ width: 'auto' }}
+                  aria-label="Eye shape"
+                  value={settings.avatarConfig.eyeShape}
+                  onChange={(e) => void update({
+                    avatarConfig: { ...settings.avatarConfig, eyeShape: e.target.value as AvatarConfig['eyeShape'] },
+                  })}
+                >
+                  {EYE_SHAPES.map((shape) => <option key={shape.id} value={shape.id}>{shape.label}</option>)}
+                </select>
+                <div className="swatch-row">
+                  {EYE_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      className={`color-dot ${settings.avatarConfig.eyeColor === color ? 'active' : ''}`}
+                      style={{ background: color }}
+                      aria-label={`Eye color ${color}`}
+                      onClick={() => void update({ avatarConfig: { ...settings.avatarConfig, eyeColor: color } })}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="avatar-row">
+                <span className="group-label">Facial hair</span>
+                <select
+                  className="text-input"
+                  style={{ width: 'auto' }}
+                  aria-label="Facial hair"
+                  value={settings.avatarConfig.facialHair}
+                  onChange={(e) => void update({
+                    avatarConfig: { ...settings.avatarConfig, facialHair: e.target.value as AvatarConfig['facialHair'] },
+                  })}
+                >
+                  {FACIAL_HAIR.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
+                </select>
+              </div>
+              <div className="avatar-row">
+                <span className="group-label">Glasses</span>
+                <select
+                  className="text-input"
+                  style={{ width: 'auto' }}
+                  aria-label="Glasses frame"
+                  value={settings.avatarConfig.glassesFrame}
+                  onChange={(e) => void update({
+                    avatarConfig: { ...settings.avatarConfig, glassesFrame: e.target.value as AvatarConfig['glassesFrame'] },
+                  })}
+                >
+                  {GLASSES_FRAMES.map((frame) => <option key={frame.id} value={frame.id}>{frame.label}</option>)}
+                </select>
+              </div>
+              <div className="avatar-row">
+                <label className="group-label" htmlFor="avatar-blush">Cheek blush</label>
+                <input
+                  id="avatar-blush"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={settings.avatarConfig.blushIntensity}
+                  aria-label="Cheek blush intensity"
+                  onChange={(e) => void update({
+                    avatarConfig: { ...settings.avatarConfig, blushIntensity: Number(e.target.value) },
+                  })}
+                />
+                <span className="muted">{Math.round(settings.avatarConfig.blushIntensity * 100)}%</span>
+              </div>
+              <div className="avatar-row">
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={settings.avatarConfig.freckles}
+                    onChange={(e) => void update({
+                      avatarConfig: { ...settings.avatarConfig, freckles: e.target.checked },
+                    })}
+                  />
+                  Freckles
+                </label>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={settings.avatarConfig.mole}
+                    onChange={(e) => void update({
+                      avatarConfig: { ...settings.avatarConfig, mole: e.target.checked },
+                    })}
+                  />
+                  Mole
+                </label>
+              </div>
+              <div className="avatar-row">
+                <label className="group-label" htmlFor="avatar-preset-slot">Preset slot</label>
+                <select
+                  id="avatar-preset-slot"
+                  className="text-input"
+                  style={{ width: 'auto' }}
+                  value={avatarPresetSlot}
+                  onChange={(e) => {
+                    setAvatarPresetSlot(Number(e.target.value));
+                    setAvatarPresetStatus(null);
+                  }}
+                >
+                  {Array.from({ length: AVATAR_PRESET_SLOTS }, (_, slot) => (
+                    <option key={slot} value={slot}>
+                      {settings.avatarPresets[slot] ? `Slot ${slot + 1} (saved)` : `Slot ${slot + 1} (empty)`}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="pill-btn small" onClick={() => void saveAvatarPreset()}>
+                  Save
+                </button>
+                <button
+                  type="button"
+                  className="pill-btn small"
+                  disabled={!settings.avatarPresets[avatarPresetSlot]}
+                  onClick={() => void loadAvatarPreset()}
+                >
+                  Load
+                </button>
+                <button type="button" className="pill-btn small" onClick={() => void randomizeAvatar()}>
+                  Randomize Avatar
+                </button>
+              </div>
+              <div className="avatar-row">
+                <span className="muted" aria-live="polite">
+                  {avatarPresetStatus ?? 'Random colors keep at least 3:1 WCAG contrast against skin.'}
+                </span>
               </div>
             </div>
           </div>

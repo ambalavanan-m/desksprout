@@ -45,7 +45,7 @@ DeskSprout keeps you company **without watching you**:
 - **Customizable Pet Roster & Human Avatars**
   - Twelve original built-in animated SVG pets: **Sprout**, **Kitty**, **Bunny**, **Robot**, **Male**, **Female**, **Fox**, **Frog**, **Panda**, **Ghost**, **Owlet**, and **Cactus**.
   - Animated Pet Preview Gallery in Settings with a shared expression switcher; includes celebrate, focus-flame, hydrate, thinking, music-bop, and meditate states.
-  - Live **Avatar Customizer** for Male/Female avatars: skin tone, hair style (`short`, `quiff`, `curly`, `bob`, `bun`, `long`), hair color, outfit color, and accessories (`none`, `glasses`, `headphones`).
+  - Live **Avatar Customizer** for Male/Female avatars: skin tone, 10 hair styles, eye shape/color, facial hair, four outfit and glasses-frame styles, blush, freckles, and mole details. Save up to six local presets or randomize with WCAG 3:1 contrast-checked colors.
   - Optional local **SVG/PNG custom pet import** (max 2 MB, saved in `userData/custom-pet.json`). Imported SVGs are restricted to safe vector shapes and local-only fragment references; scripts, event handlers, and external resources are rejected. Settings provides animated state previews before activation, plus a remove action that restores Sprout when the custom pet is active.
   - Hand-crafted **SVG sticker packs** (`Botanical`, `Cozy`, `Sparkle`, `Off`) — zero emojis anywhere in the UI.
 - **Inline Todo List & Walk-In Reminders**

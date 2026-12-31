@@ -856,6 +856,19 @@ body {
   margin: 0;
 }
 
+.avatar-row input[type="range"] {
+  width: 110px;
+  accent-color: var(--accent-strong);
+}
+
+.avatar-row .check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .swatch-row {
   display: flex;
   gap: 6px;
