@@ -1,4 +1,6 @@
 import {
+  ACTIVITY_CATEGORIES,
+  ActivityCategory,
   ANIMATION_STATES,
   AnimationState,
   AppSettings,
@@ -10,8 +12,10 @@ import {
   AVATAR_HAIR_STYLES,
   AVATAR_OUTFIT_STYLES,
   AVATAR_PRESET_SLOTS,
+  CategoryOverrides,
   DEFAULT_AVATAR_CONFIG,
   DEFAULT_HOTKEY_BINDINGS,
+  DEFAULT_REACTION_CATEGORY_FILTERS,
   DEFAULT_SETTINGS,
   HOTKEY_ACTIONS,
   HotkeyAction,
@@ -24,6 +28,7 @@ import {
   PetId,
   PetPosition,
   RULE_CATEGORIES,
+  ReactionCategoryFilters,
   ReactionRule,
   RuleCategory,
   SETTINGS_DENSITIES,
@@ -48,6 +53,7 @@ const ALLOWED_RULE_KEYS = new Set(['id', 'when', 'then', 'cooldownMinutes']);
 const ALLOWED_WHEN_KEYS = new Set(['category', 'minutes', 'onChange']);
 const ALLOWED_THEN_KEYS = new Set(['animation', 'say', 'sayKey']);
 const ANIMATION_SET: ReadonlySet<string> = new Set(ANIMATION_STATES);
+const ACTIVITY_CATEGORY_SET: ReadonlySet<string> = new Set(ACTIVITY_CATEGORIES);
 const RULE_CATEGORY_SET: ReadonlySet<string> = new Set(RULE_CATEGORIES);
 const PET_ID_SET: ReadonlySet<string> = new Set(PET_IDS);
 const STICKER_PACK_SET: ReadonlySet<string> = new Set(STICKER_PACKS);
@@ -222,6 +228,30 @@ function sanitizePosition(value: unknown): PetPosition {
   return { x, y };
 }
 
+export function sanitizeCategoryOverrides(raw: unknown): CategoryOverrides {
+  if (!isRecord(raw)) return {};
+  const clean: CategoryOverrides = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const normalized = key.trim().toLowerCase().split(/[\\/]/).pop()?.replace(/\.exe\.*$/i, '') ?? '';
+    if (!normalized || normalized.length > 100) continue;
+    if (typeof value === 'string' && ACTIVITY_CATEGORY_SET.has(value)) {
+      clean[normalized] = value as ActivityCategory;
+    }
+  }
+  return clean;
+}
+
+function sanitizeReactionCategoryFilters(raw: unknown): ReactionCategoryFilters {
+  const clean: ReactionCategoryFilters = { ...DEFAULT_REACTION_CATEGORY_FILTERS };
+  if (!isRecord(raw)) return clean;
+  for (const category of ACTIVITY_CATEGORIES) {
+    if (typeof raw[category] === 'boolean') {
+      clean[category] = raw[category] as boolean;
+    }
+  }
+  return clean;
+}
+
 function sanitizeExcludedApps(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return [];
@@ -354,6 +384,9 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   }
   if (patch.excludedApps !== undefined) {
     clean.excludedApps = sanitizeExcludedApps(patch.excludedApps);
+  }
+  if (isRecord(patch.reactionCategories)) {
+    clean.reactionCategories = sanitizeReactionCategoryFilters(patch.reactionCategories);
   }
   if (typeof patch.locale === 'string') {
     const locale = patch.locale.trim();
@@ -533,6 +566,9 @@ export function mergeWithDefaults(raw: unknown): AppSettings {
     petPosition: patch.petPosition ?? { ...DEFAULT_SETTINGS.petPosition },
     idleRoamingBounds: patch.idleRoamingBounds ?? { ...DEFAULT_SETTINGS.idleRoamingBounds },
     excludedApps: patch.excludedApps ?? [...DEFAULT_SETTINGS.excludedApps],
+    reactionCategories: patch.reactionCategories
+      ? { ...patch.reactionCategories }
+      : { ...DEFAULT_REACTION_CATEGORY_FILTERS },
     searchFolders: patch.searchFolders ?? [...DEFAULT_SETTINGS.searchFolders],
     fileSearchExtensions: patch.fileSearchExtensions ?? [...DEFAULT_SETTINGS.fileSearchExtensions],
     fileSearchExcludeGlobs: patch.fileSearchExcludeGlobs ?? [...DEFAULT_SETTINGS.fileSearchExcludeGlobs],

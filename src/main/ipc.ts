@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 import {
   AnimationState,
   AppSettings,
+  CategoryOverrides,
   COMMUNITY_LINKS,
   Contributor,
   DailySummaryEntry,
@@ -20,6 +21,7 @@ import {
   TodoPriority,
   TodoRecurrence,
   TodoSnooze,
+  UncategorizedCountEntry,
   UpdaterState,
 } from '../shared/types';
 import { sanitizeSettingsPatch } from '../shared/validation';
@@ -81,6 +83,10 @@ export interface IpcHandlersDeps {
   openSettings: () => void;
   togglePause: () => boolean;
   getRecentSummary: (days: number) => DailySummaryEntry[];
+  getCategoryOverrides: () => CategoryOverrides;
+  saveCategoryOverrides: (overrides: unknown) => CategoryOverrides;
+  getQuickClassify: (limit: number) => UncategorizedCountEntry[];
+  dismissUncategorized: (processName: string) => boolean;
   getDefaultExclusions: () => string[];
   getResourceDiagnostics: () => ResourceDiagnostics;
   getContributors: () => Contributor[];
@@ -339,6 +345,22 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   ipcMain.handle('summary:getRecent', (_event, days: unknown) => {
     const parsed = typeof days === 'number' && Number.isFinite(days) ? days : 7;
     return deps.getRecentSummary(parsed);
+  });
+
+  ipcMain.handle('categories:getOverrides', () => deps.getCategoryOverrides());
+
+  ipcMain.handle('categories:saveOverrides', (_event, overrides: unknown) => {
+    return deps.saveCategoryOverrides(overrides);
+  });
+
+  ipcMain.handle('categories:getQuickClassify', (_event, limit: unknown) => {
+    const parsed = typeof limit === 'number' && Number.isFinite(limit) ? limit : 15;
+    return deps.getQuickClassify(parsed);
+  });
+
+  ipcMain.handle('categories:dismissUncategorized', (_event, processName: unknown) => {
+    if (typeof processName !== 'string') return false;
+    return deps.dismissUncategorized(processName);
   });
 
   ipcMain.handle('exclusions:getDefaults', () => {

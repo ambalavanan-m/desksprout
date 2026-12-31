@@ -8,6 +8,7 @@ import {
   AnimationState,
   AppearancePack,
   AppSettings,
+  CategoryOverrides,
   COMMUNITY_LINKS,
   Contributor,
   DisplayOption,
@@ -34,7 +35,12 @@ import { ActivityDatabase } from './database';
 import { LocalFileSearch, getDefaultSearchFolders } from './fileSearch';
 import { registerIpcHandlers } from './ipc';
 import { EMPTY_MEDIA_STATE, MediaTracker } from './mediaTracker';
-import { getDefaultExcludedApps } from './privacyFilter';
+import {
+  getDefaultExcludedApps,
+  isExplicitlyCategorized,
+  loadUserCategoryOverrides,
+  saveUserCategoryOverrides,
+} from './privacyFilter';
 import { RuleEngine } from './ruleEngine';
 import { SettingsStore } from './store';
 import { ActivityTracker, DEFAULT_POLL_INTERVAL_MS } from './tracker';
@@ -74,6 +80,7 @@ let appUpdater: AppUpdater | null = null;
 let ruleEngine: RuleEngine | null = null;
 let activityDb: ActivityDatabase | null = null;
 let store: SettingsStore;
+let categoryOverrides: CategoryOverrides = {};
 let onBatteryPower = false;
 
 let petVisible = true;
@@ -110,6 +117,10 @@ let lastObservationAt: number | null = null;
 let briefExpressionTimer: NodeJS.Timeout | null = null;
 let bubbleTimer: NodeJS.Timeout | null = null;
 let dbFlushTimer: NodeJS.Timeout | null = null;
+
+function getUserCategoriesPath(): string {
+  return path.join(app.getPath('userData'), 'categories.json');
+}
 
 function getCustomPetMetaPath(): string {
   return path.join(app.getPath('userData'), 'custom-pet.json');
@@ -1014,6 +1025,11 @@ function showBubble(text: string | null, durationMs: number, settleAnimation?: P
 
 function animationForCategory(category: ActivityCategory): PetState['animation'] {
   if (category === 'coding') return 'glasses';
+  if (category === 'design') return 'thinking';
+  if (category === 'writing') return 'reading';
+  if (category === 'communication') return 'wave';
+  if (category === 'media') return 'music-bop';
+  if (category === 'research') return 'glasses';
   if (category === 'idle') return 'sleepy';
   return 'idle';
 }
@@ -1040,9 +1056,26 @@ function handleObservation(observation: ActivityObservation): void {
   lastObservationAt = observation.timestamp;
   activityDb?.addActivitySeconds(observation.category, elapsedSeconds);
 
+  if (
+    observation.category === 'general' &&
+    observation.processName &&
+    !isExplicitlyCategorized(observation.processName, { userOverrides: categoryOverrides })
+  ) {
+    activityDb?.recordUncategorizedProcess(observation.processName, observation.timestamp);
+  }
+
   const prevCategory = lastCategory;
   lastCategory = observation.category;
   const steadyAnimation = animationForCategory(observation.category);
+
+  if (s.reactionCategories[observation.category] === false) {
+    if (prevCategory !== observation.category || currentAnimation !== steadyAnimation) {
+      clearBriefExpressionTimer();
+      currentAnimation = steadyAnimation;
+      broadcastPetState();
+    }
+    return;
+  }
 
   const reaction = ruleEngine?.evaluate(observation) ?? null;
   if (reaction) {
@@ -1357,6 +1390,7 @@ async function importAppearancePack(): Promise<{ ok: boolean; error?: string }> 
 
 async function initApp(): Promise<void> {
   store = new SettingsStore();
+  categoryOverrides = loadUserCategoryOverrides(getUserCategoriesPath());
   customPetDataUrls = loadCustomPetFromDisk();
   customPetDataUrl = customPetDataUrls.idle ?? null;
   fileSearch = new LocalFileSearch();
@@ -1629,6 +1663,17 @@ async function initApp(): Promise<void> {
     openSettings,
     togglePause,
     getRecentSummary: (days: number) => activityDb?.getRecentSummaries(days) ?? [],
+    getCategoryOverrides: () => ({ ...categoryOverrides }),
+    saveCategoryOverrides: (overrides: unknown) => {
+      categoryOverrides = saveUserCategoryOverrides(getUserCategoriesPath(), overrides);
+      for (const processName of Object.keys(categoryOverrides)) {
+        activityDb?.removeUncategorizedProcess(processName);
+      }
+      return { ...categoryOverrides };
+    },
+    getQuickClassify: (limit: number) => activityDb?.getUncategorizedCounts(limit) ?? [],
+    dismissUncategorized: (processName: string) =>
+      activityDb?.removeUncategorizedProcess(processName) ?? false,
     getDefaultExclusions: () => getDefaultExcludedApps(),
     getResourceDiagnostics: (): ResourceDiagnostics => ({
       activePollingIntervalMs:
@@ -1723,6 +1768,7 @@ async function initApp(): Promise<void> {
 
   tracker = new ActivityTracker({
     getSettings: () => store.get(),
+    getCategoryOverrides: () => categoryOverrides,
     onObservation: handleObservation,
     onExcluded: handleExcludedApp,
     pollIntervalMs: store.get().adaptivePollingIntervalSeconds * 1000,

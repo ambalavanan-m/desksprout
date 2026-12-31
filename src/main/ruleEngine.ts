@@ -14,7 +14,8 @@ const MS_PER_MINUTE = 60 * 1000;
 export interface RuleEngineOptions {
   rules?: ReactionRule[];
   initialCooldowns?: Record<string, number>;
-  getSettings?: () => Pick<AppSettings, 'longSessionMinutes' | 'breakReminderMinutes'>;
+  getSettings?: () => Pick<AppSettings, 'longSessionMinutes' | 'breakReminderMinutes'> &
+    Partial<Pick<AppSettings, 'reactionCategories'>>;
 }
 
 export function loadDefaultRules(): ReactionRule[] {
@@ -46,7 +47,8 @@ export function loadDefaultRules(): ReactionRule[] {
 export class RuleEngine {
   private readonly rules: ReactionRule[];
   private readonly lastTriggeredAt = new Map<string, number>();
-  private readonly getSettings?: () => Pick<AppSettings, 'longSessionMinutes' | 'breakReminderMinutes'>;
+  private readonly getSettings?: () => Pick<AppSettings, 'longSessionMinutes' | 'breakReminderMinutes'> &
+    Partial<Pick<AppSettings, 'reactionCategories'>>;
 
   private currentCategory: ActivityCategory | null = null;
   private categoryStartedAt: number | null = null;
@@ -115,6 +117,11 @@ export class RuleEngine {
     const categoryElapsedMs = Math.max(0, timestamp - this.categoryStartedAt);
     const activeElapsedMs =
       this.activeStartedAt !== null ? Math.max(0, timestamp - this.activeStartedAt) : 0;
+
+    const reactionFilters = this.getSettings?.().reactionCategories;
+    if (reactionFilters && reactionFilters[category] === false) {
+      return null;
+    }
 
     for (const rule of this.rules) {
       if (!this.matchesCategory(rule, category)) continue;

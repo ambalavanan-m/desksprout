@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ACTIVITY_CATEGORIES,
   ANIMATION_STATES,
   AnimationState,
   AppSettings,
@@ -25,6 +26,7 @@ import {
 import { SearchIcon, SproutLogoIcon, UploadIcon } from '../components/Icons';
 import { HumanAvatarSvg } from '../pet/pets/HumanAvatarSvg';
 import { PetCharacter } from '../pet/pets/PetCharacter';
+import { CategoriesPanel, CATEGORY_LABELS } from './CategoriesPanel';
 import { HotkeysPanel } from './HotkeysPanel';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
@@ -662,7 +664,7 @@ export const SettingsApp: React.FC = () => {
   const maxTotalSeconds = useMemo(() => {
     let max = 0;
     for (const row of summaries) {
-      const total = row.coding + row.general + row.idle;
+      const total = ACTIVITY_CATEGORIES.reduce((sum, cat) => sum + (row[cat] ?? 0), 0);
       if (total > max) max = total;
     }
     return Math.max(max, 60);
@@ -2330,29 +2332,41 @@ export const SettingsApp: React.FC = () => {
           />
         </div>
         <div className="summary-legend" style={{ marginTop: 8 }}>
-          <span><i className="dot coding" /> {t('ui.coding')}</span>
-          <span><i className="dot general" /> {t('ui.general')}</span>
-          <span><i className="dot idle" /> {t('ui.idle')}</span>
+          {ACTIVITY_CATEGORIES.map((category) => (
+            <span key={category}>
+              <i className={`dot ${category}`} /> {CATEGORY_LABELS[category]}
+            </span>
+          ))}
         </div>
         {summaries.length === 0 ? (
           <p className="empty-state">{t('ui.noActivityData')}</p>
         ) : (
           <div className="summary-list">
             {summaries.map((row) => {
-              const total = row.coding + row.general + row.idle;
+              const total = ACTIVITY_CATEGORIES.reduce((sum, cat) => sum + (row[cat] ?? 0), 0);
               const focusProgress = Math.min(100, (row.focusSeconds / (settings.dailyFocusGoalMinutes * 60)) * 100);
+              const breakdown = ACTIVITY_CATEGORIES
+                .filter((cat) => (row[cat] ?? 0) > 0)
+                .map((cat) => `${CATEGORY_LABELS[cat]}: ${formatDuration(row[cat])}`)
+                .join(' · ');
               const tooltip = `${formatDayLabel(row.day, locale)} · ${t('ui.focusGoalTooltip', {
                 focus: formatDuration(row.focusSeconds),
                 goal: settings.dailyFocusGoalMinutes,
                 sessions: row.completedSessions,
-              })} · ${t('ui.activityTooltip', { duration: formatDuration(total) })}`;
+              })} · ${t('ui.activityTooltip', { duration: formatDuration(total) })}${breakdown ? ` (${breakdown})` : ''}`;
               return (
                 <div key={row.day} className="summary-row" title={tooltip}>
                   <span className="summary-day">{formatDayLabel(row.day, locale)}</span>
                   <div className="bar-track">
-                    {row.coding > 0 && <div className="bar-seg coding" style={{ width: `${(row.coding / maxTotalSeconds) * 100}%` }} />}
-                    {row.general > 0 && <div className="bar-seg general" style={{ width: `${(row.general / maxTotalSeconds) * 100}%` }} />}
-                    {row.idle > 0 && <div className="bar-seg idle" style={{ width: `${(row.idle / maxTotalSeconds) * 100}%` }} />}
+                    {ACTIVITY_CATEGORIES.map((cat) =>
+                      row[cat] > 0 ? (
+                        <div
+                          key={cat}
+                          className={`bar-seg ${cat}`}
+                          style={{ width: `${(row[cat] / maxTotalSeconds) * 100}%` }}
+                        />
+                      ) : null
+                    )}
                   </div>
                   <span className="summary-total">{formatDuration(total)}</span>
                   <div
@@ -2374,6 +2388,12 @@ export const SettingsApp: React.FC = () => {
             })}
           </div>
         )}
+        <CategoriesPanel
+          reactionCategories={settings.reactionCategories}
+          onUpdateReactionCategories={async (next) => {
+            await update({ reactionCategories: next });
+          }}
+        />
       </section>
 
       <section className="card" id="settings-updates" hidden={activeTab !== 'general'}>

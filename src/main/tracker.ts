@@ -1,5 +1,5 @@
 import { powerMonitor } from 'electron';
-import { ActivityObservation, AppSettings } from '../shared/types';
+import { ActivityObservation, AppSettings, CategoryOverrides } from '../shared/types';
 import { checkPrivacyFilter, matchCategory } from './privacyFilter';
 import { getForegroundProcessName } from './powerShellWorker';
 
@@ -15,6 +15,7 @@ export interface ActivityTrackerOptions {
   getSettings: () => AppSettings;
   onObservation: (observation: ActivityObservation) => void;
   onExcluded?: () => void;
+  getCategoryOverrides?: () => CategoryOverrides;
   pollIntervalMs?: number;
   probeProcess?: ActiveProcessProbe;
   getIdleSeconds?: () => number;
@@ -114,7 +115,9 @@ export class ActivityTracker {
         return null;
       }
 
-      const category = matchCategory(privacyResult.processName);
+      const category = matchCategory(privacyResult.processName, {
+        userOverrides: this.options.getCategoryOverrides?.(),
+      });
       const observation: ActivityObservation = {
         category,
         processName: privacyResult.processName,

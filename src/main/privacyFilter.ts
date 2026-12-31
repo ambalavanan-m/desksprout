@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ActivityCategory, PrivacySkipReason } from '../shared/types';
+import { ACTIVITY_CATEGORIES, ActivityCategory, CategoryOverrides, PrivacySkipReason } from '../shared/types';
+import { sanitizeCategoryOverrides } from '../shared/validation';
 
 export interface ExclusionsData {
   passwordManagers: string[];
@@ -139,15 +140,52 @@ export function checkPrivacyFilter(input: PrivacyCheckInput): PrivacyCheckResult
   return { allowed: true, processName: normalized };
 }
 
+const NON_IDLE_CATEGORIES = new Set<ActivityCategory>(
+  ACTIVITY_CATEGORIES.filter((c) => c !== 'idle')
+);
+
+/**
+ * Loads user-defined process-name -> category overrides from `userData/categories.json`.
+ * Never reads or stores window titles.
+ */
+export function loadUserCategoryOverrides(filePath: string): CategoryOverrides {
+  try {
+    if (!fs.existsSync(filePath)) return {};
+    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      const record = parsed as { overrides?: unknown };
+      return sanitizeCategoryOverrides(record.overrides !== undefined ? record.overrides : parsed);
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Saves sanitized user process-name -> category overrides to `userData/categories.json`.
+ */
+export function saveUserCategoryOverrides(
+  filePath: string,
+  rawOverrides: unknown
+): CategoryOverrides {
+  const clean = sanitizeCategoryOverrides(rawOverrides);
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify({ overrides: clean }, null, 2), 'utf-8');
+  return clean;
+}
+
 /**
  * Maps a normalized process name (or idle flag) to an activity category.
- * Unknown processes safely fall back to `general`.
+ * User overrides take precedence over bundled mappings; unknown processes
+ * safely fall back to `general`.
  */
 export function matchCategory(
   processName: string | null,
   options?: {
     isIdle?: boolean;
     categoriesData?: CategoriesData;
+    userOverrides?: CategoryOverrides;
   }
 ): ActivityCategory {
   if (options?.isIdle) {
@@ -158,15 +196,52 @@ export function matchCategory(
     return 'general';
   }
 
+  if (options?.userOverrides && options.userOverrides[normalized]) {
+    return options.userOverrides[normalized];
+  }
+
   const data = options?.categoriesData ?? getBundledCategoriesData();
-  const codingList = data.categories?.coding ?? [];
-  for (const entry of codingList) {
-    if (normalizeProcessName(entry) === normalized) {
-      return 'coding';
+  const categories = data.categories ?? {};
+  for (const [category, entries] of Object.entries(categories)) {
+    if (!NON_IDLE_CATEGORIES.has(category as ActivityCategory) || !Array.isArray(entries)) {
+      continue;
+    }
+    for (const entry of entries) {
+      if (normalizeProcessName(entry) === normalized) {
+        return category as ActivityCategory;
+      }
     }
   }
 
-  return data.defaultCategory === 'coding' || data.defaultCategory === 'idle'
+  return ACTIVITY_CATEGORIES.includes(data.defaultCategory)
     ? data.defaultCategory
     : 'general';
+}
+
+/**
+ * Returns true when a process matched either a user override or a bundled category list.
+ */
+export function isExplicitlyCategorized(
+  processName: string | null,
+  options?: {
+    categoriesData?: CategoriesData;
+    userOverrides?: CategoryOverrides;
+  }
+): boolean {
+  const normalized = normalizeProcessName(processName);
+  if (!normalized) return false;
+  if (options?.userOverrides && options.userOverrides[normalized]) return true;
+
+  const data = options?.categoriesData ?? getBundledCategoriesData();
+  for (const [category, entries] of Object.entries(data.categories ?? {})) {
+    if (!NON_IDLE_CATEGORIES.has(category as ActivityCategory) || !Array.isArray(entries)) {
+      continue;
+    }
+    for (const entry of entries) {
+      if (normalizeProcessName(entry) === normalized) {
+        return true;
+      }
+    }
+  }
+  return false;
 }

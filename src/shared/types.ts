@@ -29,13 +29,53 @@ export const ANIMATION_STATES = [
 
 export type AnimationState = (typeof ANIMATION_STATES)[number];
 
-export const ACTIVITY_CATEGORIES = ['coding', 'general', 'idle'] as const;
+export const ACTIVITY_CATEGORIES = [
+  'coding',
+  'design',
+  'writing',
+  'communication',
+  'media',
+  'research',
+  'general',
+  'idle',
+] as const;
 
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
 
-export const RULE_CATEGORIES = ['coding', 'general', 'idle', 'any'] as const;
+export const RULE_CATEGORIES = [
+  'coding',
+  'design',
+  'writing',
+  'communication',
+  'media',
+  'research',
+  'general',
+  'idle',
+  'any',
+] as const;
 
 export type RuleCategory = (typeof RULE_CATEGORIES)[number];
+
+export type ReactionCategoryFilters = Record<ActivityCategory, boolean>;
+
+export const DEFAULT_REACTION_CATEGORY_FILTERS: ReactionCategoryFilters = {
+  coding: true,
+  design: true,
+  writing: true,
+  communication: true,
+  media: true,
+  research: true,
+  general: true,
+  idle: true,
+};
+
+export type CategoryOverrides = Record<string, ActivityCategory>;
+
+export interface UncategorizedCountEntry {
+  processName: string;
+  count: number;
+  lastSeenAt: number;
+}
 
 export const PET_IDS = [
   'sprout',
@@ -219,6 +259,11 @@ export interface ActivityObservation {
 export interface DailySummaryEntry {
   day: string;
   coding: number;
+  design: number;
+  writing: number;
+  communication: number;
+  media: number;
+  research: number;
   general: number;
   idle: number;
   focusSeconds: number;
@@ -369,6 +414,7 @@ export interface AppSettings {
   longSessionMinutes: number;
   breakReminderMinutes: number;
   excludedApps: string[];
+  reactionCategories: ReactionCategoryFilters;
   locale: Locale;
   hideUntilReminder: boolean;
   selectedPet: PetId;
@@ -431,6 +477,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   longSessionMinutes: 50,
   breakReminderMinutes: 5,
   excludedApps: [],
+  reactionCategories: { ...DEFAULT_REACTION_CATEGORY_FILTERS },
   locale: 'en',
   hideUntilReminder: true,
   selectedPet: 'sprout',
@@ -615,6 +662,12 @@ export interface DeskSproutAPI {
   };
   summary: {
     getRecent: (days?: number) => Promise<DailySummaryEntry[]>;
+  };
+  categories: {
+    getOverrides: () => Promise<CategoryOverrides>;
+    saveOverrides: (overrides: CategoryOverrides) => Promise<CategoryOverrides>;
+    getQuickClassify: (limit?: number) => Promise<UncategorizedCountEntry[]>;
+    dismissUncategorized: (processName: string) => Promise<boolean>;
   };
   exclusions: {
     getDefaults: () => Promise<string[]>;

@@ -41,13 +41,13 @@ describe('ActivityDatabase', () => {
     const recent = db.getRecentSummaries(3, today);
     expect(recent).toHaveLength(3);
     expect(recent[0]).toEqual({
-      day: '2026-12-22', coding: 0, general: 0, idle: 0, focusSeconds: 0, completedSessions: 0,
+      day: '2026-12-22', coding: 0, design: 0, writing: 0, communication: 0, media: 0, research: 0, general: 0, idle: 0, focusSeconds: 0, completedSessions: 0,
     });
     expect(recent[1]).toEqual({
-      day: '2026-12-23', coding: 0, general: 0, idle: 300, focusSeconds: 0, completedSessions: 0,
+      day: '2026-12-23', coding: 0, design: 0, writing: 0, communication: 0, media: 0, research: 0, general: 0, idle: 300, focusSeconds: 0, completedSessions: 0,
     });
     expect(recent[2]).toEqual({
-      day: '2026-12-24', coding: 180, general: 45, idle: 0, focusSeconds: 0, completedSessions: 0,
+      day: '2026-12-24', coding: 180, design: 0, writing: 0, communication: 0, media: 0, research: 0, general: 45, idle: 0, focusSeconds: 0, completedSessions: 0,
     });
 
     db.close();
@@ -72,6 +72,11 @@ describe('ActivityDatabase', () => {
     expect(summaries).toEqual([{
       day: '2026-12-24',
       coding: 90,
+      design: 0,
+      writing: 0,
+      communication: 0,
+      media: 0,
+      research: 0,
       general: 0,
       idle: 0,
       focusSeconds: 0,
@@ -96,6 +101,29 @@ describe('ActivityDatabase', () => {
     db.setReactionCooldown('sleepy-idle', 5000);
 
     expect(db.getReactionCooldowns()).toEqual({ 'sleepy-idle': 5000 });
+    db.close();
+  });
+
+  it('tracks and removes uncategorized process counts without raw history', async () => {
+    const db = new ActivityDatabase({ dbPath: makeTempDbPath() });
+    await db.init();
+
+    db.recordUncategorizedProcess('MysteryApp.exe', 1000);
+    db.recordUncategorizedProcess('mysteryapp', 2000);
+    db.recordUncategorizedProcess('othertool.exe', 1500);
+
+    expect(db.getUncategorizedCounts(10)).toEqual([
+      { processName: 'mysteryapp', count: 2, lastSeenAt: 2000 },
+      { processName: 'othertool', count: 1, lastSeenAt: 1500 },
+    ]);
+
+    expect(db.removeUncategorizedProcess('mysteryapp')).toBe(true);
+    expect(db.getUncategorizedCounts(10)).toEqual([
+      { processName: 'othertool', count: 1, lastSeenAt: 1500 },
+    ]);
+
+    db.clearActivityHistory();
+    expect(db.getUncategorizedCounts(10)).toEqual([]);
     db.close();
   });
 
