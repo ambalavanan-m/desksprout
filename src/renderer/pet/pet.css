@@ -27,6 +27,7 @@ body,
   justify-content: flex-end;
   padding-bottom: 12px;
   pointer-events: none;
+  transition: opacity 160ms ease;
 }
 
 .pet-hit-area {
@@ -41,6 +42,10 @@ body,
 
 .pet-hit-area.is-dragging {
   cursor: grabbing;
+}
+
+.pet-hit-area.is-locked {
+  cursor: default;
 }
 
 /* Consent card */
@@ -1181,7 +1186,12 @@ body,
   transition: none !important;
 }
 
+.pet-stage.reduced-motion {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .pet-stage,
   .cozy-overlays *,
   .cozy-overlays,
   .pet-hit-area *,

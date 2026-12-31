@@ -11,6 +11,11 @@ const INITIAL_STATE: PetState = {
   bubbleText: null,
   muted: false,
   scale: 1,
+  opacity: 100,
+  hoverOpacity: 100,
+  positionLocked: false,
+  ghostMode: false,
+  roamingEnabled: false,
   trackingConsent: false,
   trackingPaused: false,
   consentPromptDismissed: true,
@@ -89,9 +94,17 @@ export const PetApp: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (petState.positionLocked || petState.ghostMode) {
+      dragOrigin.current = null;
+      setDragging(false);
+      window.deskSprout.pet.setDragging(false);
+    }
+  }, [petState.positionLocked, petState.ghostMode]);
+
   const enterInteractive = () => {
     setHovered(true);
-    window.deskSprout.pet.setIgnoreMouseEvents(false);
+    if (!petState.ghostMode) window.deskSprout.pet.setIgnoreMouseEvents(false);
   };
 
   const leaveInteractive = () => {
@@ -102,7 +115,7 @@ export const PetApp: React.FC = () => {
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || petState.positionLocked || petState.ghostMode) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragOrigin.current = {
       screenX: e.screenX,
@@ -110,6 +123,7 @@ export const PetApp: React.FC = () => {
       moved: false,
     };
     setDragging(true);
+    window.deskSprout.pet.setDragging(true);
     window.deskSprout.pet.setIgnoreMouseEvents(false);
   };
 
@@ -133,6 +147,7 @@ export const PetApp: React.FC = () => {
     const wasMoved = dragOrigin.current?.moved ?? false;
     dragOrigin.current = null;
     setDragging(false);
+    window.deskSprout.pet.setDragging(false);
 
     if (wasMoved) {
       window.deskSprout.pet.savePosition(window.screenX, window.screenY);
@@ -185,7 +200,10 @@ export const PetApp: React.FC = () => {
         : '';
 
   return (
-    <div className={`pet-stage ${petState.reducedMotion ? 'reduced-motion' : ''}`}>
+    <div
+      className={`pet-stage ${petState.reducedMotion ? 'reduced-motion' : ''}`}
+      style={{ opacity: `${(hovered ? petState.hoverOpacity : petState.opacity) / 100}` }}
+    >
       {showConsentPrompt && (
         <div
           className="consent-card"
@@ -241,7 +259,9 @@ export const PetApp: React.FC = () => {
       )}
 
       <div
-        className={`pet-hit-area ${dragging ? 'is-dragging' : ''} ${walkClass}`}
+        className={`pet-hit-area ${dragging ? 'is-dragging' : ''} ${
+          petState.positionLocked || petState.ghostMode ? 'is-locked' : ''
+        } ${walkClass}`}
         style={{ transform: `scale(${petState.scale})` }}
         onMouseEnter={enterInteractive}
         onMouseLeave={leaveInteractive}

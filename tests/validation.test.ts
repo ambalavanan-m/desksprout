@@ -60,6 +60,47 @@ describe('settings density', () => {
   });
 });
 
+describe('pet behavior settings', () => {
+  it('defaults the new controls and clamps opacity, roaming speed, and patrol bounds', () => {
+    expect(mergeWithDefaults({})).toMatchObject({
+      petOpacity: 100,
+      petHoverOpacity: 100,
+      petPositionLocked: false,
+      petGhostMode: false,
+      petSnapToEdge: false,
+      hideOnFullscreen: false,
+      idleRoamingEnabled: false,
+      idleRoamingSpeed: 18,
+      idleRoamingBounds: { left: 10, right: 90 },
+    });
+
+    expect(sanitizeSettingsPatch({
+      petOpacity: 10,
+      petHoverOpacity: 130,
+      petPositionLocked: true,
+      petGhostMode: true,
+      petSnapToEdge: true,
+      hideOnFullscreen: true,
+      idleRoamingEnabled: true,
+      idleRoamingSpeed: 100,
+      idleRoamingBounds: { left: 80, right: 85 },
+    })).toMatchObject({
+      petOpacity: 30,
+      petHoverOpacity: 100,
+      petPositionLocked: true,
+      petGhostMode: true,
+      petSnapToEdge: true,
+      hideOnFullscreen: true,
+      idleRoamingEnabled: true,
+      idleRoamingSpeed: 60,
+      idleRoamingBounds: { left: 80, right: 90 },
+    });
+    expect(sanitizeSettingsPatch({
+      idleRoamingBounds: { left: 100, right: 0 },
+    }).idleRoamingBounds).toEqual({ left: 90, right: 100 });
+  });
+});
+
 describe('appearance packs', () => {
   it('validates a data-only theme and sticker pack and bounds sticker size', () => {
     const pack = {

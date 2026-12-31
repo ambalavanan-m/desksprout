@@ -33,7 +33,7 @@ import { getDefaultExcludedApps } from './privacyFilter';
 import { RuleEngine } from './ruleEngine';
 import { SettingsStore } from './store';
 import { ActivityTracker, DEFAULT_POLL_INTERVAL_MS } from './tracker';
-import { stopPowerShellWorker } from './powerShellWorker';
+import { getForegroundWindowFullscreen, stopPowerShellWorker } from './powerShellWorker';
 import { AppTray } from './tray';
 import { AppUpdater } from './updater';
 import { createIslandWindow, setIslandExpandedBounds } from './windows/islandWindow';
@@ -45,6 +45,7 @@ import {
   createPetWindow,
   getDefaultPetPosition,
   resolveDisplay,
+  snapPositionToDisplay,
 } from './windows/petWindow';
 import { createSettingsWindow } from './windows/settingsWindow';
 import { stripWin32TitleBar } from './windows/win32Borderless';
@@ -71,11 +72,18 @@ let store: SettingsStore;
 let onBatteryPower = false;
 
 let petVisible = true;
+let petDragging = false;
+let hiddenByFullscreen = false;
 let walkPhase: PetState['walkPhase'] = 'none';
 let activeTodoReminderId: number | null = null;
 let walkTimer: NodeJS.Timeout | null = null;
 let walkInterval: NodeJS.Timeout | null = null;
 let todoCheckTimer: NodeJS.Timeout | null = null;
+let fullscreenPollTimer: NodeJS.Timeout | null = null;
+let roamingTimer: NodeJS.Timeout | null = null;
+let fullscreenPollPending = false;
+let roamingDirection = 1;
+let roamingLastTick = 0;
 let pomodoroTimer: NodeJS.Timeout | null = null;
 let customPetDataUrls: Partial<Record<AnimationState, string>> = {};
 let customPetDataUrl: string | null = null;
@@ -219,6 +227,16 @@ function applyStartupSetting(): void {
   }
 }
 
+function setPetIgnoreMouseEvents(ignore: boolean): void {
+  if (!petWindow || petWindow.isDestroyed()) return;
+  const ghostMode = store.get().petGhostMode;
+  petWindow.setIgnoreMouseEvents(ghostMode || ignore, { forward: true });
+}
+
+function toggleGhostMode(): void {
+  updateSettings({ petGhostMode: !store.get().petGhostMode });
+}
+
 function syncGlobalHotkeys(): void {
   globalShortcut.unregisterAll();
   if (!store.get().hotkeysEnabled) return;
@@ -236,6 +254,7 @@ function syncGlobalHotkeys(): void {
       if (petVisible) hidePet();
       else showPet();
     });
+    globalShortcut.register('Alt+G', toggleGhostMode);
   } catch {
     // Ignore hotkey registration conflicts with other apps.
   }
@@ -247,7 +266,7 @@ function broadcastPomodoroState(): void {
   }
   if (appTray && store) {
     const settings = store.get();
-    appTray.updateMenu(settings.trackingPaused, petVisible, settings.locale, pomodoroState.running);
+    appTray.updateMenu(settings.trackingPaused, petVisible, settings.petGhostMode, settings.locale, pomodoroState.running);
   }
 }
 
@@ -423,6 +442,11 @@ function buildPetState(): PetState {
     bubbleText: currentBubbleText,
     muted: s.muted,
     scale: s.petScale,
+    opacity: s.petOpacity,
+    hoverOpacity: s.petHoverOpacity,
+    positionLocked: s.petPositionLocked,
+    ghostMode: s.petGhostMode,
+    roamingEnabled: s.idleRoamingEnabled,
     trackingConsent: s.trackingConsent,
     trackingPaused: s.trackingPaused,
     consentPromptDismissed: s.consentPromptDismissed,
@@ -457,7 +481,7 @@ function broadcastPetState(): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('pet:stateChanged', state);
   }
-  appTray?.updateMenu(state.trackingPaused, petVisible, store.get().locale, pomodoroState.running);
+  appTray?.updateMenu(state.trackingPaused, petVisible, state.ghostMode, store.get().locale, pomodoroState.running);
 }
 
 function broadcastSettings(): void {
@@ -467,7 +491,7 @@ function broadcastSettings(): void {
       win.webContents.send('settings:changed', settings);
     }
   }
-  appTray?.updateMenu(settings.trackingPaused, petVisible, settings.locale, pomodoroState.running);
+  appTray?.updateMenu(settings.trackingPaused, petVisible, settings.petGhostMode, settings.locale, pomodoroState.running);
 }
 
 function getDisplayOptions(): DisplayOption[] {
@@ -529,6 +553,7 @@ function ensurePetWindow(): BrowserWindow {
 }
 
 function showPet(): void {
+  hiddenByFullscreen = false;
   stopWalkAnimation();
   const win = ensurePetWindow();
   const settings = store.get();
@@ -543,12 +568,99 @@ function showPet(): void {
 }
 
 function hidePet(): void {
+  hiddenByFullscreen = false;
   stopWalkAnimation();
   if (petWindow && !petWindow.isDestroyed()) {
     petWindow.hide();
   }
   petVisible = false;
   broadcastPetState();
+}
+
+function checkFullscreenVisibility(): void {
+  if (fullscreenPollPending || !store.get().hideOnFullscreen) return;
+  fullscreenPollPending = true;
+  void getForegroundWindowFullscreen()
+    .then((fullscreen) => {
+      if (!store.get().hideOnFullscreen) return;
+      if (fullscreen && petVisible) {
+        stopWalkAnimation();
+        petWindow?.hide();
+        petVisible = false;
+        hiddenByFullscreen = true;
+        broadcastPetState();
+      } else if (!fullscreen && hiddenByFullscreen) {
+        showPet();
+      }
+    })
+    .catch((error: unknown) => {
+      console.warn('[DeskSprout] Fullscreen detection failed:', error);
+    })
+    .finally(() => {
+      fullscreenPollPending = false;
+    });
+}
+
+function syncFullscreenAutoHide(settings: AppSettings = store.get()): void {
+  if (fullscreenPollTimer) {
+    clearInterval(fullscreenPollTimer);
+    fullscreenPollTimer = null;
+  }
+  if (!settings.hideOnFullscreen || process.platform !== 'win32') {
+    if (hiddenByFullscreen) showPet();
+    return;
+  }
+  checkFullscreenVisibility();
+  fullscreenPollTimer = setInterval(checkFullscreenVisibility, 3000);
+}
+
+function syncIdleRoaming(settings: AppSettings = store.get()): void {
+  if (roamingTimer) {
+    clearInterval(roamingTimer);
+    roamingTimer = null;
+  }
+  if (!settings.idleRoamingEnabled) return;
+
+  roamingDirection = 1;
+  roamingLastTick = Date.now();
+  roamingTimer = setInterval(() => {
+    const now = Date.now();
+    const elapsedSeconds = Math.min(0.5, Math.max(0, now - roamingLastTick) / 1000);
+    roamingLastTick = now;
+    if (
+      !petWindow ||
+      petWindow.isDestroyed() ||
+      !petVisible ||
+      petDragging ||
+      walkPhase !== 'none' ||
+      currentBubbleText !== null ||
+      (currentAnimation !== 'idle' && currentAnimation !== 'sleepy') ||
+      elapsedSeconds === 0
+    ) {
+      return;
+    }
+
+    const currentSettings = store.get();
+    const display = resolveDisplay(currentSettings.petDisplayId);
+    const area = display.workArea;
+    const maxPositionX = Math.max(area.x, area.x + area.width - PET_WIDTH);
+    const usableWidth = maxPositionX - area.x;
+    const minX = area.x + usableWidth * currentSettings.idleRoamingBounds.left / 100;
+    const maxX = area.x + usableWidth * currentSettings.idleRoamingBounds.right / 100;
+    const [currentX, currentY] = petWindow.getPosition();
+    const startX = Math.max(minX, Math.min(currentX, maxX));
+    let nextX = startX + roamingDirection * currentSettings.idleRoamingSpeed * elapsedSeconds;
+    if (nextX >= maxX) {
+      nextX = maxX;
+      roamingDirection = -1;
+    } else if (nextX <= minX) {
+      nextX = minX;
+      roamingDirection = 1;
+    }
+    if (Math.round(nextX) !== currentX) {
+      petWindow.setPosition(Math.round(nextX), currentY, false);
+    }
+  }, 100);
 }
 
 function syncIslandWindow(): void {
@@ -707,6 +819,14 @@ function clearTodoCheckTimer(): void {
     clearInterval(todoCheckTimer);
     todoCheckTimer = null;
   }
+  if (fullscreenPollTimer) {
+    clearInterval(fullscreenPollTimer);
+    fullscreenPollTimer = null;
+  }
+  if (roamingTimer) {
+    clearInterval(roamingTimer);
+    roamingTimer = null;
+  }
 }
 
 function showBubble(text: string | null, durationMs: number, settleAnimation?: PetState['animation']): void {
@@ -856,6 +976,21 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   }
   const updated = store.update(settingsPatch);
   syncPollingSettings(updated);
+  if (patch.petGhostMode !== undefined && patch.petGhostMode !== prev.petGhostMode) {
+    petDragging = false;
+    setPetIgnoreMouseEvents(true);
+  }
+  if (
+    patch.idleRoamingEnabled !== undefined ||
+    patch.idleRoamingSpeed !== undefined ||
+    patch.idleRoamingBounds !== undefined ||
+    (patch.petDisplayId !== undefined && patch.petDisplayId !== prev.petDisplayId)
+  ) {
+    syncIdleRoaming(updated);
+  }
+  if (patch.hideOnFullscreen !== undefined && patch.hideOnFullscreen !== prev.hideOnFullscreen) {
+    syncFullscreenAutoHide(updated);
+  }
   if (patch.petDisplayId !== undefined && patch.petDisplayId !== prev.petDisplayId) {
     const position = updated.petPosition;
     if (petWindow && !petWindow.isDestroyed() && position.x !== null && position.y !== null) {
@@ -1096,30 +1231,53 @@ async function initApp(): Promise<void> {
     updateSettings,
     getPetState: buildPetState,
     setIgnoreMouseEvents: (ignore: boolean) => {
-      if (petWindow && !petWindow.isDestroyed()) {
-        petWindow.setIgnoreMouseEvents(ignore, { forward: true });
-      }
+      setPetIgnoreMouseEvents(ignore);
+    },
+    setPetDragging: (dragging: boolean) => {
+      petDragging = dragging && !store.get().petPositionLocked && !store.get().petGhostMode;
     },
     movePetBy: (dx: number, dy: number) => {
-      if (!petWindow || petWindow.isDestroyed()) return;
+      if (!petWindow || petWindow.isDestroyed() || store.get().petPositionLocked || store.get().petGhostMode) return;
       const [x, y] = petWindow.getPosition();
       const clamped = clampPositionToDisplays(x + dx, y + dy);
       petWindow.setPosition(clamped.x, clamped.y, false);
     },
     savePetPosition: (x: number, y: number) => {
-      if (!petWindow || petWindow.isDestroyed()) return;
-      const clamped = clampPositionToDisplays(x, y);
-      const display = screen.getDisplayMatching({
+      if (!petWindow || petWindow.isDestroyed() || store.get().petPositionLocked || store.get().petGhostMode) return;
+      let clamped = clampPositionToDisplays(x, y);
+      let display = screen.getDisplayMatching({
         x: clamped.x,
         y: clamped.y,
         width: PET_WIDTH,
         height: PET_HEIGHT,
       });
+      if (store.get().petSnapToEdge) {
+        clamped = snapPositionToDisplay(clamped.x, clamped.y, display);
+        display = screen.getDisplayMatching({
+          x: clamped.x,
+          y: clamped.y,
+          width: PET_WIDTH,
+          height: PET_HEIGHT,
+        });
+      }
       petWindow.setPosition(clamped.x, clamped.y, false);
       store.update({
         petPosition: clamped,
         petDisplayId: display.id === screen.getPrimaryDisplay().id ? 'primary' : String(display.id),
       });
+      broadcastSettings();
+    },
+    resetPetPosition: (displayId: string) => {
+      const display = displayId === 'primary'
+        ? screen.getPrimaryDisplay()
+        : screen.getAllDisplays().find((item) => String(item.id) === displayId);
+      if (!display) throw new Error(`Display ${displayId} is no longer connected.`);
+      const position = getDefaultPetPosition(display);
+      const savedDisplayId = display.id === screen.getPrimaryDisplay().id ? 'primary' : String(display.id);
+      store.update({ petPosition: position, petDisplayId: savedDisplayId });
+      const win = ensurePetWindow();
+      win.setPosition(position.x, position.y, false);
+      syncIdleRoaming(store.get());
       broadcastSettings();
     },
     setConsent: (accepted: boolean) => {
@@ -1324,6 +1482,8 @@ async function initApp(): Promise<void> {
       petWindow?.hide();
     });
   }
+  syncFullscreenAutoHide();
+  syncIdleRoaming();
 
   syncIslandWindow();
 
@@ -1374,6 +1534,7 @@ async function initApp(): Promise<void> {
         togglePause();
       },
       onTogglePomodoro: startPausePomodoro,
+      onToggleGhostMode: toggleGhostMode,
       onOpenSettings: openSettings,
       onQuit: () => {
         app.quit();
@@ -1381,6 +1542,7 @@ async function initApp(): Promise<void> {
     },
     store.get().trackingPaused,
     petVisible,
+    store.get().petGhostMode,
     store.get().locale,
     pomodoroState.running
   );

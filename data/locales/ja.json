@@ -371,6 +371,24 @@
     "themeMidnightSlate": "真夜中のスレート",
     "islandTopLeft": "左上",
     "islandTopCenter": "上中央",
-    "islandTopRight": "右上"
+    "islandTopRight": "右上",
+    "resetPetPosition": "Reset pet position",
+    "resetPositionDescription": "Place the pet at the default spot on a display.",
+    "resetPositionForDisplay": "Reset on {display}",
+    "petOpacity": "Pet opacity: {value}%",
+    "petHoverOpacity": "Hover opacity: {value}%",
+    "lockPosition": "Lock position",
+    "ghostMode": "Full Click-Through (Ghost) Mode",
+    "ghostModeDescription": "Let all clicks pass through the pet. Toggle with Alt+G or from the tray.",
+    "enableGhostMode": "Enable Ghost Mode",
+    "disableGhostMode": "Disable Ghost Mode",
+    "snapToEdge": "Snap to screen edges",
+    "hideOnFullscreen": "Auto-hide on fullscreen apps",
+    "hideOnFullscreenDescription": "Uses foreground window bounds only; no window titles are read.",
+    "idleRoaming": "Gentle idle roaming",
+    "idleRoamingDescription": "Patrol horizontally while the pet is in an idle animation.",
+    "roamingSpeed": "Roaming speed: {value} px/s",
+    "roamingLeftBound": "Left patrol bound: {value}%",
+    "roamingRightBound": "Right patrol bound: {value}%"
   }
 }
