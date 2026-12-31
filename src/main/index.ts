@@ -759,13 +759,9 @@ function handleObservation(observation: ActivityObservation): void {
   if (reaction) {
     activityDb?.setReactionCooldown(reaction.ruleId, reaction.triggeredAt);
     clearBriefExpressionTimer();
-    const say = reaction.ruleId === 'deep-focus'
-      ? translate(s.locale, 'reactions.deepFocus')
-      : reaction.ruleId === 'take-a-break'
-        ? translate(s.locale, 'reactions.takeABreak')
-        : reaction.ruleId === 'sleepy-idle'
-          ? translate(s.locale, 'reactions.sleepyIdle')
-          : reaction.say;
+    const say = reaction.sayKey
+      ? translate(s.locale, reaction.sayKey)
+      : reaction.say ?? '';
     if (s.hideUntilReminder || !petVisible) {
       triggerWalkReminder(s.muted ? '' : say, reaction.animation, REACTION_BUBBLE_MS);
       return;

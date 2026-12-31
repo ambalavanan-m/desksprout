@@ -42,7 +42,7 @@ const RULE_ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const MAX_RULE_SAY_LENGTH = 160;
 const ALLOWED_RULE_KEYS = new Set(['id', 'when', 'then', 'cooldownMinutes']);
 const ALLOWED_WHEN_KEYS = new Set(['category', 'minutes', 'onChange']);
-const ALLOWED_THEN_KEYS = new Set(['animation', 'say']);
+const ALLOWED_THEN_KEYS = new Set(['animation', 'say', 'sayKey']);
 const ANIMATION_SET: ReadonlySet<string> = new Set(ANIMATION_STATES);
 const RULE_CATEGORY_SET: ReadonlySet<string> = new Set(RULE_CATEGORIES);
 const PET_ID_SET: ReadonlySet<string> = new Set(PET_IDS);
@@ -492,19 +492,25 @@ function validateSingleRule(raw: unknown, index: number): { rule?: ReactionRule;
     }
 
     const say = typeof raw.then.say === 'string' ? raw.then.say.trim() : '';
-    if (!say || say.length > MAX_RULE_SAY_LENGTH) {
-      errors.push(`${prefix}.then.say: must be a non-empty string up to ${MAX_RULE_SAY_LENGTH} chars`);
+    const sayKey = typeof raw.then.sayKey === 'string' ? raw.then.sayKey.trim() : '';
+    const hasSay = say.length > 0 && say.length <= MAX_RULE_SAY_LENGTH;
+    const hasSayKey = /^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/.test(sayKey) &&
+      sayKey.length <= MAX_RULE_SAY_LENGTH;
+    if (hasSay && hasSayKey) {
+      errors.push(`${prefix}.then: provide either "say" or "sayKey", not both`);
+    } else if (!hasSay && !hasSayKey) {
+      errors.push(`${prefix}.then: provide a non-empty "say" or valid "sayKey"`);
     }
 
     if (
       typeof animation === 'string' &&
       ANIMATION_SET.has(animation) &&
-      say.length > 0 &&
-      say.length <= MAX_RULE_SAY_LENGTH
+      (hasSay || hasSayKey)
     ) {
       validatedThen = {
         animation: animation as AnimationState,
-        say,
+        ...(hasSay ? { say } : {}),
+        ...(hasSayKey ? { sayKey } : {}),
       };
     }
   }

@@ -29,19 +29,19 @@ import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
 import { normalizeLocale, translate } from '../../shared/i18n';
 
-const PET_OPTIONS: Array<{ id: PetId; label: string }> = [
-  { id: 'sprout', label: 'Sprout' },
-  { id: 'kitty', label: 'Kitty' },
-  { id: 'bunny', label: 'Bunny' },
-  { id: 'robot', label: 'Robot' },
-  { id: 'male', label: 'Male' },
-  { id: 'female', label: 'Female' },
-  { id: 'fox', label: 'Fox' },
-  { id: 'frog', label: 'Frog' },
-  { id: 'panda', label: 'Panda' },
-  { id: 'ghost', label: 'Ghost' },
-  { id: 'owlet', label: 'Owlet' },
-  { id: 'cactus', label: 'Cactus' },
+const PET_OPTIONS: Array<{ id: PetId; labelKey: string }> = [
+  { id: 'sprout', labelKey: 'ui.petSprout' },
+  { id: 'kitty', labelKey: 'ui.petKitty' },
+  { id: 'bunny', labelKey: 'ui.petBunny' },
+  { id: 'robot', labelKey: 'ui.petRobot' },
+  { id: 'male', labelKey: 'ui.petMale' },
+  { id: 'female', labelKey: 'ui.petFemale' },
+  { id: 'fox', labelKey: 'ui.petFox' },
+  { id: 'frog', labelKey: 'ui.petFrog' },
+  { id: 'panda', labelKey: 'ui.petPanda' },
+  { id: 'ghost', labelKey: 'ui.petGhost' },
+  { id: 'owlet', labelKey: 'ui.petOwlet' },
+  { id: 'cactus', labelKey: 'ui.petCactus' },
 ];
 
 const PET_GALLERY_STATES: AnimationState[] = [
@@ -58,17 +58,17 @@ const SKIN_TONES = ['#f9d8c0', '#f1c29b', '#d9a074', '#b0764f', '#6e472f'];
 const HAIR_COLORS = ['#1f1612', '#4a2e1d', '#8c3b24', '#d4a657', '#94a3b8', '#0d9488'];
 const OUTFIT_COLORS = ['#10b981', '#0ea5e9', '#ec4899', '#8b5cf6', '#f59e0b', '#475569', '#0f172a', '#f8fafc'];
 const EYE_COLORS = ['#1e293b', '#0f172a', '#7c2d12', '#1d4ed8', '#f8fafc'];
-const HAIR_STYLES: Array<{ id: AvatarConfig['hairStyle']; label: string }> = [
-  { id: 'short', label: 'Short' },
-  { id: 'quiff', label: 'Quiff' },
-  { id: 'curly', label: 'Curly' },
-  { id: 'bob', label: 'Bob' },
-  { id: 'bun', label: 'Bun' },
-  { id: 'long', label: 'Long' },
-  { id: 'ponytail', label: 'Ponytail' },
-  { id: 'buzz', label: 'Buzz cut' },
-  { id: 'braids', label: 'Braids' },
-  { id: 'afro', label: 'Afro' },
+const HAIR_STYLES: Array<{ id: AvatarConfig['hairStyle']; labelKey: string }> = [
+  { id: 'short', labelKey: 'ui.hairShort' },
+  { id: 'quiff', labelKey: 'ui.hairQuiff' },
+  { id: 'curly', labelKey: 'ui.hairCurly' },
+  { id: 'bob', labelKey: 'ui.hairBob' },
+  { id: 'bun', labelKey: 'ui.hairBun' },
+  { id: 'long', labelKey: 'ui.hairLong' },
+  { id: 'ponytail', labelKey: 'ui.hairPonytail' },
+  { id: 'buzz', labelKey: 'ui.hairBuzz' },
+  { id: 'braids', labelKey: 'ui.hairBraids' },
+  { id: 'afro', labelKey: 'ui.hairAfro' },
 ];
 const ACCESSORIES: Array<{ id: AvatarConfig['accessory']; label: string }> = [
   { id: 'none', label: 'None' },
@@ -129,29 +129,29 @@ const STICKER_POSITION_OPTIONS: Array<{ id: StickerPosition; label: string }> = 
   { id: 'floating-above', label: 'Floating above' },
 ];
 
-const COZY_ACCESSORY_OPTIONS: Array<{ id: CozyAccessory; label: string }> = [
-  { id: 'beanie', label: 'Beanie' },
-  { id: 'scarf', label: 'Scarf' },
-  { id: 'headphones', label: 'Headphones' },
-  { id: 'coffee-mug', label: 'Coffee mug' },
-  { id: 'sunhat', label: 'Sunhat' },
-  { id: 'wizard-hat', label: 'Wizard hat' },
-  { id: 'bow-tie', label: 'Bow tie' },
-  { id: 'leaf-crown', label: 'Leaf crown' },
-  { id: 'winter-earmuffs', label: 'Winter earmuffs' },
-  { id: 'bandana', label: 'Bandana' },
+const COZY_ACCESSORY_OPTIONS: Array<{ id: CozyAccessory; labelKey: string }> = [
+  { id: 'beanie', labelKey: 'ui.accessoryBeanie' },
+  { id: 'scarf', labelKey: 'ui.accessoryScarf' },
+  { id: 'headphones', labelKey: 'ui.accessoryHeadphones' },
+  { id: 'coffee-mug', labelKey: 'ui.accessoryCoffeeMug' },
+  { id: 'sunhat', labelKey: 'ui.accessorySunhat' },
+  { id: 'wizard-hat', labelKey: 'ui.accessoryWizardHat' },
+  { id: 'bow-tie', labelKey: 'ui.accessoryBowTie' },
+  { id: 'leaf-crown', labelKey: 'ui.accessoryLeafCrown' },
+  { id: 'winter-earmuffs', labelKey: 'ui.accessoryWinterEarmuffs' },
+  { id: 'bandana', labelKey: 'ui.accessoryBandana' },
 ];
 
-const SEASONAL_MOOD_OPTIONS: Array<{ id: SeasonalMood; label: string }> = [
-  { id: 'off', label: 'Off' },
-  { id: 'rainy-window', label: 'Rainy window' },
-  { id: 'hot-cocoa', label: 'Hot cocoa' },
-  { id: 'lamp-glow', label: 'Lamp glow' },
-  { id: 'snowflake', label: 'Snowflakes' },
-  { id: 'autumn-leaves', label: 'Autumn leaves' },
-  { id: 'cherry-blossoms', label: 'Cherry blossoms' },
-  { id: 'fireflies', label: 'Fireflies' },
-  { id: 'rainbow-mist', label: 'Rainbow mist' },
+const SEASONAL_MOOD_OPTIONS: Array<{ id: SeasonalMood; labelKey: string }> = [
+  { id: 'off', labelKey: 'ui.moodOff' },
+  { id: 'rainy-window', labelKey: 'ui.moodRainyWindow' },
+  { id: 'hot-cocoa', labelKey: 'ui.moodHotCocoa' },
+  { id: 'lamp-glow', labelKey: 'ui.moodLampGlow' },
+  { id: 'snowflake', labelKey: 'ui.moodSnowflakes' },
+  { id: 'autumn-leaves', labelKey: 'ui.moodAutumnLeaves' },
+  { id: 'cherry-blossoms', labelKey: 'ui.moodCherryBlossoms' },
+  { id: 'fireflies', labelKey: 'ui.moodFireflies' },
+  { id: 'rainbow-mist', labelKey: 'ui.moodRainbowMist' },
 ];
 
 const COZY_TINT_DEFAULTS: Record<CozyAccessory, string> = {
@@ -187,19 +187,19 @@ const CUSTOM_PET_PREVIEW_STATES: AnimationState[] = [
   'tail-flick',
 ];
 
-const THEME_OPTIONS: Array<{ id: ThemeId; label: string; swatch: string }> = [
-  { id: 'system', label: 'System', swatch: 'linear-gradient(135deg, #10b981 50%, #f3f7f4 50%)' },
-  { id: 'emerald-dark', label: 'Emerald Dark', swatch: '#10b981' },
-  { id: 'daylight-light', label: 'Daylight Light', swatch: '#f3f7f4' },
-  { id: 'ocean-dusk', label: 'Ocean Dusk', swatch: '#0ea5e9' },
-  { id: 'sunset-blossom', label: 'Sunset Blossom', swatch: '#ec4899' },
-  { id: 'midnight-slate', label: 'Midnight Slate', swatch: '#8b5cf6' },
+const THEME_OPTIONS: Array<{ id: ThemeId; labelKey: string; swatch: string }> = [
+  { id: 'system', labelKey: 'ui.themeSystem', swatch: 'linear-gradient(135deg, #10b981 50%, #f3f7f4 50%)' },
+  { id: 'emerald-dark', labelKey: 'ui.themeEmeraldDark', swatch: '#10b981' },
+  { id: 'daylight-light', labelKey: 'ui.themeDaylightLight', swatch: '#f3f7f4' },
+  { id: 'ocean-dusk', labelKey: 'ui.themeOceanDusk', swatch: '#0ea5e9' },
+  { id: 'sunset-blossom', labelKey: 'ui.themeSunsetBlossom', swatch: '#ec4899' },
+  { id: 'midnight-slate', labelKey: 'ui.themeMidnightSlate', swatch: '#8b5cf6' },
 ];
 
-const ISLAND_POS_OPTIONS: Array<{ id: IslandPosition; label: string }> = [
-  { id: 'top-left', label: 'Top Left' },
-  { id: 'top-center', label: 'Top Center' },
-  { id: 'top-right', label: 'Top Right' },
+const ISLAND_POS_OPTIONS: Array<{ id: IslandPosition; labelKey: string }> = [
+  { id: 'top-left', labelKey: 'ui.islandTopLeft' },
+  { id: 'top-center', labelKey: 'ui.islandTopCenter' },
+  { id: 'top-right', labelKey: 'ui.islandTopRight' },
 ];
 
 type SettingsTabId =
@@ -306,8 +306,11 @@ function formatDayLabel(day: string, locale: string): string {
   const parts = day.split('-').map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return day;
   const date = new Date(parts[0], parts[1] - 1, parts[2]);
-  const dateLocale = locale === 'hi' ? 'hi-IN' : locale === 'gu' ? 'gu-IN' : 'en-US';
-  return date.toLocaleDateString(dateLocale, { weekday: 'short', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString(locale === 'system' ? undefined : locale, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
 function normalizeExclusionInput(raw: string): string {
@@ -703,9 +706,13 @@ export const SettingsApp: React.FC = () => {
               value={settings.locale}
               onChange={(event) => void update({ locale: normalizeLocale(event.target.value) })}
             >
+              <option value="system">{t('ui.systemLanguage')}</option>
               <option value="en">{t('ui.english')}</option>
               <option value="hi">{t('ui.hindi')}</option>
               <option value="gu">{t('ui.gujarati')}</option>
+              <option value="es">{t('ui.spanish')}</option>
+              <option value="fr">{t('ui.french')}</option>
+              <option value="ja">{t('ui.japanese')}</option>
             </select>
           </label>
         </div>
@@ -820,15 +827,15 @@ export const SettingsApp: React.FC = () => {
       <section className="card" id="settings-themes" hidden={activeTab !== 'appearance'}>
         <h2>{t('ui.themesGlassy')}</h2>
         <div className="theme-grid">
-          {THEME_OPTIONS.map((t) => (
+          {THEME_OPTIONS.map((option) => (
             <button
-              key={t.id}
+              key={option.id}
               type="button"
-              className={`theme-chip ${settings.theme === t.id ? 'active' : ''}`}
-              onClick={() => void update({ theme: t.id })}
+              className={`theme-chip ${settings.theme === option.id ? 'active' : ''}`}
+              onClick={() => void update({ theme: option.id })}
             >
-              <span className="theme-swatch" style={{ background: t.swatch }} />
-              <span>{t.label}</span>
+              <span className="theme-swatch" style={{ background: option.swatch }} />
+              <span>{t(option.labelKey)}</span>
             </button>
           ))}
         </div>
@@ -949,7 +956,7 @@ export const SettingsApp: React.FC = () => {
               <span className="pet-thumb">
                 <PetPreview id={pet.id} avatarConfig={settings.avatarConfig} />
               </span>
-              <span>{pet.label}</span>
+              <span>{t(pet.labelKey)}</span>
             </button>
           ))}
           <button
@@ -1033,7 +1040,7 @@ export const SettingsApp: React.FC = () => {
                   reducedMotion={settings.reducedMotion}
                 />
               </div>
-              <span>{pet.label}</span>
+              <span>{t(pet.labelKey)}</span>
             </div>
           ))}
         </div>
@@ -1135,7 +1142,7 @@ export const SettingsApp: React.FC = () => {
                   }
                 >
                   {HAIR_STYLES.map((hs) => (
-                    <option key={hs.id} value={hs.id}>{hs.label}</option>
+                    <option key={hs.id} value={hs.id}>{t(hs.labelKey)}</option>
                   ))}
                 </select>
                 <div className="swatch-row">
@@ -1430,7 +1437,7 @@ export const SettingsApp: React.FC = () => {
                     void update({ cozyAccessories: next });
                   }}
                 >
-                  {option.label}
+                  {t(option.labelKey)}
                 </button>
               );
             })}
@@ -1444,7 +1451,7 @@ export const SettingsApp: React.FC = () => {
           <div className="cozy-color-options">
             {COZY_ACCESSORY_OPTIONS.map((option) => (
               <label key={option.id} className="cozy-color-control">
-                <span>{option.label}</span>
+                <span>{t(option.labelKey)}</span>
                 <input
                   type="color"
                   value={settings.cozyAccessoryColors[option.id] ?? COZY_TINT_DEFAULTS[option.id]}
@@ -1472,7 +1479,7 @@ export const SettingsApp: React.FC = () => {
             onChange={(e) => void update({ seasonalMood: e.target.value as SeasonalMood })}
           >
             {SEASONAL_MOOD_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>{option.label}</option>
+              <option key={option.id} value={option.id}>{t(option.labelKey)}</option>
             ))}
           </select>
         </div>
@@ -1577,7 +1584,7 @@ export const SettingsApp: React.FC = () => {
           >
             {ISLAND_POS_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>
-                {opt.label}
+                {t(opt.labelKey)}
               </option>
             ))}
           </select>
@@ -1978,7 +1985,7 @@ export const SettingsApp: React.FC = () => {
         <div className="chips" style={{ marginTop: 8 }}>
           {rules.map((r) => (
             <span key={r.id} className="chip">
-              {r.id}: {r.when.category} {r.when.minutes}m &rarr; &ldquo;{r.then.say}&rdquo;
+              {r.id}: {r.when.category} {r.when.minutes}m &rarr; &ldquo;{r.then.say ?? r.then.sayKey}&rdquo;
               <button
                 type="button"
                 className="chip-remove"

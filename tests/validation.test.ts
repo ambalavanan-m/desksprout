@@ -316,4 +316,33 @@ describe('validateRules', () => {
       expect(result.valid).toBe(true);
     }
   });
+
+  it('accepts localized reaction keys and rejects ambiguous or malformed message text', () => {
+    const localized = validateRules([
+      {
+        id: 'localized-rule',
+        when: { category: 'general', minutes: 1 },
+        then: { animation: 'wave', sayKey: 'reactions.welcomeBack' },
+        cooldownMinutes: 0,
+      },
+    ]);
+    expect(localized.valid).toBe(true);
+
+    expect(validateRules([
+      {
+        id: 'ambiguous-rule',
+        when: { category: 'general', minutes: 1 },
+        then: { animation: 'wave', say: 'Hello!', sayKey: 'reactions.welcomeBack' },
+        cooldownMinutes: 0,
+      },
+    ]).valid).toBe(false);
+    expect(validateRules([
+      {
+        id: 'malformed-key',
+        when: { category: 'general', minutes: 1 },
+        then: { animation: 'wave', sayKey: 'reactions; process' },
+        cooldownMinutes: 0,
+      },
+    ]).valid).toBe(false);
+  });
 });
