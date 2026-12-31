@@ -9,8 +9,6 @@ files:
   - assets/**/*
   - package.json
 compression: maximum
-electronLanguages:
-  - en-US
 extraResources:
   - from: data
     to: data
