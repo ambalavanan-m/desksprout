@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
   AppSettings,
+  CategoryOverrides,
   Contributor,
   DailySummaryEntry,
   DisplayOption,
@@ -19,6 +20,7 @@ import {
   TodoPriority,
   TodoRecurrence,
   TodoSnooze,
+  UncategorizedCountEntry,
   UpdaterState,
 } from '../shared/types';
 
@@ -240,6 +242,15 @@ const api: DeskSproutAPI = {
     getRecent: (days?: number) => {
       return ipcRenderer.invoke('summary:getRecent', days) as Promise<DailySummaryEntry[]>;
     },
+  },
+  categories: {
+    getOverrides: () => ipcRenderer.invoke('categories:getOverrides') as Promise<CategoryOverrides>,
+    saveOverrides: (overrides: CategoryOverrides) =>
+      ipcRenderer.invoke('categories:saveOverrides', overrides) as Promise<CategoryOverrides>,
+    getQuickClassify: (limit?: number) =>
+      ipcRenderer.invoke('categories:getQuickClassify', limit) as Promise<UncategorizedCountEntry[]>,
+    dismissUncategorized: (processName: string) =>
+      ipcRenderer.invoke('categories:dismissUncategorized', processName) as Promise<boolean>,
   },
   exclusions: {
     getDefaults: () => {

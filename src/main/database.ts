@@ -2,12 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
 import {
+  ACTIVITY_CATEGORIES,
   ActivityCategory,
   DailySummaryEntry,
   TodoItem,
   TodoPriority,
   TodoRecurrence,
   TodoSnooze,
+  UncategorizedCountEntry,
 } from '../shared/types';
 
 export interface ActivityDatabaseOptions {
@@ -87,6 +89,12 @@ export class ActivityDatabase {
         PRIMARY KEY (day, category)
       );
 
+      CREATE TABLE IF NOT EXISTS uncategorized_counts (
+        process_name TEXT PRIMARY KEY,
+        count INTEGER NOT NULL DEFAULT 0,
+        last_seen_at INTEGER NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS reaction_log (
         rule_id TEXT PRIMARY KEY,
         last_triggered_at INTEGER NOT NULL
@@ -161,6 +169,11 @@ export class ActivityDatabase {
       entriesByDay.set(dayKey, {
         day: dayKey,
         coding: 0,
+        design: 0,
+        writing: 0,
+        communication: 0,
+        media: 0,
+        research: 0,
         general: 0,
         idle: 0,
         focusSeconds: 0,
@@ -184,8 +197,8 @@ export class ActivityDatabase {
       const seconds = typeof row.seconds === 'number' && Number.isFinite(row.seconds) ? row.seconds : 0;
       const target = entriesByDay.get(day);
       if (!target) continue;
-      if (category === 'coding' || category === 'general' || category === 'idle') {
-        target[category] = seconds;
+      if (typeof category === 'string' && ACTIVITY_CATEGORIES.includes(category as ActivityCategory)) {
+        target[category as ActivityCategory] = seconds;
       }
     }
     stmt.free();
@@ -520,9 +533,68 @@ export class ActivityDatabase {
     this.flush();
   }
 
+  public recordUncategorizedProcess(processName: string, nowMs: number = Date.now()): void {
+    if (!this.db) return;
+    const normalized = processName.trim().toLowerCase().replace(/\.exe\.*$/i, '');
+    if (!normalized || normalized.length > 100) return;
+
+    this.db.run(
+      `INSERT INTO uncategorized_counts (process_name, count, last_seen_at)
+       VALUES (?, 1, ?)
+       ON CONFLICT(process_name) DO UPDATE SET
+         count = count + 1,
+         last_seen_at = excluded.last_seen_at`,
+      [normalized, Math.round(nowMs)]
+    );
+    this.dirty = true;
+  }
+
+  public getUncategorizedCounts(limit = 15): UncategorizedCountEntry[] {
+    if (!this.db) return [];
+    const safeLimit = Math.min(50, Math.max(1, Math.round(limit)));
+    const items: UncategorizedCountEntry[] = [];
+    const stmt = this.db.prepare(
+      `SELECT process_name, count, last_seen_at
+       FROM uncategorized_counts
+       ORDER BY count DESC, last_seen_at DESC
+       LIMIT ?`
+    );
+    stmt.bind([safeLimit]);
+    while (stmt.step()) {
+      const row = stmt.getAsObject() as {
+        process_name?: unknown;
+        count?: unknown;
+        last_seen_at?: unknown;
+      };
+      if (typeof row.process_name === 'string' && typeof row.count === 'number') {
+        items.push({
+          processName: row.process_name,
+          count: row.count,
+          lastSeenAt: typeof row.last_seen_at === 'number' ? row.last_seen_at : 0,
+        });
+      }
+    }
+    stmt.free();
+    return items;
+  }
+
+  public removeUncategorizedProcess(processName: string): boolean {
+    if (!this.db) return false;
+    const normalized = processName.trim().toLowerCase().replace(/\.exe\.*$/i, '');
+    if (!normalized) return false;
+    this.db.run(`DELETE FROM uncategorized_counts WHERE process_name = ?`, [normalized]);
+    const modified = this.db.getRowsModified() > 0;
+    if (modified) {
+      this.dirty = true;
+      this.flush();
+    }
+    return modified;
+  }
+
   public clearActivityHistory(): void {
     if (!this.db) return;
     this.db.run(`DELETE FROM daily_summary`);
+    this.db.run(`DELETE FROM uncategorized_counts`);
     this.db.run(`DELETE FROM pomodoro_daily`);
     this.db.run(`DELETE FROM reaction_log`);
     this.db.run(`UPDATE pomodoro_cycle SET focus_sessions_since_long_break = 0 WHERE id = 1`);

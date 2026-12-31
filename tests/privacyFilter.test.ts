@@ -116,9 +116,22 @@ describe('matchCategory', () => {
     expect(matchCategory('cursor')).toBe('coding');
   });
 
+  it('maps design, writing, communication, media, and research apps', () => {
+    expect(matchCategory('Figma.exe')).toBe('design');
+    expect(matchCategory('obsidian.exe')).toBe('writing');
+    expect(matchCategory('notepad.exe')).toBe('writing');
+    expect(matchCategory('Slack.exe')).toBe('communication');
+    expect(matchCategory('spotify.exe')).toBe('media');
+    expect(matchCategory('chrome.exe')).toBe('research');
+  });
+
+  it('prefers user overrides over bundled mappings', () => {
+    expect(matchCategory('chrome.exe', { userOverrides: { chrome: 'coding' } })).toBe('coding');
+    expect(matchCategory('myapp.exe', { userOverrides: { myapp: 'design' } })).toBe('design');
+  });
+
   it('falls back to general for unknown or empty process names', () => {
-    expect(matchCategory('notepad.exe')).toBe('general');
-    expect(matchCategory('chrome.exe')).toBe('general');
+    expect(matchCategory('someunknownapp.exe')).toBe('general');
     expect(matchCategory(null)).toBe('general');
   });
 });

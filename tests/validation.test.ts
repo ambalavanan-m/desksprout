@@ -5,11 +5,12 @@ import {
   detectHotkeyConflicts,
   mergeWithDefaults,
   normalizeHotkeyAccelerator,
+  sanitizeCategoryOverrides,
   sanitizeSettingsPatch,
   validateAppearancePack,
   validateRules,
 } from '../src/shared/validation';
-import { DEFAULT_HOTKEY_BINDINGS } from '../src/shared/types';
+import { DEFAULT_HOTKEY_BINDINGS, DEFAULT_REACTION_CATEGORY_FILTERS } from '../src/shared/types';
 
 describe('avatar customization settings', () => {
   it('accepts the expanded avatar options and clamps blush intensity', () => {
@@ -50,6 +51,49 @@ describe('avatar customization settings', () => {
     expect(presets[2]?.eyeColor).toBe(config.eyeColor);
     expect(mergeWithDefaults({}).avatarPresets).toHaveLength(6);
     expect(mergeWithDefaults({ avatarConfig: { hairStyle: 'ponytail' } }).avatarConfig.hairStyle).toBe('ponytail');
+  });
+});
+
+describe('expanded activity categories and rule validation', () => {
+  it('defaults reactionCategories filters to true and sanitizes boolean patches', () => {
+    expect(mergeWithDefaults({}).reactionCategories).toEqual(DEFAULT_REACTION_CATEGORY_FILTERS);
+    const patched = sanitizeSettingsPatch({
+      reactionCategories: {
+        media: false,
+        communication: false,
+        design: 'yes',
+      },
+    });
+    expect(patched.reactionCategories?.media).toBe(false);
+    expect(patched.reactionCategories?.communication).toBe(false);
+    expect(patched.reactionCategories?.design).toBe(true);
+  });
+
+  it('sanitizes process-name to category override maps', () => {
+    expect(sanitizeCategoryOverrides({
+      'C:\\Apps\\Figma.exe': 'design',
+      'SLACK.EXE': 'communication',
+      'bad-app': 'gaming',
+      '   ': 'coding',
+    })).toEqual({
+      figma: 'design',
+      slack: 'communication',
+    });
+  });
+
+  it('accepts design, writing, communication, media, and research in RuleCategory', () => {
+    const categories = ['design', 'writing', 'communication', 'media', 'research'] as const;
+    for (const category of categories) {
+      const result = validateRules([
+        {
+          id: `rule-${category}`,
+          when: { category, minutes: 5 },
+          then: { animation: 'happy', say: `Nice ${category}!` },
+          cooldownMinutes: 10,
+        },
+      ]);
+      expect(result.valid).toBe(true);
+    }
   });
 });
 
