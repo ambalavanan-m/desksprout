@@ -25,6 +25,7 @@ import {
 import { SearchIcon, SproutLogoIcon, UploadIcon } from '../components/Icons';
 import { HumanAvatarSvg } from '../pet/pets/HumanAvatarSvg';
 import { PetCharacter } from '../pet/pets/PetCharacter';
+import { HotkeysPanel } from './HotkeysPanel';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
 import { normalizeLocale, translate } from '../../shared/i18n';
@@ -2042,7 +2043,7 @@ export const SettingsApp: React.FC = () => {
           <div>
             <strong>Enable global hotkeys</strong>
             <p className="muted">
-              <code>Alt+Space</code> {t('ui.hotkeysDescription').split(' • ')[0]} &bull; <code>Alt+P</code> {t('ui.hotkeysDescription').split(' • ')[1]}.
+              Register customizable desktop shortcuts for DeskSprout actions.
             </p>
           </div>
           <label className="switch">
@@ -2054,6 +2055,29 @@ export const SettingsApp: React.FC = () => {
             <span className="slider" />
           </label>
         </div>
+        <div className="row">
+          <div>
+            <strong>Right-click pet context menu</strong>
+            <p className="muted">
+              Show quick actions (Quick Todo, Focus Timer, Switch Pet, Mute, Hide, Settings) when right-clicking the pet.
+            </p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.petContextMenuEnabled}
+              onChange={(e) => void update({ petContextMenuEnabled: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+        <HotkeysPanel
+          hotkeysEnabled={settings.hotkeysEnabled}
+          hotkeys={settings.hotkeys}
+          onUpdateHotkeys={async (next) => {
+            await update({ hotkeys: next });
+          }}
+        />
       </section>
 
       <section className="card" id="settings-privacy" hidden={activeTab !== 'privacy'}>

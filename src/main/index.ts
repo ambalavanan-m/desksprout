@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { BrowserWindow, app, dialog, globalShortcut, nativeTheme, powerMonitor, screen, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, globalShortcut, nativeTheme, powerMonitor, screen, shell } from 'electron';
 import {
   ActivityCategory,
   ActivityObservation,
@@ -13,8 +13,13 @@ import {
   DisplayOption,
   ExternalLinkKey,
   FileSearchResult,
+  HOTKEY_ACTIONS,
+  HotkeyAction,
+  HotkeyStatus,
   MediaCommand,
   MediaState,
+  PET_IDS,
+  PetId,
   PetState,
   PomodoroState,
   ReactionRule,
@@ -22,7 +27,7 @@ import {
   ThemeId,
   UpdaterState,
 } from '../shared/types';
-import { validateAppearancePack, validateRules } from '../shared/validation';
+import { detectHotkeyConflicts, normalizeHotkeyAccelerator, validateAppearancePack, validateRules } from '../shared/validation';
 import { translate } from '../shared/i18n';
 import { sanitizeCustomPetSvg } from './customPet';
 import { ActivityDatabase } from './database';
@@ -88,6 +93,7 @@ let pomodoroTimer: NodeJS.Timeout | null = null;
 let customPetDataUrls: Partial<Record<AnimationState, string>> = {};
 let customPetDataUrl: string | null = null;
 const fileIconCache = new Map<string, string>();
+let hotkeyStatus: HotkeyStatus = { enabled: true, errors: {} };
 let islandExpandedState = false;
 let pomodoroState: PomodoroState = {
   mode: 'focus',
@@ -237,11 +243,123 @@ function toggleGhostMode(): void {
   updateSettings({ petGhostMode: !store.get().petGhostMode });
 }
 
-function syncGlobalHotkeys(): void {
-  globalShortcut.unregisterAll();
-  if (!store.get().hotkeysEnabled) return;
-  try {
-    globalShortcut.register('Alt+Space', () => {
+function toggleMute(): void {
+  const nextMuted = !store.get().muted;
+  updateSettings({ muted: nextMuted });
+  if (!nextMuted) {
+    showBubble('Sound on!', STATUS_BUBBLE_MS);
+    broadcastPetState();
+  }
+}
+
+function openQuickTodo(): void {
+  showPet();
+  const win = ensurePetWindow();
+  win.focus();
+  win.webContents.send('pet:openQuickTodo');
+}
+
+function triggerPetWave(): void {
+  const s = store.get();
+  if (s.hideUntilReminder || !petVisible) {
+    triggerWalkReminder(s.muted ? '' : 'Hey there!', 'wave', 3500);
+    return;
+  }
+  clearBriefExpressionTimer();
+  currentAnimation = 'wave';
+  if (!s.muted) {
+    showBubble('Hey there!', STATUS_BUBBLE_MS, 'idle');
+  } else {
+    briefExpressionTimer = setTimeout(() => {
+      briefExpressionTimer = null;
+      currentAnimation = 'idle';
+      broadcastPetState();
+    }, STATUS_BUBBLE_MS);
+  }
+  broadcastPetState();
+}
+
+const PET_MENU_LABELS: Record<Exclude<PetId, 'custom'>, string> = {
+  sprout: 'Sprout',
+  kitty: 'Kitty',
+  bunny: 'Bunny',
+  robot: 'Robot',
+  male: 'Male Avatar',
+  female: 'Female Avatar',
+  fox: 'Fox',
+  frog: 'Frog',
+  panda: 'Panda',
+  ghost: 'Ghost',
+  owlet: 'Owlet',
+  cactus: 'Cactus',
+};
+
+function showPetContextMenu(): void {
+  if (!store.get().petContextMenuEnabled || !petWindow || petWindow.isDestroyed()) return;
+  const s = store.get();
+  const petSubmenu = PET_IDS.filter((id): id is Exclude<PetId, 'custom'> => id !== 'custom').map((id) => ({
+    label: PET_MENU_LABELS[id],
+    type: 'radio' as const,
+    checked: s.selectedPet === id,
+    click: () => {
+      updateSettings({ selectedPet: id });
+    },
+  }));
+  if (customPetDataUrl) {
+    petSubmenu.push({
+      label: 'Custom Pet',
+      type: 'radio' as const,
+      checked: s.selectedPet === 'custom',
+      click: () => {
+        updateSettings({ selectedPet: 'custom' });
+      },
+    });
+  }
+
+  const menu = Menu.buildFromTemplate([
+    {
+      label: 'Quick Todo',
+      click: () => openQuickTodo(),
+    },
+    {
+      label: pomodoroState.running ? 'Pause Focus Timer' : 'Start Focus Timer',
+      click: () => {
+        startPausePomodoro();
+      },
+    },
+    {
+      label: 'Switch Pet',
+      submenu: petSubmenu,
+    },
+    {
+      label: 'Mute',
+      type: 'checkbox',
+      checked: s.muted,
+      click: () => toggleMute(),
+    },
+    {
+      label: 'Hide',
+      click: () => hidePet(),
+    },
+    { type: 'separator' },
+    {
+      label: 'Settings',
+      click: () => openSettings(),
+    },
+  ]);
+
+  menu.popup({ window: petWindow });
+}
+
+function broadcastHotkeyStatus(): void {
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.webContents.send('hotkeys:statusChanged', hotkeyStatus);
+  }
+}
+
+function executeHotkeyAction(action: HotkeyAction): void {
+  switch (action) {
+    case 'openIsland':
       if (!store.get().islandEnabled) {
         updateSettings({ islandEnabled: true });
       }
@@ -249,15 +367,66 @@ function syncGlobalHotkeys(): void {
         islandWindow.show();
         islandWindow.focus();
       }
-    });
-    globalShortcut.register('Alt+P', () => {
+      break;
+    case 'togglePet':
       if (petVisible) hidePet();
       else showPet();
-    });
-    globalShortcut.register('Alt+G', toggleGhostMode);
-  } catch {
-    // Ignore hotkey registration conflicts with other apps.
+      break;
+    case 'toggleGhostMode':
+      toggleGhostMode();
+      break;
+    case 'toggleMute':
+      toggleMute();
+      break;
+    case 'toggleFocusTimer':
+      startPausePomodoro();
+      break;
+    case 'quickAddTodo':
+      openQuickTodo();
+      break;
+    case 'triggerPetWave':
+      triggerPetWave();
+      break;
+    case 'openSettings':
+      openSettings();
+      break;
   }
+}
+
+function syncGlobalHotkeys(): void {
+  globalShortcut.unregisterAll();
+  const s = store.get();
+  if (!s.hotkeysEnabled) {
+    hotkeyStatus = { enabled: false, errors: {} };
+    broadcastHotkeyStatus();
+    return;
+  }
+
+  const errors: Partial<Record<HotkeyAction, string>> = {};
+  const conflicts = detectHotkeyConflicts(s.hotkeys);
+  Object.assign(errors, conflicts);
+
+  for (const action of HOTKEY_ACTIONS) {
+    if (conflicts[action]) continue;
+    const raw = s.hotkeys[action];
+    if (!raw || !raw.trim()) continue;
+    const normalized = normalizeHotkeyAccelerator(raw);
+    if (!normalized) {
+      errors[action] = `Invalid shortcut "${raw}".`;
+      continue;
+    }
+    try {
+      const ok = globalShortcut.register(normalized, () => executeHotkeyAction(action));
+      if (!ok) {
+        errors[action] = `Could not register "${normalized}". It may already be in use by another app.`;
+      }
+    } catch {
+      errors[action] = `Invalid shortcut "${normalized}".`;
+    }
+  }
+
+  hotkeyStatus = { enabled: true, errors };
+  broadcastHotkeyStatus();
 }
 
 function broadcastPomodoroState(): void {
@@ -1043,7 +1212,10 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   if (patch.launchAtStartup !== undefined && patch.launchAtStartup !== prev.launchAtStartup) {
     applyStartupSetting();
   }
-  if (patch.hotkeysEnabled !== undefined && patch.hotkeysEnabled !== prev.hotkeysEnabled) {
+  if (
+    (patch.hotkeysEnabled !== undefined && patch.hotkeysEnabled !== prev.hotkeysEnabled) ||
+    patch.hotkeys !== undefined
+  ) {
     syncGlobalHotkeys();
   }
   if (
@@ -1317,6 +1489,8 @@ async function initApp(): Promise<void> {
     triggerWalkPreview: () => {
       triggerWalkReminder(translate(store.get().locale, 'ui.walkPreview'), 'happy', 3500);
     },
+    showPetContextMenu,
+    getHotkeyStatus: () => hotkeyStatus,
     listTodos: () => activityDb?.listTodos() ?? [],
     addTodo: (text: string, dueAt: number | null, recurrence, priority) => {
       const item = activityDb!.addTodo(text, dueAt, recurrence, priority);

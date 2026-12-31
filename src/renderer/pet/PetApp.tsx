@@ -47,6 +47,7 @@ export const PetApp: React.FC = () => {
   const [hovered, setHovered] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [todoExpanded, setTodoExpanded] = useState(false);
+  const [todoFocusTrigger, setTodoFocusTrigger] = useState(0);
   const dragOrigin = useRef<{ screenX: number; screenY: number; moved: boolean } | null>(null);
 
   useEffect(() => {
@@ -87,10 +88,17 @@ export const PetApp: React.FC = () => {
         }
       }
     });
+    const unsubQuickTodo = window.deskSprout.pet.onOpenQuickTodo(() => {
+      if (active) {
+        setTodoExpanded(true);
+        setTodoFocusTrigger((n) => n + 1);
+      }
+    });
     return () => {
       active = false;
       unsubscribe();
       unsubTheme();
+      unsubQuickTodo();
     };
   }, []);
 
@@ -237,6 +245,7 @@ export const PetApp: React.FC = () => {
         <TodoBubble
           todos={petState.todos}
           expanded={todoExpanded}
+          focusTrigger={todoFocusTrigger}
           onToggleExpand={() => setTodoExpanded((v) => !v)}
           onAdd={handleAddTodo}
           onToggle={handleToggleTodo}
@@ -270,6 +279,10 @@ export const PetApp: React.FC = () => {
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onDoubleClick={() => window.deskSprout.settings.open()}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          window.deskSprout.pet.showContextMenu();
+        }}
         title={t('ui.dragSettings')}
       >
         <PetCharacter

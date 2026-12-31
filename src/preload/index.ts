@@ -7,6 +7,7 @@ import {
   DeskSproutAPI,
   ExternalLinkKey,
   FileSearchResult,
+  HotkeyStatus,
   MediaCommand,
   MediaState,
   PetState,
@@ -62,6 +63,16 @@ const api: DeskSproutAPI = {
       }>,
     clearCustomPet: () => ipcRenderer.invoke('pet:clearCustomPet') as Promise<void>,
     triggerWalkPreview: () => ipcRenderer.invoke('pet:triggerWalkPreview') as Promise<void>,
+    showContextMenu: () => {
+      ipcRenderer.send('pet:showContextMenu');
+    },
+    onOpenQuickTodo: (cb: () => void) => {
+      const listener = () => cb();
+      ipcRenderer.on('pet:openQuickTodo', listener);
+      return () => {
+        ipcRenderer.removeListener('pet:openQuickTodo', listener);
+      };
+    },
   },
   todos: {
     list: () => ipcRenderer.invoke('todos:list') as Promise<TodoItem[]>,
@@ -208,6 +219,16 @@ const api: DeskSproutAPI = {
     },
     open: () => {
       return ipcRenderer.invoke('settings:open') as Promise<void>;
+    },
+  },
+  hotkeys: {
+    getStatus: () => ipcRenderer.invoke('hotkeys:getStatus') as Promise<HotkeyStatus>,
+    onStatusChanged: (cb: (status: HotkeyStatus) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, status: HotkeyStatus) => cb(status);
+      ipcRenderer.on('hotkeys:statusChanged', listener);
+      return () => {
+        ipcRenderer.removeListener('hotkeys:statusChanged', listener);
+      };
     },
   },
   tracking: {

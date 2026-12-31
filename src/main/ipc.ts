@@ -8,6 +8,7 @@ import {
   DisplayOption,
   ExternalLinkKey,
   FileSearchResult,
+  HotkeyStatus,
   MediaCommand,
   MediaState,
   PetState,
@@ -44,6 +45,8 @@ export interface IpcHandlersDeps {
   }>;
   clearCustomPet: () => void;
   triggerWalkPreview: () => void;
+  showPetContextMenu: () => void;
+  getHotkeyStatus: () => HotkeyStatus;
   listTodos: () => TodoItem[];
   addTodo: (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => TodoItem;
   toggleTodo: (id: number) => TodoItem | null;
@@ -162,6 +165,12 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   ipcMain.handle('pet:triggerWalkPreview', () => {
     deps.triggerWalkPreview();
   });
+
+  ipcMain.on('pet:showContextMenu', () => {
+    deps.showPetContextMenu();
+  });
+
+  ipcMain.handle('hotkeys:getStatus', () => deps.getHotkeyStatus());
 
   ipcMain.handle('todos:list', () => deps.listTodos());
 
