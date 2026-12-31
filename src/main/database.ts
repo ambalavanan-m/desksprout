@@ -2,12 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
 import {
+  ACTIVITY_CATEGORIES,
   ActivityCategory,
   DailySummaryEntry,
   TodoItem,
   TodoPriority,
   TodoRecurrence,
   TodoSnooze,
+  UncategorizedCountEntry,
+  WellnessDailyStats,
 } from '../shared/types';
 
 export interface ActivityDatabaseOptions {
@@ -87,6 +90,12 @@ export class ActivityDatabase {
         PRIMARY KEY (day, category)
       );
 
+      CREATE TABLE IF NOT EXISTS uncategorized_counts (
+        process_name TEXT PRIMARY KEY,
+        count INTEGER NOT NULL DEFAULT 0,
+        last_seen_at INTEGER NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS reaction_log (
         rule_id TEXT PRIMARY KEY,
         last_triggered_at INTEGER NOT NULL
@@ -118,6 +127,17 @@ export class ActivityDatabase {
         focus_sessions_since_long_break INTEGER NOT NULL DEFAULT 0
       );
       INSERT OR IGNORE INTO pomodoro_cycle (id, focus_sessions_since_long_break) VALUES (1, 0);
+
+      CREATE TABLE IF NOT EXISTS wellness_daily (
+        day TEXT PRIMARY KEY,
+        breaks_taken INTEGER NOT NULL DEFAULT 0,
+        hydration_glasses INTEGER NOT NULL DEFAULT 0
+      );
+
+      CREATE TABLE IF NOT EXISTS todo_daily_completions (
+        day TEXT PRIMARY KEY,
+        count INTEGER NOT NULL DEFAULT 0
+      );
     `);
     const todoColumns = new Set(
       this.db
@@ -130,6 +150,18 @@ export class ActivityDatabase {
     }
     if (!todoColumns.has('priority')) {
       this.db.run(`ALTER TABLE todos ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'`);
+    }
+    if (!todoColumns.has('tag')) {
+      this.db.run(`ALTER TABLE todos ADD COLUMN tag TEXT NOT NULL DEFAULT ''`);
+    }
+    if (!todoColumns.has('parent_id')) {
+      this.db.run(`ALTER TABLE todos ADD COLUMN parent_id INTEGER DEFAULT NULL`);
+    }
+    if (!todoColumns.has('sort_order')) {
+      this.db.run(`ALTER TABLE todos ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`);
+    }
+    if (!todoColumns.has('completed_at')) {
+      this.db.run(`ALTER TABLE todos ADD COLUMN completed_at INTEGER DEFAULT NULL`);
     }
     this.flush();
   }
@@ -161,6 +193,11 @@ export class ActivityDatabase {
       entriesByDay.set(dayKey, {
         day: dayKey,
         coding: 0,
+        design: 0,
+        writing: 0,
+        communication: 0,
+        media: 0,
+        research: 0,
         general: 0,
         idle: 0,
         focusSeconds: 0,
@@ -184,8 +221,8 @@ export class ActivityDatabase {
       const seconds = typeof row.seconds === 'number' && Number.isFinite(row.seconds) ? row.seconds : 0;
       const target = entriesByDay.get(day);
       if (!target) continue;
-      if (category === 'coding' || category === 'general' || category === 'idle') {
-        target[category] = seconds;
+      if (typeof category === 'string' && ACTIVITY_CATEGORIES.includes(category as ActivityCategory)) {
+        target[category as ActivityCategory] = seconds;
       }
     }
     stmt.free();
@@ -268,6 +305,60 @@ export class ActivityDatabase {
     return Number.isFinite(count) ? count : 0;
   }
 
+  public getWellnessStats(day: string = formatLocalDay()): WellnessDailyStats {
+    if (!this.db) {
+      return { day, breaksTaken: 0, hydrationGlasses: 0 };
+    }
+    const stmt = this.db.prepare(
+      `SELECT breaks_taken, hydration_glasses FROM wellness_daily WHERE day = ?`
+    );
+    stmt.bind([day]);
+    let breaksTaken = 0;
+    let hydrationGlasses = 0;
+    if (stmt.step()) {
+      const row = stmt.getAsObject() as { breaks_taken?: unknown; hydration_glasses?: unknown };
+      breaksTaken = typeof row.breaks_taken === 'number' && Number.isFinite(row.breaks_taken) ? row.breaks_taken : 0;
+      hydrationGlasses =
+        typeof row.hydration_glasses === 'number' && Number.isFinite(row.hydration_glasses)
+          ? row.hydration_glasses
+          : 0;
+    }
+    stmt.free();
+    return { day, breaksTaken, hydrationGlasses };
+  }
+
+  public incrementBreaksTaken(delta = 1, day: string = formatLocalDay()): WellnessDailyStats {
+    if (!this.db) {
+      return { day, breaksTaken: 0, hydrationGlasses: 0 };
+    }
+    const safeDelta = Math.max(1, Math.round(delta));
+    this.db.run(
+      `INSERT INTO wellness_daily (day, breaks_taken, hydration_glasses)
+       VALUES (?, ?, 0)
+       ON CONFLICT(day) DO UPDATE SET breaks_taken = breaks_taken + excluded.breaks_taken`,
+      [day, safeDelta]
+    );
+    this.dirty = true;
+    this.flush();
+    return this.getWellnessStats(day);
+  }
+
+  public incrementHydrationGlasses(delta = 1, day: string = formatLocalDay()): WellnessDailyStats {
+    if (!this.db) {
+      return { day, breaksTaken: 0, hydrationGlasses: 0 };
+    }
+    const safeDelta = Math.max(1, Math.round(delta));
+    this.db.run(
+      `INSERT INTO wellness_daily (day, breaks_taken, hydration_glasses)
+       VALUES (?, 0, ?)
+       ON CONFLICT(day) DO UPDATE SET hydration_glasses = hydration_glasses + excluded.hydration_glasses`,
+      [day, safeDelta]
+    );
+    this.dirty = true;
+    this.flush();
+    return this.getWellnessStats(day);
+  }
+
   public setReactionCooldown(ruleId: string, triggeredAtMs: number): void {
     if (!this.db) return;
     if (!ruleId || !Number.isFinite(triggeredAtMs)) return;
@@ -318,6 +409,11 @@ export class ActivityDatabase {
     }
   }
 
+  private normalizeTag(tag: string | undefined): string {
+    if (!tag) return '';
+    return tag.trim().toLowerCase().replace(/^#+/, '').slice(0, 24);
+  }
+
   private mapTodoRow(row: Record<string, unknown>): TodoItem {
     return {
       id: typeof row.id === 'number' ? row.id : 0,
@@ -326,11 +422,18 @@ export class ActivityDatabase {
       done: row.done === 1 || row.done === true,
       remindedAt: typeof row.reminded_at === 'number' && Number.isFinite(row.reminded_at) ? row.reminded_at : null,
       createdAt: typeof row.created_at === 'number' && Number.isFinite(row.created_at) ? row.created_at : Date.now(),
+      completedAt:
+        typeof row.completed_at === 'number' && Number.isFinite(row.completed_at) ? row.completed_at : null,
       recurrence:
         row.recurrence === 'daily' || row.recurrence === 'weekdays' || row.recurrence === 'weekly'
           ? row.recurrence
           : 'none',
       priority: row.priority === 'high' ? 'high' : 'normal',
+      tag: typeof row.tag === 'string' ? row.tag : '',
+      parentId:
+        typeof row.parent_id === 'number' && Number.isFinite(row.parent_id) ? row.parent_id : null,
+      sortOrder:
+        typeof row.sort_order === 'number' && Number.isFinite(row.sort_order) ? row.sort_order : 0,
     };
   }
 
@@ -338,10 +441,11 @@ export class ActivityDatabase {
     if (!this.db) return [];
     const items: TodoItem[] = [];
     const stmt = this.db.prepare(
-      `SELECT id, text, due_at, done, reminded_at, created_at, recurrence, priority
+      `SELECT id, text, due_at, done, reminded_at, created_at, completed_at,
+              recurrence, priority, tag, parent_id, sort_order
        FROM todos
        ORDER BY done ASC, CASE WHEN priority = 'high' THEN 0 ELSE 1 END,
-         (due_at IS NULL) ASC, due_at ASC, created_at DESC`
+         (due_at IS NULL) ASC, due_at ASC, sort_order ASC, created_at DESC`
     );
     while (stmt.step()) {
       items.push(this.mapTodoRow(stmt.getAsObject() as Record<string, unknown>));
@@ -355,19 +459,45 @@ export class ActivityDatabase {
     dueAt: number | null,
     recurrence: TodoRecurrence = 'none',
     priority: TodoPriority = 'normal',
-    nowMs: number = Date.now()
+    nowMs: number = Date.now(),
+    tag = '',
+    parentId: number | null = null
   ): TodoItem {
     const cleanText = text.trim().slice(0, 160);
+    const cleanTag = this.normalizeTag(tag);
+    const safeParentId =
+      typeof parentId === 'number' && Number.isFinite(parentId) && parentId > 0 ? Math.round(parentId) : null;
     if (!this.db || !cleanText) {
       return {
-        id: 0, text: cleanText, dueAt: null, done: false, remindedAt: null, createdAt: nowMs, recurrence, priority,
+        id: 0,
+        text: cleanText,
+        dueAt: null,
+        done: false,
+        remindedAt: null,
+        createdAt: nowMs,
+        completedAt: null,
+        recurrence,
+        priority,
+        tag: cleanTag,
+        parentId: safeParentId,
+        sortOrder: 0,
       };
     }
+    const maxStmt = this.db.prepare(`SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM todos`);
+    let nextOrder = 1;
+    if (maxStmt.step()) {
+      const maxOrder = maxStmt.getAsObject().max_order;
+      if (typeof maxOrder === 'number' && Number.isFinite(maxOrder)) {
+        nextOrder = maxOrder + 1;
+      }
+    }
+    maxStmt.free();
+
     const safeDue = typeof dueAt === 'number' && Number.isFinite(dueAt) ? Math.round(dueAt) : null;
     this.db.run(
-      `INSERT INTO todos (text, due_at, done, reminded_at, created_at, recurrence, priority)
-       VALUES (?, ?, 0, NULL, ?, ?, ?)`,
-      [cleanText, safeDue, Math.round(nowMs), recurrence, priority]
+      `INSERT INTO todos (text, due_at, done, reminded_at, created_at, completed_at, recurrence, priority, tag, parent_id, sort_order)
+       VALUES (?, ?, 0, NULL, ?, NULL, ?, ?, ?, ?, ?)`,
+      [cleanText, safeDue, Math.round(nowMs), recurrence, priority, cleanTag, safeParentId, nextOrder]
     );
     const idStmt = this.db.prepare(`SELECT last_insert_rowid() AS id`);
     let newId = 0;
@@ -385,8 +515,12 @@ export class ActivityDatabase {
       done: false,
       remindedAt: null,
       createdAt: Math.round(nowMs),
+      completedAt: null,
       recurrence,
       priority,
+      tag: cleanTag,
+      parentId: safeParentId,
+      sortOrder: nextOrder,
     };
   }
 
@@ -409,7 +543,9 @@ export class ActivityDatabase {
   public toggleTodo(id: number, nowMs: number = Date.now()): TodoItem | null {
     if (!this.db || !Number.isFinite(id)) return null;
     const stmt = this.db.prepare(
-      `SELECT id, text, due_at, done, reminded_at, created_at, recurrence, priority FROM todos WHERE id = ?`
+      `SELECT id, text, due_at, done, reminded_at, created_at, completed_at,
+              recurrence, priority, tag, parent_id, sort_order
+       FROM todos WHERE id = ?`
     );
     stmt.bind([Math.round(id)]);
     let existing: TodoItem | null = null;
@@ -419,20 +555,37 @@ export class ActivityDatabase {
     stmt.free();
     if (!existing) return null;
 
-    if (!existing.done && existing.recurrence !== 'none') {
+    const markingDone = !existing.done;
+    const completedAt = markingDone ? Math.round(nowMs) : null;
+
+    if (markingDone && existing.recurrence !== 'none' && existing.parentId === null) {
       const nextDueAt = this.nextTodoDueAt(existing.dueAt, existing.recurrence, nowMs);
       this.db.run(
-        `INSERT INTO todos (text, due_at, done, reminded_at, created_at, recurrence, priority)
-         VALUES (?, ?, 0, NULL, ?, ?, ?)`,
-        [existing.text, nextDueAt, Math.round(nowMs), existing.recurrence, existing.priority]
+        `INSERT INTO todos (text, due_at, done, reminded_at, created_at, completed_at, recurrence, priority, tag, parent_id, sort_order)
+         VALUES (?, ?, 0, NULL, ?, NULL, ?, ?, ?, NULL, ?)`,
+        [existing.text, nextDueAt, Math.round(nowMs), existing.recurrence, existing.priority, existing.tag, existing.sortOrder]
       );
     }
-    this.db.run(`UPDATE todos SET done = CASE WHEN done = 1 THEN 0 ELSE 1 END WHERE id = ?`, [Math.round(id)]);
-    const updated = { ...existing, done: !existing.done };
-    if (updated) {
-      this.dirty = true;
-      this.flush();
+
+    this.db.run(`UPDATE todos SET done = ?, completed_at = ? WHERE id = ?`, [
+      markingDone ? 1 : 0,
+      completedAt,
+      Math.round(id),
+    ]);
+
+    if (markingDone) {
+      const day = formatLocalDay(new Date(nowMs));
+      this.db.run(
+        `INSERT INTO todo_daily_completions (day, count)
+         VALUES (?, 1)
+         ON CONFLICT(day) DO UPDATE SET count = count + 1`,
+        [day]
+      );
     }
+
+    const updated = { ...existing, done: markingDone, completedAt };
+    this.dirty = true;
+    this.flush();
     return updated;
   }
 
@@ -441,22 +594,35 @@ export class ActivityDatabase {
     text: string,
     dueAt: number | null,
     recurrence: TodoRecurrence,
-    priority: TodoPriority
+    priority: TodoPriority,
+    tag?: string
   ): TodoItem | null {
     if (!this.db || !Number.isFinite(id)) return null;
     const cleanText = text.trim().slice(0, 160);
     if (!cleanText) return null;
     const safeDue = typeof dueAt === 'number' && Number.isFinite(dueAt) ? Math.round(dueAt) : null;
-    this.db.run(
-      `UPDATE todos
-       SET text = ?, due_at = ?, reminded_at = CASE WHEN due_at IS NOT ? THEN NULL ELSE reminded_at END,
-           recurrence = ?, priority = ?
-       WHERE id = ?`,
-      [cleanText, safeDue, safeDue, recurrence, priority, Math.round(id)]
-    );
+    if (tag !== undefined) {
+      this.db.run(
+        `UPDATE todos
+         SET text = ?, due_at = ?, reminded_at = CASE WHEN due_at IS NOT ? THEN NULL ELSE reminded_at END,
+             recurrence = ?, priority = ?, tag = ?
+         WHERE id = ?`,
+        [cleanText, safeDue, safeDue, recurrence, priority, this.normalizeTag(tag), Math.round(id)]
+      );
+    } else {
+      this.db.run(
+        `UPDATE todos
+         SET text = ?, due_at = ?, reminded_at = CASE WHEN due_at IS NOT ? THEN NULL ELSE reminded_at END,
+             recurrence = ?, priority = ?
+         WHERE id = ?`,
+        [cleanText, safeDue, safeDue, recurrence, priority, Math.round(id)]
+      );
+    }
     if (this.db.getRowsModified() === 0) return null;
     const stmt = this.db.prepare(
-      `SELECT id, text, due_at, done, reminded_at, created_at, recurrence, priority FROM todos WHERE id = ?`
+      `SELECT id, text, due_at, done, reminded_at, created_at, completed_at,
+              recurrence, priority, tag, parent_id, sort_order
+       FROM todos WHERE id = ?`
     );
     stmt.bind([Math.round(id)]);
     let updated: TodoItem | null = null;
@@ -487,7 +653,8 @@ export class ActivityDatabase {
 
   public deleteTodo(id: number): boolean {
     if (!this.db || !Number.isFinite(id)) return false;
-    this.db.run(`DELETE FROM todos WHERE id = ?`, [Math.round(id)]);
+    const rounded = Math.round(id);
+    this.db.run(`DELETE FROM todos WHERE id = ? OR parent_id = ?`, [rounded, rounded]);
     const modified = this.db.getRowsModified() > 0;
     if (modified) {
       this.dirty = true;
@@ -496,11 +663,62 @@ export class ActivityDatabase {
     return modified;
   }
 
+  public clearCompletedTodos(): number {
+    if (!this.db) return 0;
+    this.db.run(`DELETE FROM todos WHERE done = 1 OR parent_id IN (SELECT id FROM todos WHERE done = 1)`);
+    const removed = this.db.getRowsModified();
+    if (removed > 0) {
+      this.dirty = true;
+      this.flush();
+    }
+    return removed;
+  }
+
+  public reorderTodos(orderedIds: number[]): void {
+    if (!this.db || orderedIds.length === 0) return;
+    orderedIds.forEach((rawId, idx) => {
+      if (!Number.isFinite(rawId)) return;
+      this.db!.run(`UPDATE todos SET sort_order = ? WHERE id = ?`, [idx + 1, Math.round(rawId)]);
+    });
+    this.dirty = true;
+    this.flush();
+  }
+
+  public getTodoStreak(referenceDate: Date = new Date()): number {
+    if (!this.db) return 0;
+    const completedDays = new Set<string>();
+    const stmt = this.db.prepare(`SELECT day FROM todo_daily_completions WHERE count > 0`);
+    while (stmt.step()) {
+      const row = stmt.getAsObject() as { day?: unknown };
+      if (typeof row.day === 'string') {
+        completedDays.add(row.day);
+      }
+    }
+    stmt.free();
+    if (completedDays.size === 0) return 0;
+
+    let streak = 0;
+    const cursor = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate()
+    );
+    if (!completedDays.has(formatLocalDay(cursor))) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    while (completedDays.has(formatLocalDay(cursor))) {
+      streak += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return streak;
+  }
+
   public getDueTodos(nowMs: number = Date.now()): TodoItem[] {
     if (!this.db) return [];
     const items: TodoItem[] = [];
     const stmt = this.db.prepare(
-      `SELECT id, text, due_at, done, reminded_at, created_at, recurrence, priority
+      `SELECT id, text, due_at, done, reminded_at, created_at, completed_at,
+              recurrence, priority, tag, parent_id, sort_order
        FROM todos
        WHERE done = 0 AND due_at IS NOT NULL AND due_at <= ? AND reminded_at IS NULL
        ORDER BY due_at ASC, CASE WHEN priority = 'high' THEN 0 ELSE 1 END`
@@ -520,10 +738,70 @@ export class ActivityDatabase {
     this.flush();
   }
 
+  public recordUncategorizedProcess(processName: string, nowMs: number = Date.now()): void {
+    if (!this.db) return;
+    const normalized = processName.trim().toLowerCase().replace(/\.exe\.*$/i, '');
+    if (!normalized || normalized.length > 100) return;
+
+    this.db.run(
+      `INSERT INTO uncategorized_counts (process_name, count, last_seen_at)
+       VALUES (?, 1, ?)
+       ON CONFLICT(process_name) DO UPDATE SET
+         count = count + 1,
+         last_seen_at = excluded.last_seen_at`,
+      [normalized, Math.round(nowMs)]
+    );
+    this.dirty = true;
+  }
+
+  public getUncategorizedCounts(limit = 15): UncategorizedCountEntry[] {
+    if (!this.db) return [];
+    const safeLimit = Math.min(50, Math.max(1, Math.round(limit)));
+    const items: UncategorizedCountEntry[] = [];
+    const stmt = this.db.prepare(
+      `SELECT process_name, count, last_seen_at
+       FROM uncategorized_counts
+       ORDER BY count DESC, last_seen_at DESC
+       LIMIT ?`
+    );
+    stmt.bind([safeLimit]);
+    while (stmt.step()) {
+      const row = stmt.getAsObject() as {
+        process_name?: unknown;
+        count?: unknown;
+        last_seen_at?: unknown;
+      };
+      if (typeof row.process_name === 'string' && typeof row.count === 'number') {
+        items.push({
+          processName: row.process_name,
+          count: row.count,
+          lastSeenAt: typeof row.last_seen_at === 'number' ? row.last_seen_at : 0,
+        });
+      }
+    }
+    stmt.free();
+    return items;
+  }
+
+  public removeUncategorizedProcess(processName: string): boolean {
+    if (!this.db) return false;
+    const normalized = processName.trim().toLowerCase().replace(/\.exe\.*$/i, '');
+    if (!normalized) return false;
+    this.db.run(`DELETE FROM uncategorized_counts WHERE process_name = ?`, [normalized]);
+    const modified = this.db.getRowsModified() > 0;
+    if (modified) {
+      this.dirty = true;
+      this.flush();
+    }
+    return modified;
+  }
+
   public clearActivityHistory(): void {
     if (!this.db) return;
     this.db.run(`DELETE FROM daily_summary`);
+    this.db.run(`DELETE FROM uncategorized_counts`);
     this.db.run(`DELETE FROM pomodoro_daily`);
+    this.db.run(`DELETE FROM wellness_daily`);
     this.db.run(`DELETE FROM reaction_log`);
     this.db.run(`UPDATE pomodoro_cycle SET focus_sessions_since_long_break = 0 WHERE id = 1`);
     this.dirty = true;

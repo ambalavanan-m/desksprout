@@ -1,36 +1,53 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { BrowserWindow, app, dialog, globalShortcut, nativeTheme, powerMonitor, screen, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, globalShortcut, nativeTheme, powerMonitor, screen, shell } from 'electron';
 import {
   ActivityCategory,
   ActivityObservation,
+  ANIMATION_STATES,
+  AnimationState,
+  AppearancePack,
   AppSettings,
+  BreakReminderKind,
+  CategoryOverrides,
+  ChimeEvent,
   COMMUNITY_LINKS,
   Contributor,
   DisplayOption,
   ExternalLinkKey,
   FileSearchResult,
+  HOTKEY_ACTIONS,
+  HotkeyAction,
+  HotkeyStatus,
   MediaCommand,
   MediaState,
+  PET_IDS,
+  PetId,
   PetState,
   PomodoroState,
   ReactionRule,
   ResourceDiagnostics,
   ThemeId,
   UpdaterState,
+  WellnessDailyStats,
 } from '../shared/types';
-import { validateRules } from '../shared/validation';
+import { detectHotkeyConflicts, normalizeHotkeyAccelerator, validateAppearancePack, validateRules } from '../shared/validation';
 import { translate } from '../shared/i18n';
 import { sanitizeCustomPetSvg } from './customPet';
 import { ActivityDatabase } from './database';
 import { LocalFileSearch, getDefaultSearchFolders } from './fileSearch';
 import { registerIpcHandlers } from './ipc';
 import { EMPTY_MEDIA_STATE, MediaTracker } from './mediaTracker';
-import { getDefaultExcludedApps } from './privacyFilter';
+import {
+  getDefaultExcludedApps,
+  isExplicitlyCategorized,
+  loadUserCategoryOverrides,
+  saveUserCategoryOverrides,
+} from './privacyFilter';
 import { RuleEngine } from './ruleEngine';
 import { SettingsStore } from './store';
 import { ActivityTracker, DEFAULT_POLL_INTERVAL_MS } from './tracker';
-import { stopPowerShellWorker } from './powerShellWorker';
+import { getForegroundWindowFullscreen, stopPowerShellWorker } from './powerShellWorker';
 import { AppTray } from './tray';
 import { AppUpdater } from './updater';
 import { createIslandWindow, setIslandExpandedBounds } from './windows/islandWindow';
@@ -42,6 +59,7 @@ import {
   createPetWindow,
   getDefaultPetPosition,
   resolveDisplay,
+  snapPositionToDisplay,
 } from './windows/petWindow';
 import { createSettingsWindow } from './windows/settingsWindow';
 import { stripWin32TitleBar } from './windows/win32Borderless';
@@ -65,17 +83,29 @@ let appUpdater: AppUpdater | null = null;
 let ruleEngine: RuleEngine | null = null;
 let activityDb: ActivityDatabase | null = null;
 let store: SettingsStore;
+let categoryOverrides: CategoryOverrides = {};
 let onBatteryPower = false;
 
 let petVisible = true;
+let petDragging = false;
+let hiddenByFullscreen = false;
 let walkPhase: PetState['walkPhase'] = 'none';
 let activeTodoReminderId: number | null = null;
+let activeBreakKind: BreakReminderKind | null = null;
+let activeBreakRuleId: string | null = null;
 let walkTimer: NodeJS.Timeout | null = null;
 let walkInterval: NodeJS.Timeout | null = null;
 let todoCheckTimer: NodeJS.Timeout | null = null;
+let fullscreenPollTimer: NodeJS.Timeout | null = null;
+let roamingTimer: NodeJS.Timeout | null = null;
+let fullscreenPollPending = false;
+let roamingDirection = 1;
+let roamingLastTick = 0;
 let pomodoroTimer: NodeJS.Timeout | null = null;
+let customPetDataUrls: Partial<Record<AnimationState, string>> = {};
 let customPetDataUrl: string | null = null;
 const fileIconCache = new Map<string, string>();
+let hotkeyStatus: HotkeyStatus = { enabled: true, errors: {} };
 let islandExpandedState = false;
 let pomodoroState: PomodoroState = {
   mode: 'focus',
@@ -93,35 +123,47 @@ let briefExpressionTimer: NodeJS.Timeout | null = null;
 let bubbleTimer: NodeJS.Timeout | null = null;
 let dbFlushTimer: NodeJS.Timeout | null = null;
 
+function getUserCategoriesPath(): string {
+  return path.join(app.getPath('userData'), 'categories.json');
+}
+
 function getCustomPetMetaPath(): string {
   return path.join(app.getPath('userData'), 'custom-pet.json');
 }
 
-function loadCustomPetFromDisk(): string | null {
+function loadCustomPetFromDisk(): Partial<Record<AnimationState, string>> {
   try {
     const metaPath = getCustomPetMetaPath();
-    if (!fs.existsSync(metaPath)) return null;
-    const parsed = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as { dataUrl?: unknown };
-    const dataUrl = normalizeCustomPetDataUrl(parsed.dataUrl);
-    if (!dataUrl) {
-      fs.unlinkSync(metaPath);
-      return null;
+    if (!fs.existsSync(metaPath)) return {};
+    const parsed = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as { dataUrl?: unknown; dataUrls?: unknown };
+    const source = parsed.dataUrls && typeof parsed.dataUrls === 'object'
+      ? parsed.dataUrls as Record<string, unknown>
+      : { idle: parsed.dataUrl };
+    const dataUrls: Partial<Record<AnimationState, string>> = {};
+    for (const state of Object.keys(source)) {
+      if (!ANIMATION_STATES.includes(state as AnimationState)) continue;
+      const dataUrl = normalizeCustomPetDataUrl(source[state]);
+      if (dataUrl) dataUrls[state as AnimationState] = dataUrl;
     }
-    if (dataUrl !== parsed.dataUrl) saveCustomPetToDisk(dataUrl);
-    return dataUrl;
+    if (!dataUrls.idle) {
+      fs.unlinkSync(metaPath);
+      return {};
+    }
+    if (JSON.stringify(dataUrls) !== JSON.stringify(source)) saveCustomPetToDisk(dataUrls);
+    return dataUrls;
   } catch {
-    return null;
+    return {};
   }
 }
 
-function saveCustomPetToDisk(dataUrl: string | null): void {
+function saveCustomPetToDisk(dataUrls: Partial<Record<AnimationState, string>> | null): void {
   const metaPath = getCustomPetMetaPath();
-  if (!dataUrl) {
+  if (!dataUrls) {
     if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
     return;
   }
   fs.mkdirSync(path.dirname(metaPath), { recursive: true });
-  fs.writeFileSync(metaPath, JSON.stringify({ dataUrl }), 'utf-8');
+  fs.writeFileSync(metaPath, JSON.stringify({ dataUrls }), 'utf-8');
 }
 
 function normalizeCustomPetDataUrl(value: unknown): string | null {
@@ -188,6 +230,7 @@ function broadcastTheme(): void {
   const payload = {
     theme: s.theme,
     effectiveTheme: getEffectiveTheme(),
+    customAccentColor: s.customAccentColor,
     glassyUi: s.glassyUi,
   };
   for (const win of [petWindow, islandWindow, settingsWindow]) {
@@ -206,11 +249,133 @@ function applyStartupSetting(): void {
   }
 }
 
-function syncGlobalHotkeys(): void {
-  globalShortcut.unregisterAll();
-  if (!store.get().hotkeysEnabled) return;
-  try {
-    globalShortcut.register('Alt+Space', () => {
+function setPetIgnoreMouseEvents(ignore: boolean): void {
+  if (!petWindow || petWindow.isDestroyed()) return;
+  const ghostMode = store.get().petGhostMode;
+  petWindow.setIgnoreMouseEvents(ghostMode || ignore, { forward: true });
+}
+
+function toggleGhostMode(): void {
+  updateSettings({ petGhostMode: !store.get().petGhostMode });
+}
+
+function toggleMute(): void {
+  const nextMuted = !store.get().muted;
+  updateSettings({ muted: nextMuted });
+  if (!nextMuted) {
+    showBubble('Sound on!', STATUS_BUBBLE_MS);
+    broadcastPetState();
+  }
+}
+
+function openQuickTodo(): void {
+  showPet();
+  const win = ensurePetWindow();
+  win.focus();
+  win.webContents.send('pet:openQuickTodo');
+}
+
+function triggerPetWave(): void {
+  const s = store.get();
+  if (s.hideUntilReminder || !petVisible) {
+    triggerWalkReminder(s.muted ? '' : 'Hey there!', 'wave', 3500);
+    return;
+  }
+  clearBriefExpressionTimer();
+  currentAnimation = 'wave';
+  if (!s.muted) {
+    showBubble('Hey there!', STATUS_BUBBLE_MS, 'idle');
+  } else {
+    briefExpressionTimer = setTimeout(() => {
+      briefExpressionTimer = null;
+      currentAnimation = 'idle';
+      broadcastPetState();
+    }, STATUS_BUBBLE_MS);
+  }
+  broadcastPetState();
+}
+
+const PET_MENU_LABELS: Record<Exclude<PetId, 'custom'>, string> = {
+  sprout: 'Sprout',
+  kitty: 'Kitty',
+  bunny: 'Bunny',
+  robot: 'Robot',
+  male: 'Male Avatar',
+  female: 'Female Avatar',
+  fox: 'Fox',
+  frog: 'Frog',
+  panda: 'Panda',
+  ghost: 'Ghost',
+  owlet: 'Owlet',
+  cactus: 'Cactus',
+};
+
+function showPetContextMenu(): void {
+  if (!store.get().petContextMenuEnabled || !petWindow || petWindow.isDestroyed()) return;
+  const s = store.get();
+  const petSubmenu = PET_IDS.filter((id): id is Exclude<PetId, 'custom'> => id !== 'custom').map((id) => ({
+    label: PET_MENU_LABELS[id],
+    type: 'radio' as const,
+    checked: s.selectedPet === id,
+    click: () => {
+      updateSettings({ selectedPet: id });
+    },
+  }));
+  if (customPetDataUrl) {
+    petSubmenu.push({
+      label: 'Custom Pet',
+      type: 'radio' as const,
+      checked: s.selectedPet === 'custom',
+      click: () => {
+        updateSettings({ selectedPet: 'custom' });
+      },
+    });
+  }
+
+  const menu = Menu.buildFromTemplate([
+    {
+      label: 'Quick Todo',
+      click: () => openQuickTodo(),
+    },
+    {
+      label: pomodoroState.running ? 'Pause Focus Timer' : 'Start Focus Timer',
+      click: () => {
+        startPausePomodoro();
+      },
+    },
+    {
+      label: 'Switch Pet',
+      submenu: petSubmenu,
+    },
+    {
+      label: 'Mute',
+      type: 'checkbox',
+      checked: s.muted,
+      click: () => toggleMute(),
+    },
+    {
+      label: 'Hide',
+      click: () => hidePet(),
+    },
+    { type: 'separator' },
+    {
+      label: 'Settings',
+      click: () => openSettings(),
+    },
+  ]);
+
+  menu.popup({ window: petWindow });
+}
+
+function broadcastHotkeyStatus(): void {
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.webContents.send('hotkeys:statusChanged', hotkeyStatus);
+  }
+}
+
+function executeHotkeyAction(action: HotkeyAction): void {
+  switch (action) {
+    case 'openIsland':
       if (!store.get().islandEnabled) {
         updateSettings({ islandEnabled: true });
       }
@@ -218,23 +383,99 @@ function syncGlobalHotkeys(): void {
         islandWindow.show();
         islandWindow.focus();
       }
-    });
-    globalShortcut.register('Alt+P', () => {
+      break;
+    case 'togglePet':
       if (petVisible) hidePet();
       else showPet();
-    });
-  } catch {
-    // Ignore hotkey registration conflicts with other apps.
+      break;
+    case 'toggleGhostMode':
+      toggleGhostMode();
+      break;
+    case 'toggleMute':
+      toggleMute();
+      break;
+    case 'toggleFocusTimer':
+      startPausePomodoro();
+      break;
+    case 'quickAddTodo':
+      openQuickTodo();
+      break;
+    case 'triggerPetWave':
+      triggerPetWave();
+      break;
+    case 'openSettings':
+      openSettings();
+      break;
   }
 }
+
+function syncGlobalHotkeys(): void {
+  globalShortcut.unregisterAll();
+  const s = store.get();
+  if (!s.hotkeysEnabled) {
+    hotkeyStatus = { enabled: false, errors: {} };
+    broadcastHotkeyStatus();
+    return;
+  }
+
+  const errors: Partial<Record<HotkeyAction, string>> = {};
+  const conflicts = detectHotkeyConflicts(s.hotkeys);
+  Object.assign(errors, conflicts);
+
+  for (const action of HOTKEY_ACTIONS) {
+    if (conflicts[action]) continue;
+    const raw = s.hotkeys[action];
+    if (!raw || !raw.trim()) continue;
+    const normalized = normalizeHotkeyAccelerator(raw);
+    if (!normalized) {
+      errors[action] = `Invalid shortcut "${raw}".`;
+      continue;
+    }
+    try {
+      const ok = globalShortcut.register(normalized, () => executeHotkeyAction(action));
+      if (!ok) {
+        errors[action] = `Could not register "${normalized}". It may already be in use by another app.`;
+      }
+    } catch {
+      errors[action] = `Invalid shortcut "${normalized}".`;
+    }
+  }
+
+  hotkeyStatus = { enabled: true, errors };
+  broadcastHotkeyStatus();
+}
+
+function emitChime(event: ChimeEvent): void {
+  const s = store.get();
+  if (s.chimeStyle === 'silent' || s.chimeVolume <= 0) return;
+  const isPomodoroEvent =
+    event === 'pomodoro-start' || event === 'pomodoro-break' || event === 'pomodoro-complete';
+  if (isPomodoroEvent && !s.chimePomodoroEnabled) return;
+  if (event === 'todo-reminder' && !s.chimeTodoEnabled) return;
+  if (petWindow && !petWindow.isDestroyed()) {
+    petWindow.webContents.send('pet:chime', event);
+  }
+}
+
+let lastBroadcastPomoRunning: boolean | null = null;
+let lastBroadcastPomoMode: PomodoroState['mode'] | null = null;
 
 function broadcastPomodoroState(): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('pomodoro:stateChanged', pomodoroState);
   }
+  if (
+    petWindow &&
+    !petWindow.isDestroyed() &&
+    (lastBroadcastPomoRunning !== pomodoroState.running || lastBroadcastPomoMode !== pomodoroState.mode)
+  ) {
+    lastBroadcastPomoRunning = pomodoroState.running;
+    lastBroadcastPomoMode = pomodoroState.mode;
+    petWindow.webContents.send('pet:stateChanged', buildPetState());
+  }
   if (appTray && store) {
     const settings = store.get();
-    appTray.updateMenu(settings.trackingPaused, petVisible, settings.locale, pomodoroState.running);
+    appTray.updateMenu(settings.trackingPaused, petVisible, settings.petGhostMode, settings.locale, pomodoroState.running);
   }
 }
 
@@ -272,6 +513,7 @@ function startPausePomodoro(): PomodoroState {
 
   pomodoroState = { ...pomodoroState, running: true };
   broadcastPomodoroState();
+  emitChime(pomodoroState.mode === 'focus' ? 'pomodoro-start' : 'pomodoro-break');
   pomodoroTimer = setInterval(() => {
     const nextRem = Math.max(0, pomodoroState.remainingSeconds - 1);
     if (nextRem === 0) {
@@ -281,10 +523,14 @@ function startPausePomodoro(): PomodoroState {
       }
       const wasFocus = pomodoroState.mode === 'focus';
       const locale = store.get().locale;
+      emitChime('pomodoro-complete');
       triggerWalkReminder(
         translate(locale, wasFocus ? 'ui.focusDone' : 'ui.breakFinished'),
         wasFocus ? 'stretch' : 'happy',
-        5500
+        wasFocus ? 25000 : 5500,
+        null,
+        wasFocus ? 'pomodoro-break' : null,
+        null
       );
       const sessionResult = wasFocus
         ? activityDb?.recordPomodoroFocusSession(pomodoroState.totalSeconds)
@@ -363,6 +609,7 @@ function saveCustomRules(raw: unknown): { ok: boolean; errors?: string[]; rules?
       rules: res.rules,
       initialCooldowns: activityDb?.getReactionCooldowns() ?? {},
       getSettings: () => store.get(),
+      isFocusActive: () => pomodoroState.running && pomodoroState.mode === 'focus',
     });
     return { ok: true, rules: res.rules };
   } catch {
@@ -410,25 +657,55 @@ function buildPetState(): PetState {
     bubbleText: currentBubbleText,
     muted: s.muted,
     scale: s.petScale,
+    opacity: s.petOpacity,
+    hoverOpacity: s.petHoverOpacity,
+    positionLocked: s.petPositionLocked,
+    ghostMode: s.petGhostMode,
+    roamingEnabled: s.idleRoamingEnabled,
     trackingConsent: s.trackingConsent,
     trackingPaused: s.trackingPaused,
     consentPromptDismissed: s.consentPromptDismissed,
     selectedPet: s.selectedPet,
     customPetDataUrl,
+    customPetDataUrls: { ...customPetDataUrls },
     stickerPack: s.stickerPack,
+    stickerPosition: s.stickerPosition,
+    stickerSize: s.stickerSize,
     walkPhase,
     activeTodoReminderId,
     hideUntilReminder: s.hideUntilReminder,
     todos: activityDb?.listTodos() ?? [],
+    todoStreak: activityDb?.getTodoStreak() ?? 0,
     petVisible,
     theme: s.theme,
     effectiveTheme: getEffectiveTheme(),
+    customAccentColor: s.customAccentColor,
     glassyUi: s.glassyUi,
     avatarConfig: s.avatarConfig,
     cozyAccessories: s.cozyAccessories,
     cozyAccessoryColors: s.cozyAccessoryColors,
     seasonalMood: s.seasonalMood,
     reducedMotion: s.reducedMotion,
+    ambientSound: s.ambientSound,
+    ambientVolume: s.ambientVolume,
+    ambientMuted: s.ambientMuted,
+    chimeVolume: s.chimeVolume,
+    chimeStyle: s.chimeStyle,
+    chimePomodoroEnabled: s.chimePomodoroEnabled,
+    chimeTodoEnabled: s.chimeTodoEnabled,
+    ambientAutoFadeIdle: s.ambientAutoFadeIdle,
+    ambientAutoFadeMedia: s.ambientAutoFadeMedia,
+    ambientSleepTimer: s.ambientSleepTimer,
+    systemMediaPlaying: mediaTracker?.getState().playbackStatus === 'playing',
+    pomodoroRunning: pomodoroState.running,
+    pomodoroMode: pomodoroState.mode,
+    isSystemIdle: lastCategory === 'idle',
+    activeBreakKind,
+    activeBreakRuleId,
+    breathingPattern: s.breathingPattern,
+    wellnessStats: getWellnessToday(),
+    dailyBreaksGoal: s.dailyBreaksGoal,
+    dailyHydrationGoal: s.dailyHydrationGoal,
   };
 }
 
@@ -440,7 +717,7 @@ function broadcastPetState(): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('pet:stateChanged', state);
   }
-  appTray?.updateMenu(state.trackingPaused, petVisible, store.get().locale, pomodoroState.running);
+  appTray?.updateMenu(state.trackingPaused, petVisible, state.ghostMode, store.get().locale, pomodoroState.running);
 }
 
 function broadcastSettings(): void {
@@ -450,7 +727,7 @@ function broadcastSettings(): void {
       win.webContents.send('settings:changed', settings);
     }
   }
-  appTray?.updateMenu(settings.trackingPaused, petVisible, settings.locale, pomodoroState.running);
+  appTray?.updateMenu(settings.trackingPaused, petVisible, settings.petGhostMode, settings.locale, pomodoroState.running);
 }
 
 function getDisplayOptions(): DisplayOption[] {
@@ -473,7 +750,8 @@ function broadcastMediaState(state: MediaState): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('media:stateChanged', state);
   }
-  if (store.get().musicBopEnabled) {
+  const s = store.get();
+  if (s.musicBopEnabled || (s.ambientAutoFadeMedia && s.ambientSound !== 'off')) {
     broadcastPetState();
   }
 }
@@ -487,6 +765,58 @@ function broadcastUpdaterState(state: UpdaterState): void {
   }
 }
 
+function resolveBreakKind(ruleId: string): BreakReminderKind | null {
+  if (ruleId === 'take-a-break') return 'stretch';
+  if (ruleId === 'eye-rest-reminder') return 'eye-rest';
+  if (ruleId === 'hydration-reminder') return 'hydration';
+  if (ruleId === 'posture-reminder') return 'posture';
+  return null;
+}
+
+function getWellnessToday(): WellnessDailyStats {
+  return activityDb?.getWellnessStats() ?? {
+    day: new Date().toISOString().slice(0, 10),
+    breaksTaken: 0,
+    hydrationGlasses: 0,
+  };
+}
+
+function broadcastWellnessStats(stats: WellnessDailyStats): void {
+  for (const win of [petWindow, islandWindow, settingsWindow]) {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('wellness:statsChanged', stats);
+    }
+  }
+}
+
+function maybeCelebrateWellnessGoal(before: WellnessDailyStats, after: WellnessDailyStats): void {
+  const s = store.get();
+  const wasDone = before.breaksTaken >= s.dailyBreaksGoal && before.hydrationGlasses >= s.dailyHydrationGoal;
+  const isNowDone = after.breaksTaken >= s.dailyBreaksGoal && after.hydrationGlasses >= s.dailyHydrationGoal;
+  if (!wasDone && isNowDone) {
+    clearBriefExpressionTimer();
+    currentAnimation = 'celebrate';
+    showBubble('Daily wellness goal complete! Nice work!', STATUS_BUBBLE_MS, 'idle');
+    broadcastPetState();
+  }
+}
+
+function dismissActiveBreak(): void {
+  activeBreakKind = null;
+  activeBreakRuleId = null;
+  currentBubbleText = null;
+  clearBubbleTimer();
+  if (walkPhase !== 'none') {
+    stopWalkAnimation();
+    if (store.get().hideUntilReminder && petWindow && !petWindow.isDestroyed()) {
+      petWindow.hide();
+      petVisible = false;
+    }
+  }
+  currentAnimation = 'idle';
+  broadcastPetState();
+}
+
 function stopWalkAnimation(): void {
   if (walkInterval) {
     clearInterval(walkInterval);
@@ -498,6 +828,8 @@ function stopWalkAnimation(): void {
   }
   walkPhase = 'none';
   activeTodoReminderId = null;
+  activeBreakKind = null;
+  activeBreakRuleId = null;
 }
 
 function ensurePetWindow(): BrowserWindow {
@@ -512,6 +844,7 @@ function ensurePetWindow(): BrowserWindow {
 }
 
 function showPet(): void {
+  hiddenByFullscreen = false;
   stopWalkAnimation();
   const win = ensurePetWindow();
   const settings = store.get();
@@ -526,12 +859,99 @@ function showPet(): void {
 }
 
 function hidePet(): void {
+  hiddenByFullscreen = false;
   stopWalkAnimation();
   if (petWindow && !petWindow.isDestroyed()) {
     petWindow.hide();
   }
   petVisible = false;
   broadcastPetState();
+}
+
+function checkFullscreenVisibility(): void {
+  if (fullscreenPollPending || !store.get().hideOnFullscreen) return;
+  fullscreenPollPending = true;
+  void getForegroundWindowFullscreen()
+    .then((fullscreen) => {
+      if (!store.get().hideOnFullscreen) return;
+      if (fullscreen && petVisible) {
+        stopWalkAnimation();
+        petWindow?.hide();
+        petVisible = false;
+        hiddenByFullscreen = true;
+        broadcastPetState();
+      } else if (!fullscreen && hiddenByFullscreen) {
+        showPet();
+      }
+    })
+    .catch((error: unknown) => {
+      console.warn('[DeskSprout] Fullscreen detection failed:', error);
+    })
+    .finally(() => {
+      fullscreenPollPending = false;
+    });
+}
+
+function syncFullscreenAutoHide(settings: AppSettings = store.get()): void {
+  if (fullscreenPollTimer) {
+    clearInterval(fullscreenPollTimer);
+    fullscreenPollTimer = null;
+  }
+  if (!settings.hideOnFullscreen || process.platform !== 'win32') {
+    if (hiddenByFullscreen) showPet();
+    return;
+  }
+  checkFullscreenVisibility();
+  fullscreenPollTimer = setInterval(checkFullscreenVisibility, 3000);
+}
+
+function syncIdleRoaming(settings: AppSettings = store.get()): void {
+  if (roamingTimer) {
+    clearInterval(roamingTimer);
+    roamingTimer = null;
+  }
+  if (!settings.idleRoamingEnabled) return;
+
+  roamingDirection = 1;
+  roamingLastTick = Date.now();
+  roamingTimer = setInterval(() => {
+    const now = Date.now();
+    const elapsedSeconds = Math.min(0.5, Math.max(0, now - roamingLastTick) / 1000);
+    roamingLastTick = now;
+    if (
+      !petWindow ||
+      petWindow.isDestroyed() ||
+      !petVisible ||
+      petDragging ||
+      walkPhase !== 'none' ||
+      currentBubbleText !== null ||
+      (currentAnimation !== 'idle' && currentAnimation !== 'sleepy') ||
+      elapsedSeconds === 0
+    ) {
+      return;
+    }
+
+    const currentSettings = store.get();
+    const display = resolveDisplay(currentSettings.petDisplayId);
+    const area = display.workArea;
+    const maxPositionX = Math.max(area.x, area.x + area.width - PET_WIDTH);
+    const usableWidth = maxPositionX - area.x;
+    const minX = area.x + usableWidth * currentSettings.idleRoamingBounds.left / 100;
+    const maxX = area.x + usableWidth * currentSettings.idleRoamingBounds.right / 100;
+    const [currentX, currentY] = petWindow.getPosition();
+    const startX = Math.max(minX, Math.min(currentX, maxX));
+    let nextX = startX + roamingDirection * currentSettings.idleRoamingSpeed * elapsedSeconds;
+    if (nextX >= maxX) {
+      nextX = maxX;
+      roamingDirection = -1;
+    } else if (nextX <= minX) {
+      nextX = minX;
+      roamingDirection = 1;
+    }
+    if (Math.round(nextX) !== currentX) {
+      petWindow.setPosition(Math.round(nextX), currentY, false);
+    }
+  }, 100);
 }
 
 function syncIslandWindow(): void {
@@ -600,7 +1020,9 @@ function triggerWalkReminder(
   text: string,
   animation: PetState['animation'],
   stayMs = 4500,
-  todoReminderId: number | null = null
+  todoReminderId: number | null = null,
+  breakKind: BreakReminderKind | null = null,
+  breakRuleId: string | null = null
 ): void {
   const win = ensurePetWindow();
   stopWalkAnimation();
@@ -615,6 +1037,8 @@ function triggerWalkReminder(
   currentAnimation = animation;
   currentBubbleText = text;
   activeTodoReminderId = todoReminderId;
+  activeBreakKind = breakKind;
+  activeBreakRuleId = breakRuleId;
   walkPhase = 'in';
   petVisible = true;
   win.setPosition(startX, y, false);
@@ -632,6 +1056,8 @@ function triggerWalkReminder(
         walkPhase = 'none';
         currentBubbleText = null;
         activeTodoReminderId = null;
+        activeBreakKind = null;
+        activeBreakRuleId = null;
         currentAnimation = 'idle';
         if (store.get().hideUntilReminder) {
           win.hide();
@@ -690,6 +1116,14 @@ function clearTodoCheckTimer(): void {
     clearInterval(todoCheckTimer);
     todoCheckTimer = null;
   }
+  if (fullscreenPollTimer) {
+    clearInterval(fullscreenPollTimer);
+    fullscreenPollTimer = null;
+  }
+  if (roamingTimer) {
+    clearInterval(roamingTimer);
+    roamingTimer = null;
+  }
 }
 
 function showBubble(text: string | null, durationMs: number, settleAnimation?: PetState['animation']): void {
@@ -699,6 +1133,8 @@ function showBubble(text: string | null, durationMs: number, settleAnimation?: P
   bubbleTimer = setTimeout(() => {
     bubbleTimer = null;
     currentBubbleText = null;
+    activeBreakKind = null;
+    activeBreakRuleId = null;
     if (settleAnimation) {
       currentAnimation = settleAnimation;
     }
@@ -708,6 +1144,11 @@ function showBubble(text: string | null, durationMs: number, settleAnimation?: P
 
 function animationForCategory(category: ActivityCategory): PetState['animation'] {
   if (category === 'coding') return 'glasses';
+  if (category === 'design') return 'thinking';
+  if (category === 'writing') return 'reading';
+  if (category === 'communication') return 'wave';
+  if (category === 'media') return 'music-bop';
+  if (category === 'research') return 'glasses';
   if (category === 'idle') return 'sleepy';
   return 'idle';
 }
@@ -718,6 +1159,7 @@ function checkDueTodos(): void {
   if (due.length === 0) return;
   const next = due[0];
   activityDb.markTodoReminded(next.id, Date.now());
+  emitChime('todo-reminder');
   triggerWalkReminder(translate(store.get().locale, 'ui.todoReminder', { text: next.text }), 'wave', 5000, next.id);
 }
 
@@ -734,25 +1176,49 @@ function handleObservation(observation: ActivityObservation): void {
   lastObservationAt = observation.timestamp;
   activityDb?.addActivitySeconds(observation.category, elapsedSeconds);
 
+  if (
+    observation.category === 'general' &&
+    observation.processName &&
+    !isExplicitlyCategorized(observation.processName, { userOverrides: categoryOverrides })
+  ) {
+    activityDb?.recordUncategorizedProcess(observation.processName, observation.timestamp);
+  }
+
   const prevCategory = lastCategory;
   lastCategory = observation.category;
   const steadyAnimation = animationForCategory(observation.category);
+
+  if (s.reactionCategories[observation.category] === false) {
+    if (prevCategory !== observation.category || currentAnimation !== steadyAnimation) {
+      clearBriefExpressionTimer();
+      currentAnimation = steadyAnimation;
+      broadcastPetState();
+    }
+    return;
+  }
 
   const reaction = ruleEngine?.evaluate(observation) ?? null;
   if (reaction) {
     activityDb?.setReactionCooldown(reaction.ruleId, reaction.triggeredAt);
     clearBriefExpressionTimer();
-    const say = reaction.ruleId === 'deep-focus'
-      ? translate(s.locale, 'reactions.deepFocus')
-      : reaction.ruleId === 'take-a-break'
-        ? translate(s.locale, 'reactions.takeABreak')
-        : reaction.ruleId === 'sleepy-idle'
-          ? translate(s.locale, 'reactions.sleepyIdle')
-          : reaction.say;
+    const say = reaction.sayKey
+      ? translate(s.locale, reaction.sayKey)
+      : reaction.say ?? '';
+    const breakKind = resolveBreakKind(reaction.ruleId);
+    const bubbleDuration = breakKind ? 25000 : REACTION_BUBBLE_MS;
     if (s.hideUntilReminder || !petVisible) {
-      triggerWalkReminder(s.muted ? '' : say, reaction.animation, REACTION_BUBBLE_MS);
+      triggerWalkReminder(
+        s.muted ? '' : say,
+        reaction.animation,
+        bubbleDuration,
+        null,
+        breakKind,
+        breakKind ? reaction.ruleId : null
+      );
       return;
     }
+    activeBreakKind = breakKind;
+    activeBreakRuleId = breakKind ? reaction.ruleId : null;
     currentAnimation = reaction.animation;
     if (s.muted) {
       clearBubbleTimer();
@@ -843,6 +1309,21 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   }
   const updated = store.update(settingsPatch);
   syncPollingSettings(updated);
+  if (patch.petGhostMode !== undefined && patch.petGhostMode !== prev.petGhostMode) {
+    petDragging = false;
+    setPetIgnoreMouseEvents(true);
+  }
+  if (
+    patch.idleRoamingEnabled !== undefined ||
+    patch.idleRoamingSpeed !== undefined ||
+    patch.idleRoamingBounds !== undefined ||
+    (patch.petDisplayId !== undefined && patch.petDisplayId !== prev.petDisplayId)
+  ) {
+    syncIdleRoaming(updated);
+  }
+  if (patch.hideOnFullscreen !== undefined && patch.hideOnFullscreen !== prev.hideOnFullscreen) {
+    syncFullscreenAutoHide(updated);
+  }
   if (patch.petDisplayId !== undefined && patch.petDisplayId !== prev.petDisplayId) {
     const position = updated.petPosition;
     if (petWindow && !petWindow.isDestroyed() && position.x !== null && position.y !== null) {
@@ -889,13 +1370,16 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   ) {
     syncIslandWindow();
   }
-  if (patch.theme !== undefined || patch.glassyUi !== undefined) {
+  if (patch.theme !== undefined || patch.customAccentColor !== undefined || patch.glassyUi !== undefined) {
     broadcastTheme();
   }
   if (patch.launchAtStartup !== undefined && patch.launchAtStartup !== prev.launchAtStartup) {
     applyStartupSetting();
   }
-  if (patch.hotkeysEnabled !== undefined && patch.hotkeysEnabled !== prev.hotkeysEnabled) {
+  if (
+    (patch.hotkeysEnabled !== undefined && patch.hotkeysEnabled !== prev.hotkeysEnabled) ||
+    patch.hotkeys !== undefined
+  ) {
     syncGlobalHotkeys();
   }
   if (
@@ -916,55 +1400,130 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   return updated;
 }
 
-async function importCustomPet(): Promise<{ ok: boolean; dataUrl?: string; error?: string }> {
+function readCustomPetFile(filePath: string): string {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext !== '.svg' && ext !== '.png') {
+    throw new Error(`${path.basename(filePath)}: only SVG and PNG files are supported.`);
+  }
+  const stat = fs.statSync(filePath);
+  if (stat.size > MAX_CUSTOM_PET_BYTES) {
+    throw new Error(`${path.basename(filePath)}: image must be 2 MB or smaller.`);
+  }
+  let buffer = fs.readFileSync(filePath);
+  if (ext === '.svg') {
+    const source = buffer.toString('utf8');
+    if (!Buffer.from(source, 'utf8').equals(buffer)) {
+      throw new Error(`${path.basename(filePath)}: SVG must be valid UTF-8 text.`);
+    }
+    const sanitized = sanitizeCustomPetSvg(source);
+    if (!sanitized.ok) throw new Error(`${path.basename(filePath)}: ${sanitized.error}`);
+    buffer = Buffer.from(sanitized.svg, 'utf8');
+  } else if (buffer.length < PNG_SIGNATURE.length || !buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
+    throw new Error(`${path.basename(filePath)}: selected file is not a valid PNG image.`);
+  }
+  const mime = ext === '.svg' ? 'image/svg+xml' : 'image/png';
+  return `data:${mime};base64,${buffer.toString('base64')}`;
+}
+
+async function importCustomPet(mode: 'file' | 'folder'): Promise<{
+  ok: boolean;
+  dataUrl?: string;
+  dataUrls?: Partial<Record<AnimationState, string>>;
+  error?: string;
+}> {
   const result = await dialog.showOpenDialog({
-    title: 'Choose Custom Pet Image (SVG or PNG)',
-    properties: ['openFile'],
-    filters: [{ name: 'Pet Images', extensions: ['svg', 'png'] }],
+    title: mode === 'folder' ? 'Choose Custom Pet State Folder' : 'Choose Custom Pet Image (SVG or PNG)',
+    properties: mode === 'folder' ? ['openDirectory'] : ['openFile'],
+    ...(mode === 'file' ? { filters: [{ name: 'Pet Images', extensions: ['svg', 'png'] }] } : {}),
   });
   if (result.canceled || result.filePaths.length === 0) {
     return { ok: false };
   }
-  const filePath = result.filePaths[0];
   try {
-    const stat = fs.statSync(filePath);
-    if (stat.size > MAX_CUSTOM_PET_BYTES) {
-      return { ok: false, error: 'Image must be 2 MB or smaller.' };
-    }
-    const ext = path.extname(filePath).toLowerCase();
-    if (ext !== '.svg' && ext !== '.png') {
-      return { ok: false, error: 'Only SVG and PNG files are supported.' };
-    }
-    let buffer = fs.readFileSync(filePath);
-    if (buffer.length > MAX_CUSTOM_PET_BYTES) {
-      return { ok: false, error: 'Image must be 2 MB or smaller.' };
-    }
-    if (ext === '.svg') {
-      const source = buffer.toString('utf8');
-      if (!Buffer.from(source, 'utf8').equals(buffer)) {
-        return { ok: false, error: 'SVG must be valid UTF-8 text.' };
+    const dataUrls: Partial<Record<AnimationState, string>> = {};
+    if (mode === 'file') {
+      dataUrls.idle = readCustomPetFile(result.filePaths[0]);
+    } else {
+      const folderPath = result.filePaths[0];
+      let totalBytes = 0;
+      for (const fileName of fs.readdirSync(folderPath)) {
+        const match = /^([a-z0-9-]+)\.(svg|png)$/i.exec(fileName);
+        if (!match) continue;
+        const state = match[1].toLowerCase() as AnimationState;
+        if (!ANIMATION_STATES.includes(state)) continue;
+        if (dataUrls[state]) throw new Error(`Folder contains more than one file for "${state}". Keep one SVG or PNG per state.`);
+        const filePath = path.join(folderPath, fileName);
+        totalBytes += fs.statSync(filePath).size;
+        if (totalBytes > 10 * 1024 * 1024) throw new Error('State folder exceeds the 10 MB total import limit.');
+        dataUrls[state] = readCustomPetFile(filePath);
       }
-      const sanitized = sanitizeCustomPetSvg(source);
-      if (!sanitized.ok) return { ok: false, error: sanitized.error };
-      buffer = Buffer.from(sanitized.svg, 'utf8');
-    } else if (buffer.length < PNG_SIGNATURE.length || !buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
-      return { ok: false, error: 'Selected file is not a valid PNG image.' };
+      if (!dataUrls.idle) {
+        throw new Error('State folder needs an idle.svg or idle.png file; other states fall back to idle.');
+      }
     }
 
-    const mime = ext === '.svg' ? 'image/svg+xml' : 'image/png';
-    const dataUrl = `data:${mime};base64,${buffer.toString('base64')}`;
-    saveCustomPetToDisk(dataUrl);
-    customPetDataUrl = dataUrl;
+    saveCustomPetToDisk(dataUrls);
+    customPetDataUrls = dataUrls;
+    customPetDataUrl = dataUrls.idle ?? null;
     broadcastPetState();
-    return { ok: true, dataUrl };
-  } catch {
-    return { ok: false, error: 'Could not validate or save the image file.' };
+    return { ok: true, dataUrl: customPetDataUrl ?? undefined, dataUrls };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Could not validate or save the image files.' };
+  }
+}
+
+async function exportAppearancePack(): Promise<{ ok: boolean; path?: string; error?: string }> {
+  const result = await dialog.showSaveDialog({
+    title: 'Export Appearance Pack',
+    defaultPath: 'desksprout-appearance.json',
+    filters: [{ name: 'DeskSprout Appearance Pack', extensions: ['json'] }],
+  });
+  if (result.canceled || !result.filePath) return { ok: false };
+  const settings = store.get();
+  const pack: AppearancePack = {
+    formatVersion: 1,
+    name: 'My DeskSprout Appearance',
+    theme: settings.theme,
+    customAccentColor: settings.customAccentColor,
+    stickerPack: settings.stickerPack,
+    stickerPosition: settings.stickerPosition,
+    stickerSize: settings.stickerSize,
+  };
+  fs.writeFileSync(result.filePath, JSON.stringify(pack, null, 2), 'utf-8');
+  return { ok: true, path: result.filePath };
+}
+
+async function importAppearancePack(): Promise<{ ok: boolean; error?: string }> {
+  const result = await dialog.showOpenDialog({
+    title: 'Import Appearance Pack',
+    properties: ['openFile'],
+    filters: [{ name: 'DeskSprout Appearance Pack', extensions: ['json'] }],
+  });
+  if (result.canceled || result.filePaths.length === 0) return { ok: false };
+  try {
+    const stat = fs.statSync(result.filePaths[0]);
+    if (stat.size > 64 * 1024) return { ok: false, error: 'Appearance pack must be 64 KB or smaller.' };
+    const parsed: unknown = JSON.parse(fs.readFileSync(result.filePaths[0], 'utf-8'));
+    const validated = validateAppearancePack(parsed);
+    if (!validated.valid) return { ok: false, error: validated.errors.join(' ') };
+    updateSettings({
+      theme: validated.pack.theme,
+      customAccentColor: validated.pack.customAccentColor,
+      stickerPack: validated.pack.stickerPack,
+      stickerPosition: validated.pack.stickerPosition,
+      stickerSize: validated.pack.stickerSize,
+    });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? `Could not import appearance pack: ${error.message}` : 'Could not import appearance pack.' };
   }
 }
 
 async function initApp(): Promise<void> {
   store = new SettingsStore();
-  customPetDataUrl = loadCustomPetFromDisk();
+  categoryOverrides = loadUserCategoryOverrides(getUserCategoriesPath());
+  customPetDataUrls = loadCustomPetFromDisk();
+  customPetDataUrl = customPetDataUrls.idle ?? null;
   fileSearch = new LocalFileSearch();
 
   const databasePath = path.join(app.getPath('userData'), 'desksprout.db');
@@ -979,6 +1538,7 @@ async function initApp(): Promise<void> {
     rules: loadActiveRules(),
     initialCooldowns: activityDb.getReactionCooldowns(),
     getSettings: () => store.get(),
+    isFocusActive: () => pomodoroState.running && pomodoroState.mode === 'focus',
   });
   resetPomodoro('focus');
   applyStartupSetting();
@@ -1009,30 +1569,53 @@ async function initApp(): Promise<void> {
     updateSettings,
     getPetState: buildPetState,
     setIgnoreMouseEvents: (ignore: boolean) => {
-      if (petWindow && !petWindow.isDestroyed()) {
-        petWindow.setIgnoreMouseEvents(ignore, { forward: true });
-      }
+      setPetIgnoreMouseEvents(ignore);
+    },
+    setPetDragging: (dragging: boolean) => {
+      petDragging = dragging && !store.get().petPositionLocked && !store.get().petGhostMode;
     },
     movePetBy: (dx: number, dy: number) => {
-      if (!petWindow || petWindow.isDestroyed()) return;
+      if (!petWindow || petWindow.isDestroyed() || store.get().petPositionLocked || store.get().petGhostMode) return;
       const [x, y] = petWindow.getPosition();
       const clamped = clampPositionToDisplays(x + dx, y + dy);
       petWindow.setPosition(clamped.x, clamped.y, false);
     },
     savePetPosition: (x: number, y: number) => {
-      if (!petWindow || petWindow.isDestroyed()) return;
-      const clamped = clampPositionToDisplays(x, y);
-      const display = screen.getDisplayMatching({
+      if (!petWindow || petWindow.isDestroyed() || store.get().petPositionLocked || store.get().petGhostMode) return;
+      let clamped = clampPositionToDisplays(x, y);
+      let display = screen.getDisplayMatching({
         x: clamped.x,
         y: clamped.y,
         width: PET_WIDTH,
         height: PET_HEIGHT,
       });
+      if (store.get().petSnapToEdge) {
+        clamped = snapPositionToDisplay(clamped.x, clamped.y, display);
+        display = screen.getDisplayMatching({
+          x: clamped.x,
+          y: clamped.y,
+          width: PET_WIDTH,
+          height: PET_HEIGHT,
+        });
+      }
       petWindow.setPosition(clamped.x, clamped.y, false);
       store.update({
         petPosition: clamped,
         petDisplayId: display.id === screen.getPrimaryDisplay().id ? 'primary' : String(display.id),
       });
+      broadcastSettings();
+    },
+    resetPetPosition: (displayId: string) => {
+      const display = displayId === 'primary'
+        ? screen.getPrimaryDisplay()
+        : screen.getAllDisplays().find((item) => String(item.id) === displayId);
+      if (!display) throw new Error(`Display ${displayId} is no longer connected.`);
+      const position = getDefaultPetPosition(display);
+      const savedDisplayId = display.id === screen.getPrimaryDisplay().id ? 'primary' : String(display.id);
+      store.update({ petPosition: position, petDisplayId: savedDisplayId });
+      const win = ensurePetWindow();
+      win.setPosition(position.x, position.y, false);
+      syncIdleRoaming(store.get());
       broadcastSettings();
     },
     setConsent: (accepted: boolean) => {
@@ -1061,6 +1644,7 @@ async function initApp(): Promise<void> {
     importCustomPet,
     clearCustomPet: () => {
       saveCustomPetToDisk(null);
+      customPetDataUrls = {};
       customPetDataUrl = null;
       if (store.get().selectedPet === 'custom') {
         store.update({ selectedPet: 'sprout' });
@@ -1071,19 +1655,26 @@ async function initApp(): Promise<void> {
     triggerWalkPreview: () => {
       triggerWalkReminder(translate(store.get().locale, 'ui.walkPreview'), 'happy', 3500);
     },
+    showPetContextMenu,
+    getHotkeyStatus: () => hotkeyStatus,
     listTodos: () => activityDb?.listTodos() ?? [],
-    addTodo: (text: string, dueAt: number | null, recurrence, priority) => {
-      const item = activityDb!.addTodo(text, dueAt, recurrence, priority);
+    addTodo: (text: string, dueAt: number | null, recurrence, priority, tag = '', parentId = null) => {
+      const item = activityDb!.addTodo(text, dueAt, recurrence, priority, Date.now(), tag, parentId);
       broadcastPetState();
       return item;
     },
     toggleTodo: (id: number) => {
       const item = activityDb?.toggleTodo(id) ?? null;
+      if (item && item.done && item.priority === 'high') {
+        clearBriefExpressionTimer();
+        currentAnimation = 'celebrate';
+        showBubble('High-priority task done! Way to go!', STATUS_BUBBLE_MS, 'idle');
+      }
       broadcastPetState();
       return item;
     },
-    updateTodo: (id, text, dueAt, recurrence, priority) => {
-      const item = activityDb?.updateTodo(id, text, dueAt, recurrence, priority) ?? null;
+    updateTodo: (id, text, dueAt, recurrence, priority, tag) => {
+      const item = activityDb?.updateTodo(id, text, dueAt, recurrence, priority, tag) ?? null;
       broadcastPetState();
       return item;
     },
@@ -1100,6 +1691,16 @@ async function initApp(): Promise<void> {
       broadcastPetState();
       return ok;
     },
+    clearCompletedTodos: () => {
+      const removed = activityDb?.clearCompletedTodos() ?? 0;
+      broadcastPetState();
+      return removed;
+    },
+    reorderTodos: (orderedIds: number[]) => {
+      activityDb?.reorderTodos(orderedIds);
+      broadcastPetState();
+    },
+    getTodoStreak: () => activityDb?.getTodoStreak() ?? 0,
     setIslandIgnoreMouseEvents: (ignore: boolean) => {
       if (islandWindow && !islandWindow.isDestroyed()) {
         islandWindow.setIgnoreMouseEvents(ignore, { forward: true });
@@ -1138,6 +1739,71 @@ async function initApp(): Promise<void> {
     resetPomodoro,
     listRules: loadActiveRules,
     saveRules: saveCustomRules,
+    previewRule: (rawRule: unknown) => {
+      const validated = validateRules([rawRule]);
+      if (!validated.valid || validated.rules.length === 0) return false;
+      const rule = validated.rules[0];
+      const s = store.get();
+      const rawSay = Array.isArray(rule.then.say)
+        ? rule.then.say[Math.floor(Math.random() * rule.then.say.length)]
+        : rule.then.say;
+      const say = rule.then.sayKey
+        ? translate(s.locale, rule.then.sayKey)
+        : rawSay ?? '';
+      if (s.hideUntilReminder || !petVisible) {
+        triggerWalkReminder(s.muted ? '' : say, rule.then.animation, REACTION_BUBBLE_MS);
+        return true;
+      }
+      clearBriefExpressionTimer();
+      currentAnimation = rule.then.animation;
+      if (!s.muted) {
+        showBubble(say, REACTION_BUBBLE_MS, 'idle');
+      } else {
+        briefExpressionTimer = setTimeout(() => {
+          briefExpressionTimer = null;
+          currentAnimation = 'idle';
+          broadcastPetState();
+        }, REACTION_BUBBLE_MS);
+      }
+      broadcastPetState();
+      return true;
+    },
+    exportRulesJson: async () => {
+      const res = await dialog.showSaveDialog({
+        title: 'Export Reaction Rules JSON',
+        defaultPath: 'desksprout-rules.json',
+        filters: [{ name: 'JSON Files', extensions: ['json'] }],
+      });
+      if (res.canceled || !res.filePath) return { ok: false };
+      try {
+        fs.writeFileSync(res.filePath, JSON.stringify(loadActiveRules(), null, 2), 'utf-8');
+        return { ok: true, path: res.filePath };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to export rules.' };
+      }
+    },
+    importRulesJson: async () => {
+      const res = await dialog.showOpenDialog({
+        title: 'Import Reaction Rules JSON',
+        properties: ['openFile'],
+        filters: [{ name: 'JSON Files', extensions: ['json'] }],
+      });
+      if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+      try {
+        const rawText = fs.readFileSync(res.filePaths[0], 'utf-8');
+        const parsed: unknown = JSON.parse(rawText);
+        const validated = validateRules(parsed);
+        if (!validated.valid) {
+          return { ok: false, errors: validated.errors };
+        }
+        return { ok: true, rules: validated.rules };
+      } catch (err) {
+        return {
+          ok: false,
+          errors: [err instanceof Error ? `Invalid JSON file: ${err.message}` : 'Invalid JSON file.'],
+        };
+      }
+    },
     exportDataJson: async () => {
       const res = await dialog.showSaveDialog({
         title: 'Export DeskSprout Local Data',
@@ -1155,6 +1821,8 @@ async function initApp(): Promise<void> {
       fs.writeFileSync(res.filePath, JSON.stringify(payload, null, 2), 'utf-8');
       return { ok: true, path: res.filePath };
     },
+    exportAppearancePack,
+    importAppearancePack,
     clearHistory: () => {
       activityDb?.clearActivityHistory();
       pomodoroState = { ...pomodoroState, completedSessionsToday: 0 };
@@ -1207,6 +1875,17 @@ async function initApp(): Promise<void> {
     openSettings,
     togglePause,
     getRecentSummary: (days: number) => activityDb?.getRecentSummaries(days) ?? [],
+    getCategoryOverrides: () => ({ ...categoryOverrides }),
+    saveCategoryOverrides: (overrides: unknown) => {
+      categoryOverrides = saveUserCategoryOverrides(getUserCategoriesPath(), overrides);
+      for (const processName of Object.keys(categoryOverrides)) {
+        activityDb?.removeUncategorizedProcess(processName);
+      }
+      return { ...categoryOverrides };
+    },
+    getQuickClassify: (limit: number) => activityDb?.getUncategorizedCounts(limit) ?? [],
+    dismissUncategorized: (processName: string) =>
+      activityDb?.removeUncategorizedProcess(processName) ?? false,
     getDefaultExclusions: () => getDefaultExcludedApps(),
     getResourceDiagnostics: (): ResourceDiagnostics => ({
       activePollingIntervalMs:
@@ -1216,6 +1895,32 @@ async function initApp(): Promise<void> {
       fileSearchCacheEntries: fileSearch?.getCacheCount() ?? 0,
       appMemoryBytes: app.getAppMetrics().reduce((total, metric) => total + metric.memory.workingSetSize * 1024, 0),
     }),
+    getWellnessToday: () => getWellnessToday(),
+    logWellnessBreak: () => {
+      const before = getWellnessToday();
+      const after = activityDb?.incrementBreaksTaken(1) ?? before;
+      dismissActiveBreak();
+      broadcastWellnessStats(after);
+      maybeCelebrateWellnessGoal(before, after);
+      return after;
+    },
+    logWellnessHydration: () => {
+      const before = getWellnessToday();
+      const after = activityDb?.incrementHydrationGlasses(1) ?? before;
+      broadcastWellnessStats(after);
+      broadcastPetState();
+      maybeCelebrateWellnessGoal(before, after);
+      return after;
+    },
+    snoozeBreak: (ruleId: string | null) => {
+      if (ruleId) {
+        ruleEngine?.snoozeRule(ruleId, 5 * 60 * 1000);
+      }
+      dismissActiveBreak();
+    },
+    skipBreak: () => {
+      dismissActiveBreak();
+    },
     getContributors: () => loadContributors(),
     openExternalLink: (key: ExternalLinkKey) => {
       void shell.openExternal(COMMUNITY_LINKS[key]);
@@ -1234,6 +1939,8 @@ async function initApp(): Promise<void> {
       petWindow?.hide();
     });
   }
+  syncFullscreenAutoHide();
+  syncIdleRoaming();
 
   syncIslandWindow();
 
@@ -1284,6 +1991,7 @@ async function initApp(): Promise<void> {
         togglePause();
       },
       onTogglePomodoro: startPausePomodoro,
+      onToggleGhostMode: toggleGhostMode,
       onOpenSettings: openSettings,
       onQuit: () => {
         app.quit();
@@ -1291,12 +1999,14 @@ async function initApp(): Promise<void> {
     },
     store.get().trackingPaused,
     petVisible,
+    store.get().petGhostMode,
     store.get().locale,
     pomodoroState.running
   );
 
   tracker = new ActivityTracker({
     getSettings: () => store.get(),
+    getCategoryOverrides: () => categoryOverrides,
     onObservation: handleObservation,
     onExcluded: handleExcludedApp,
     pollIntervalMs: store.get().adaptivePollingIntervalSeconds * 1000,

@@ -5,31 +5,66 @@ import { TodoBubble } from './TodoBubble';
 import { PetCharacter } from './pets/PetCharacter';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
+import {
+  ProceduralAudioEngine,
+  computeTargetAmbientGain,
+  getSleepTimerDurationMs,
+} from '../shared/audioEngine';
 
 const INITIAL_STATE: PetState = {
   animation: 'idle',
   bubbleText: null,
   muted: false,
   scale: 1,
+  opacity: 100,
+  hoverOpacity: 100,
+  positionLocked: false,
+  ghostMode: false,
+  roamingEnabled: false,
   trackingConsent: false,
   trackingPaused: false,
   consentPromptDismissed: true,
   selectedPet: 'sprout',
   customPetDataUrl: null,
+  customPetDataUrls: {},
   stickerPack: 'botanical',
+  stickerPosition: 'top-right',
+  stickerSize: 26,
   walkPhase: 'none',
   activeTodoReminderId: null,
   hideUntilReminder: true,
   todos: [],
+  todoStreak: 0,
   petVisible: true,
   theme: 'emerald-dark',
   effectiveTheme: 'emerald-dark',
+  customAccentColor: null,
   glassyUi: true,
   avatarConfig: DEFAULT_AVATAR_CONFIG,
   cozyAccessories: [],
   cozyAccessoryColors: {},
   seasonalMood: 'off',
   reducedMotion: false,
+  ambientSound: 'off',
+  ambientVolume: 50,
+  ambientMuted: false,
+  chimeVolume: 65,
+  chimeStyle: 'bell',
+  chimePomodoroEnabled: true,
+  chimeTodoEnabled: true,
+  ambientAutoFadeIdle: true,
+  ambientAutoFadeMedia: true,
+  ambientSleepTimer: 'off',
+  systemMediaPlaying: false,
+  pomodoroRunning: false,
+  pomodoroMode: 'focus',
+  isSystemIdle: false,
+  activeBreakKind: null,
+  activeBreakRuleId: null,
+  breathingPattern: 'box',
+  wellnessStats: { day: '', breaksTaken: 0, hydrationGlasses: 0 },
+  dailyBreaksGoal: 6,
+  dailyHydrationGoal: 8,
 };
 
 export const PetApp: React.FC = () => {
@@ -38,39 +73,158 @@ export const PetApp: React.FC = () => {
   const [hovered, setHovered] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [todoExpanded, setTodoExpanded] = useState(false);
+  const [todoFocusTrigger, setTodoFocusTrigger] = useState(0);
   const dragOrigin = useRef<{ screenX: number; screenY: number; moved: boolean } | null>(null);
+  const audioEngineRef = useRef<ProceduralAudioEngine | null>(null);
+  const petStateRef = useRef<PetState>(INITIAL_STATE);
+  const sleepTimerRef = useRef<number | null>(null);
+  const [sleepExpired, setSleepExpired] = useState(false);
+
+  useEffect(() => {
+    petStateRef.current = petState;
+  }, [petState]);
+
+  useEffect(() => {
+    const engine = new ProceduralAudioEngine();
+    audioEngineRef.current = engine;
+    const unsubChime = window.deskSprout.pet.onChime((event) => {
+      const latest = petStateRef.current;
+      engine.playChime(latest.chimeStyle, event, latest.chimeVolume);
+    });
+    return () => {
+      unsubChime();
+      if (sleepTimerRef.current !== null) {
+        window.clearTimeout(sleepTimerRef.current);
+        sleepTimerRef.current = null;
+      }
+      engine.dispose();
+      audioEngineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (sleepTimerRef.current !== null) {
+      window.clearTimeout(sleepTimerRef.current);
+      sleepTimerRef.current = null;
+    }
+    setSleepExpired(false);
+
+    if (petState.ambientSound === 'off' || petState.ambientMuted) {
+      return;
+    }
+
+    const durationMs = getSleepTimerDurationMs(petState.ambientSleepTimer);
+    if (durationMs !== null) {
+      sleepTimerRef.current = window.setTimeout(() => {
+        sleepTimerRef.current = null;
+        setSleepExpired(true);
+        void window.deskSprout.settings.update({ ambientSound: 'off' });
+      }, durationMs);
+    }
+
+    return () => {
+      if (sleepTimerRef.current !== null) {
+        window.clearTimeout(sleepTimerRef.current);
+        sleepTimerRef.current = null;
+      }
+    };
+  }, [petState.ambientSound, petState.ambientSleepTimer, petState.ambientMuted]);
+
+  useEffect(() => {
+    const engine = audioEngineRef.current;
+    if (!engine) return;
+    const targetGain = computeTargetAmbientGain({
+      sound: petState.ambientSound,
+      volume: petState.ambientVolume,
+      muted: petState.ambientMuted,
+      autoFadeIdle: petState.ambientAutoFadeIdle,
+      autoFadeMedia: petState.ambientAutoFadeMedia,
+      isIdleOrPaused: petState.trackingPaused || petState.isSystemIdle,
+      systemMediaPlaying: petState.systemMediaPlaying,
+      sleepTimer: petState.ambientSleepTimer,
+      sleepExpired,
+      pomodoroRunning: petState.pomodoroRunning,
+      pomodoroMode: petState.pomodoroMode,
+    });
+    engine.updateAmbient(petState.ambientSound, targetGain);
+  }, [
+    petState.ambientSound,
+    petState.ambientVolume,
+    petState.ambientMuted,
+    petState.ambientAutoFadeIdle,
+    petState.ambientAutoFadeMedia,
+    petState.trackingPaused,
+    petState.isSystemIdle,
+    petState.systemMediaPlaying,
+    petState.ambientSleepTimer,
+    petState.pomodoroRunning,
+    petState.pomodoroMode,
+    sleepExpired,
+  ]);
 
   useEffect(() => {
     let active = true;
-    const applyTheme = (effectiveTheme: string, glassyUi: boolean) => {
+    const applyTheme = (effectiveTheme: string, glassyUi: boolean, customAccentColor: string | null) => {
       document.documentElement.setAttribute('data-theme', effectiveTheme);
       document.documentElement.setAttribute('data-glass', String(glassyUi));
+      if (customAccentColor) {
+        document.documentElement.style.setProperty('--accent', customAccentColor);
+        document.documentElement.style.setProperty('--accent-strong', customAccentColor);
+      } else {
+        document.documentElement.style.removeProperty('--accent');
+        document.documentElement.style.removeProperty('--accent-strong');
+      }
     };
     window.deskSprout.pet.getState().then((state) => {
       if (active) {
         setPetState(state);
-        applyTheme(state.effectiveTheme, state.glassyUi);
+        applyTheme(state.effectiveTheme, state.glassyUi, state.customAccentColor);
       }
     });
     const unsubscribe = window.deskSprout.pet.onStateChange((state) => {
       if (active) {
         setPetState(state);
-        applyTheme(state.effectiveTheme, state.glassyUi);
+        applyTheme(state.effectiveTheme, state.glassyUi, state.customAccentColor);
       }
     });
     const unsubTheme = window.deskSprout.theme.onChanged((t) => {
-      if (active) applyTheme(t.effectiveTheme, t.glassyUi);
+      if (active) {
+        document.documentElement.setAttribute('data-theme', t.effectiveTheme);
+        document.documentElement.setAttribute('data-glass', String(t.glassyUi));
+        if (t.customAccentColor) {
+          document.documentElement.style.setProperty('--accent', t.customAccentColor);
+          document.documentElement.style.setProperty('--accent-strong', t.customAccentColor);
+        } else {
+          document.documentElement.style.removeProperty('--accent');
+          document.documentElement.style.removeProperty('--accent-strong');
+        }
+      }
+    });
+    const unsubQuickTodo = window.deskSprout.pet.onOpenQuickTodo(() => {
+      if (active) {
+        setTodoExpanded(true);
+        setTodoFocusTrigger((n) => n + 1);
+      }
     });
     return () => {
       active = false;
       unsubscribe();
       unsubTheme();
+      unsubQuickTodo();
     };
   }, []);
 
+  useEffect(() => {
+    if (petState.positionLocked || petState.ghostMode) {
+      dragOrigin.current = null;
+      setDragging(false);
+      window.deskSprout.pet.setDragging(false);
+    }
+  }, [petState.positionLocked, petState.ghostMode]);
+
   const enterInteractive = () => {
     setHovered(true);
-    window.deskSprout.pet.setIgnoreMouseEvents(false);
+    if (!petState.ghostMode) window.deskSprout.pet.setIgnoreMouseEvents(false);
   };
 
   const leaveInteractive = () => {
@@ -81,7 +235,7 @@ export const PetApp: React.FC = () => {
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || petState.positionLocked || petState.ghostMode) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragOrigin.current = {
       screenX: e.screenX,
@@ -89,6 +243,7 @@ export const PetApp: React.FC = () => {
       moved: false,
     };
     setDragging(true);
+    window.deskSprout.pet.setDragging(true);
     window.deskSprout.pet.setIgnoreMouseEvents(false);
   };
 
@@ -112,6 +267,7 @@ export const PetApp: React.FC = () => {
     const wasMoved = dragOrigin.current?.moved ?? false;
     dragOrigin.current = null;
     setDragging(false);
+    window.deskSprout.pet.setDragging(false);
 
     if (wasMoved) {
       window.deskSprout.pet.savePosition(window.screenX, window.screenY);
@@ -129,8 +285,15 @@ export const PetApp: React.FC = () => {
     setPetState(next);
   };
 
-  const handleAddTodo = async (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => {
-    await window.deskSprout.todos.add(text, dueAt, recurrence, priority);
+  const handleAddTodo = async (
+    text: string,
+    dueAt: number | null,
+    recurrence: TodoRecurrence,
+    priority: TodoPriority,
+    tag?: string,
+    parentId?: number | null
+  ) => {
+    await window.deskSprout.todos.add(text, dueAt, recurrence, priority, tag, parentId);
   };
 
   const handleToggleTodo = async (id: number) => {
@@ -146,9 +309,18 @@ export const PetApp: React.FC = () => {
     text: string,
     dueAt: number | null,
     recurrence: TodoRecurrence,
-    priority: TodoPriority
+    priority: TodoPriority,
+    tag?: string
   ) => {
-    await window.deskSprout.todos.update(id, text, dueAt, recurrence, priority);
+    await window.deskSprout.todos.update(id, text, dueAt, recurrence, priority, tag);
+  };
+
+  const handleClearCompletedTodos = async () => {
+    await window.deskSprout.todos.clearCompleted();
+  };
+
+  const handleReorderTodos = async (orderedIds: number[]) => {
+    await window.deskSprout.todos.reorder(orderedIds);
   };
 
   const handleSnoozeTodo = async (duration: TodoSnooze) => {
@@ -164,7 +336,10 @@ export const PetApp: React.FC = () => {
         : '';
 
   return (
-    <div className={`pet-stage ${petState.reducedMotion ? 'reduced-motion' : ''}`}>
+    <div
+      className={`pet-stage ${petState.reducedMotion ? 'reduced-motion' : ''}`}
+      style={{ opacity: `${(hovered ? petState.hoverOpacity : petState.opacity) / 100}` }}
+    >
       {showConsentPrompt && (
         <div
           className="consent-card"
@@ -197,12 +372,16 @@ export const PetApp: React.FC = () => {
       {!showConsentPrompt && petState.walkPhase === 'none' && (
         <TodoBubble
           todos={petState.todos}
+          streak={petState.todoStreak}
           expanded={todoExpanded}
+          focusTrigger={todoFocusTrigger}
           onToggleExpand={() => setTodoExpanded((v) => !v)}
           onAdd={handleAddTodo}
           onToggle={handleToggleTodo}
           onDelete={handleDeleteTodo}
           onUpdate={handleUpdateTodo}
+          onClearCompleted={handleClearCompletedTodos}
+          onReorder={handleReorderTodos}
           onMouseEnter={enterInteractive}
           onMouseLeave={leaveInteractive}
         />
@@ -214,13 +393,22 @@ export const PetApp: React.FC = () => {
           muted={petState.muted}
           todoReminder={petState.activeTodoReminderId !== null}
           onSnooze={(duration) => void handleSnoozeTodo(duration)}
+          breakKind={petState.activeBreakKind}
+          breathingPattern={petState.breathingPattern}
+          reducedMotion={petState.reducedMotion}
+          onLogBreak={() => void window.deskSprout.wellness.logBreak()}
+          onLogHydration={() => void window.deskSprout.wellness.logHydration()}
+          onSnoozeBreak={() => void window.deskSprout.wellness.snoozeBreak(petState.activeBreakRuleId)}
+          onSkipBreak={() => void window.deskSprout.wellness.skipBreak()}
           onMouseEnter={enterInteractive}
           onMouseLeave={leaveInteractive}
         />
       )}
 
       <div
-        className={`pet-hit-area ${dragging ? 'is-dragging' : ''} ${walkClass}`}
+        className={`pet-hit-area ${dragging ? 'is-dragging' : ''} ${
+          petState.positionLocked || petState.ghostMode ? 'is-locked' : ''
+        } ${walkClass}`}
         style={{ transform: `scale(${petState.scale})` }}
         onMouseEnter={enterInteractive}
         onMouseLeave={leaveInteractive}
@@ -229,13 +417,20 @@ export const PetApp: React.FC = () => {
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onDoubleClick={() => window.deskSprout.settings.open()}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          window.deskSprout.pet.showContextMenu();
+        }}
         title={t('ui.dragSettings')}
       >
         <PetCharacter
           petId={petState.selectedPet}
           customPetDataUrl={petState.customPetDataUrl}
+          customPetDataUrls={petState.customPetDataUrls}
           animation={effectiveAnimation}
           stickerPack={petState.stickerPack}
+          stickerPosition={petState.stickerPosition}
+          stickerSize={petState.stickerSize}
           avatarConfig={petState.avatarConfig}
           cozyAccessories={petState.cozyAccessories}
           cozyAccessoryColors={petState.cozyAccessoryColors}

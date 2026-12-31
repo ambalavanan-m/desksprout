@@ -25,7 +25,7 @@ describe('RuleEngine', () => {
     expect(triggered).toMatchObject({
       ruleId: 'deep-focus',
       animation: 'glasses',
-      say: 'Deep focus!',
+      sayKey: 'reactions.deepFocus',
     });
   });
 
@@ -35,9 +35,9 @@ describe('RuleEngine', () => {
 
     expect(engine.evaluate(obs('coding', t0))).toBeNull();
     expect(engine.evaluate(obs('coding', t0 + 25 * MIN))?.ruleId).toBe('eye-rest-reminder');
-    // Going idle resets both coding and active timers
+    // Going idle resets both coding and active timers; returning fires welcome-back.
     expect(engine.evaluate(obs('idle', t0 + 26 * MIN))).toBeNull();
-    expect(engine.evaluate(obs('coding', t0 + 27 * MIN))).toBeNull();
+    expect(engine.evaluate(obs('coding', t0 + 27 * MIN))?.ruleId).toBe('welcome-back');
     expect(engine.evaluate(obs('coding', t0 + 56 * MIN))?.ruleId).toBe('eye-rest-reminder');
     expect(engine.evaluate(obs('coding', t0 + 57 * MIN))?.ruleId).toBe('deep-focus');
   });
@@ -57,7 +57,7 @@ describe('RuleEngine', () => {
     expect(triggered).toMatchObject({
       ruleId: 'take-a-break',
       animation: 'stretch',
-      say: 'Time for a quick stretch?',
+      sayKey: 'reactions.takeABreak',
     });
 
     // Idle should never trigger take-a-break
@@ -80,7 +80,7 @@ describe('RuleEngine', () => {
     expect(first).toMatchObject({
       ruleId: 'sleepy-idle',
       animation: 'yawn',
-      say: 'Zzz... resting a bit.',
+      sayKey: 'reactions.sleepyIdle',
     });
 
     // Still on cooldown before 30 minutes pass
@@ -151,5 +151,126 @@ describe('RuleEngine', () => {
     });
     expect(engine2.evaluate(obs('coding', t0))).toBeNull();
     expect(engine2.evaluate(obs('coding', t0 + 2 * MIN))).toBeNull();
+  });
+
+  it('fires generic trigger="return-from-idle" for any rule id', () => {
+    const engine = new RuleEngine({
+      rules: [
+        {
+          id: 'custom-return',
+          when: { category: 'any', minutes: 1, trigger: 'return-from-idle' },
+          then: { animation: 'cozy-smile', say: 'Back again!' },
+          cooldownMinutes: 0,
+        },
+      ],
+    });
+    const t0 = 1_000_000;
+    expect(engine.evaluate(obs('idle', t0))).toBeNull();
+    expect(engine.evaluate(obs('coding', t0 + 1000))).toMatchObject({
+      ruleId: 'custom-return',
+      say: 'Back again!',
+    });
+  });
+
+  it('skips disabled rules and evaluates higher priority rules first', () => {
+    const engine = new RuleEngine({
+      rules: [
+        {
+          id: 'disabled-top',
+          enabled: false,
+          priority: 100,
+          when: { category: 'coding', minutes: 1 },
+          then: { animation: 'wave', say: 'Should not fire' },
+          cooldownMinutes: 0,
+        },
+        {
+          id: 'low-prio',
+          priority: 1,
+          when: { category: 'coding', minutes: 1 },
+          then: { animation: 'wave', say: 'Low' },
+          cooldownMinutes: 0,
+        },
+        {
+          id: 'high-prio',
+          priority: 10,
+          when: { category: 'coding', minutes: 1 },
+          then: { animation: 'celebrate', say: 'High' },
+          cooldownMinutes: 0,
+        },
+      ],
+    });
+    const t0 = 1_000_000;
+    expect(engine.evaluate(obs('coding', t0))).toBeNull();
+    expect(engine.evaluate(obs('coding', t0 + MIN))?.ruleId).toBe('high-prio');
+  });
+
+  it('enforces day-of-week and overnight hours schedule windows', () => {
+    // 2026-12-28 is a Monday (day 1)
+    const mondayMorning = new Date(2026, 11, 28, 9, 0, 0).getTime();
+    const mondayNight = new Date(2026, 11, 28, 23, 0, 0).getTime();
+    const sundayNight = new Date(2026, 11, 27, 23, 0, 0).getTime();
+
+    const engine = new RuleEngine({
+      rules: [
+        {
+          id: 'weekday-night',
+          when: {
+            category: 'coding',
+            minutes: 1,
+            days: [1, 2, 3, 4, 5],
+            hours: { start: '22:00', end: '06:00' },
+          },
+          then: { animation: 'sleepy', say: 'Late coding!' },
+          cooldownMinutes: 0,
+        },
+      ],
+    });
+
+    expect(engine.evaluate(obs('coding', mondayMorning))).toBeNull();
+    expect(engine.evaluate(obs('coding', mondayMorning + MIN))).toBeNull();
+    engine.resetSession();
+    expect(engine.evaluate(obs('coding', sundayNight))).toBeNull();
+    engine.resetSession();
+    expect(engine.evaluate(obs('coding', mondayNight))).toBeNull();
+    expect(engine.evaluate(obs('coding', mondayNight + MIN))?.ruleId).toBe('weekday-night');
+  });
+
+  it('suppresses rules with duringFocus=false during active Pomodoro focus', () => {
+    let focusActive = true;
+    const engine = new RuleEngine({
+      isFocusActive: () => focusActive,
+      rules: [
+        {
+          id: 'quiet-in-focus',
+          when: { category: 'coding', minutes: 1, duringFocus: false },
+          then: { animation: 'wave', say: 'Chatty reminder' },
+          cooldownMinutes: 0,
+        },
+      ],
+    });
+    const t0 = 1_000_000;
+    expect(engine.evaluate(obs('coding', t0))).toBeNull();
+    expect(engine.evaluate(obs('coding', t0 + MIN))).toBeNull();
+
+    focusActive = false;
+    expect(engine.evaluate(obs('coding', t0 + 2 * MIN))?.ruleId).toBe('quiet-in-focus');
+  });
+
+  it('rotates through array say messages', () => {
+    const engine = new RuleEngine({
+      rules: [
+        {
+          id: 'rotating',
+          when: { category: 'coding', minutes: 1 },
+          then: { animation: 'happy', say: ['First!', 'Second!'] },
+          cooldownMinutes: 0,
+        },
+      ],
+    });
+    const t0 = 1_000_000;
+    expect(engine.evaluate(obs('coding', t0))).toBeNull();
+    expect(engine.evaluate(obs('coding', t0 + MIN))?.say).toBe('First!');
+    expect(engine.evaluate(obs('coding', t0 + 2 * MIN))?.say).toBe('Second!');
+    expect(engine.evaluate(obs('coding', t0 + 3 * MIN))?.say).toBe('First!');
   });
 });

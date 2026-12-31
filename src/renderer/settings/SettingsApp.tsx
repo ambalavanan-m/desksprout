@@ -1,12 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ACTIVITY_CATEGORIES,
+  AMBIENT_SLEEP_TIMERS,
+  AMBIENT_SOUNDS,
+  AmbientSleepTimer,
+  AmbientSound,
   ANIMATION_STATES,
   AnimationState,
   AppSettings,
   AvatarConfig,
+  AVATAR_PRESET_SLOTS,
+  BREATHING_PATTERNS,
+  BreathingPattern,
+  CHIME_STYLES,
+  ChimeStyle,
   COMMUNITY_LINKS,
   Contributor,
   DailySummaryEntry,
+  DEFAULT_WELLNESS_PRESETS,
   DisplayOption,
   IslandPosition,
   PetId,
@@ -15,31 +26,45 @@ import {
   ResourceDiagnostics,
   RuleCategory,
   StickerPack,
+  StickerPosition,
   ThemeId,
   UpdaterState,
+  WELLNESS_PRESET_KEYS,
+  WellnessDailyStats,
+  WellnessPresetKey,
   CozyAccessory,
   SeasonalMood,
 } from '../../shared/types';
 import { SearchIcon, SproutLogoIcon, UploadIcon } from '../components/Icons';
 import { HumanAvatarSvg } from '../pet/pets/HumanAvatarSvg';
 import { PetCharacter } from '../pet/pets/PetCharacter';
+import { WellnessGoalRing } from '../pet/WellnessGoalRing';
+import { CategoriesPanel, CATEGORY_LABELS } from './CategoriesPanel';
+import { HotkeysPanel } from './HotkeysPanel';
+import { RulesPanel } from './RulesPanel';
+import {
+  AMBIENT_SOUND_LABELS,
+  CHIME_STYLE_LABELS,
+  SLEEP_TIMER_LABELS,
+  previewChime,
+} from '../shared/audioEngine';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
 import { normalizeLocale, translate } from '../../shared/i18n';
 
-const PET_OPTIONS: Array<{ id: PetId; label: string }> = [
-  { id: 'sprout', label: 'Sprout' },
-  { id: 'kitty', label: 'Kitty' },
-  { id: 'bunny', label: 'Bunny' },
-  { id: 'robot', label: 'Robot' },
-  { id: 'male', label: 'Male' },
-  { id: 'female', label: 'Female' },
-  { id: 'fox', label: 'Fox' },
-  { id: 'frog', label: 'Frog' },
-  { id: 'panda', label: 'Panda' },
-  { id: 'ghost', label: 'Ghost' },
-  { id: 'owlet', label: 'Owlet' },
-  { id: 'cactus', label: 'Cactus' },
+const PET_OPTIONS: Array<{ id: PetId; labelKey: string }> = [
+  { id: 'sprout', labelKey: 'ui.petSprout' },
+  { id: 'kitty', labelKey: 'ui.petKitty' },
+  { id: 'bunny', labelKey: 'ui.petBunny' },
+  { id: 'robot', labelKey: 'ui.petRobot' },
+  { id: 'male', labelKey: 'ui.petMale' },
+  { id: 'female', labelKey: 'ui.petFemale' },
+  { id: 'fox', labelKey: 'ui.petFox' },
+  { id: 'frog', labelKey: 'ui.petFrog' },
+  { id: 'panda', labelKey: 'ui.petPanda' },
+  { id: 'ghost', labelKey: 'ui.petGhost' },
+  { id: 'owlet', labelKey: 'ui.petOwlet' },
+  { id: 'cactus', labelKey: 'ui.petCactus' },
 ];
 
 const PET_GALLERY_STATES: AnimationState[] = [
@@ -54,51 +79,102 @@ const PET_GALLERY_STATES: AnimationState[] = [
 
 const SKIN_TONES = ['#f9d8c0', '#f1c29b', '#d9a074', '#b0764f', '#6e472f'];
 const HAIR_COLORS = ['#1f1612', '#4a2e1d', '#8c3b24', '#d4a657', '#94a3b8', '#0d9488'];
-const OUTFIT_COLORS = ['#10b981', '#0ea5e9', '#ec4899', '#8b5cf6', '#f59e0b', '#475569'];
-const HAIR_STYLES: Array<{ id: AvatarConfig['hairStyle']; label: string }> = [
-  { id: 'short', label: 'Short' },
-  { id: 'quiff', label: 'Quiff' },
-  { id: 'curly', label: 'Curly' },
-  { id: 'bob', label: 'Bob' },
-  { id: 'bun', label: 'Bun' },
-  { id: 'long', label: 'Long' },
+const OUTFIT_COLORS = ['#10b981', '#0ea5e9', '#ec4899', '#8b5cf6', '#f59e0b', '#475569', '#0f172a', '#f8fafc'];
+const EYE_COLORS = ['#1e293b', '#0f172a', '#7c2d12', '#1d4ed8', '#f8fafc'];
+const HAIR_STYLES: Array<{ id: AvatarConfig['hairStyle']; labelKey: string }> = [
+  { id: 'short', labelKey: 'ui.hairShort' },
+  { id: 'quiff', labelKey: 'ui.hairQuiff' },
+  { id: 'curly', labelKey: 'ui.hairCurly' },
+  { id: 'bob', labelKey: 'ui.hairBob' },
+  { id: 'bun', labelKey: 'ui.hairBun' },
+  { id: 'long', labelKey: 'ui.hairLong' },
+  { id: 'ponytail', labelKey: 'ui.hairPonytail' },
+  { id: 'buzz', labelKey: 'ui.hairBuzz' },
+  { id: 'braids', labelKey: 'ui.hairBraids' },
+  { id: 'afro', labelKey: 'ui.hairAfro' },
 ];
 const ACCESSORIES: Array<{ id: AvatarConfig['accessory']; label: string }> = [
   { id: 'none', label: 'None' },
   { id: 'glasses', label: 'Glasses' },
   { id: 'headphones', label: 'Headphones' },
 ];
+const EYE_SHAPES: Array<{ id: AvatarConfig['eyeShape']; label: string }> = [
+  { id: 'round', label: 'Round' },
+  { id: 'almond', label: 'Almond' },
+  { id: 'wide', label: 'Wide' },
+];
+const FACIAL_HAIR: Array<{ id: AvatarConfig['facialHair']; label: string }> = [
+  { id: 'none', label: 'None' },
+  { id: 'stubble', label: 'Stubble' },
+  { id: 'beard', label: 'Beard' },
+  { id: 'mustache', label: 'Mustache' },
+];
+const OUTFIT_STYLES: Array<{ id: AvatarConfig['outfitStyle']; label: string }> = [
+  { id: 'tee', label: 'T-shirt' },
+  { id: 'hoodie', label: 'Hoodie' },
+  { id: 'sweater', label: 'Sweater' },
+  { id: 'blazer', label: 'Blazer' },
+];
+const GLASSES_FRAMES: Array<{ id: AvatarConfig['glassesFrame']; label: string }> = [
+  { id: 'round', label: 'Round' },
+  { id: 'square', label: 'Square' },
+  { id: 'aviator', label: 'Aviator' },
+];
+
+function relativeLuminance(hex: string): number {
+  const channels = hex.slice(1).match(/.{2}/g)!.map((channel) => parseInt(channel, 16) / 255);
+  const linear = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(first: string, second: string): number {
+  const luminances = [relativeLuminance(first), relativeLuminance(second)].sort((a, b) => b - a);
+  return (luminances[0] + 0.05) / (luminances[1] + 0.05);
+}
+
+function randomAccessibleColor(candidates: string[], against: string): string {
+  const accessible = candidates.filter((color) => contrastRatio(color, against) >= 3);
+  return accessible[Math.floor(Math.random() * accessible.length)];
+}
 
 const STICKER_OPTIONS: Array<{ id: StickerPack; label: string }> = [
   { id: 'botanical', label: 'Botanical' },
   { id: 'cozy', label: 'Cozy' },
   { id: 'sparkle', label: 'Sparkle' },
+  { id: 'retro-pixel', label: 'Retro Pixel' },
+  { id: 'weather', label: 'Weather' },
+  { id: 'minimal-mono', label: 'Minimal Mono' },
   { id: 'none', label: 'Off' },
 ];
-
-const COZY_ACCESSORY_OPTIONS: Array<{ id: CozyAccessory; label: string }> = [
-  { id: 'beanie', label: 'Beanie' },
-  { id: 'scarf', label: 'Scarf' },
-  { id: 'headphones', label: 'Headphones' },
-  { id: 'coffee-mug', label: 'Coffee mug' },
-  { id: 'sunhat', label: 'Sunhat' },
-  { id: 'wizard-hat', label: 'Wizard hat' },
-  { id: 'bow-tie', label: 'Bow tie' },
-  { id: 'leaf-crown', label: 'Leaf crown' },
-  { id: 'winter-earmuffs', label: 'Winter earmuffs' },
-  { id: 'bandana', label: 'Bandana' },
+const STICKER_POSITION_OPTIONS: Array<{ id: StickerPosition; label: string }> = [
+  { id: 'top-right', label: 'Top-right' },
+  { id: 'top-left', label: 'Top-left' },
+  { id: 'floating-above', label: 'Floating above' },
 ];
 
-const SEASONAL_MOOD_OPTIONS: Array<{ id: SeasonalMood; label: string }> = [
-  { id: 'off', label: 'Off' },
-  { id: 'rainy-window', label: 'Rainy window' },
-  { id: 'hot-cocoa', label: 'Hot cocoa' },
-  { id: 'lamp-glow', label: 'Lamp glow' },
-  { id: 'snowflake', label: 'Snowflakes' },
-  { id: 'autumn-leaves', label: 'Autumn leaves' },
-  { id: 'cherry-blossoms', label: 'Cherry blossoms' },
-  { id: 'fireflies', label: 'Fireflies' },
-  { id: 'rainbow-mist', label: 'Rainbow mist' },
+const COZY_ACCESSORY_OPTIONS: Array<{ id: CozyAccessory; labelKey: string }> = [
+  { id: 'beanie', labelKey: 'ui.accessoryBeanie' },
+  { id: 'scarf', labelKey: 'ui.accessoryScarf' },
+  { id: 'headphones', labelKey: 'ui.accessoryHeadphones' },
+  { id: 'coffee-mug', labelKey: 'ui.accessoryCoffeeMug' },
+  { id: 'sunhat', labelKey: 'ui.accessorySunhat' },
+  { id: 'wizard-hat', labelKey: 'ui.accessoryWizardHat' },
+  { id: 'bow-tie', labelKey: 'ui.accessoryBowTie' },
+  { id: 'leaf-crown', labelKey: 'ui.accessoryLeafCrown' },
+  { id: 'winter-earmuffs', labelKey: 'ui.accessoryWinterEarmuffs' },
+  { id: 'bandana', labelKey: 'ui.accessoryBandana' },
+];
+
+const SEASONAL_MOOD_OPTIONS: Array<{ id: SeasonalMood; labelKey: string }> = [
+  { id: 'off', labelKey: 'ui.moodOff' },
+  { id: 'rainy-window', labelKey: 'ui.moodRainyWindow' },
+  { id: 'hot-cocoa', labelKey: 'ui.moodHotCocoa' },
+  { id: 'lamp-glow', labelKey: 'ui.moodLampGlow' },
+  { id: 'snowflake', labelKey: 'ui.moodSnowflakes' },
+  { id: 'autumn-leaves', labelKey: 'ui.moodAutumnLeaves' },
+  { id: 'cherry-blossoms', labelKey: 'ui.moodCherryBlossoms' },
+  { id: 'fireflies', labelKey: 'ui.moodFireflies' },
+  { id: 'rainbow-mist', labelKey: 'ui.moodRainbowMist' },
 ];
 
 const COZY_TINT_DEFAULTS: Record<CozyAccessory, string> = {
@@ -134,25 +210,27 @@ const CUSTOM_PET_PREVIEW_STATES: AnimationState[] = [
   'tail-flick',
 ];
 
-const THEME_OPTIONS: Array<{ id: ThemeId; label: string; swatch: string }> = [
-  { id: 'system', label: 'System', swatch: 'linear-gradient(135deg, #10b981 50%, #f3f7f4 50%)' },
-  { id: 'emerald-dark', label: 'Emerald Dark', swatch: '#10b981' },
-  { id: 'daylight-light', label: 'Daylight Light', swatch: '#f3f7f4' },
-  { id: 'ocean-dusk', label: 'Ocean Dusk', swatch: '#0ea5e9' },
-  { id: 'sunset-blossom', label: 'Sunset Blossom', swatch: '#ec4899' },
-  { id: 'midnight-slate', label: 'Midnight Slate', swatch: '#8b5cf6' },
+const THEME_OPTIONS: Array<{ id: ThemeId; labelKey: string; swatch: string }> = [
+  { id: 'system', labelKey: 'ui.themeSystem', swatch: 'linear-gradient(135deg, #10b981 50%, #f3f7f4 50%)' },
+  { id: 'emerald-dark', labelKey: 'ui.themeEmeraldDark', swatch: '#10b981' },
+  { id: 'daylight-light', labelKey: 'ui.themeDaylightLight', swatch: '#f3f7f4' },
+  { id: 'ocean-dusk', labelKey: 'ui.themeOceanDusk', swatch: '#0ea5e9' },
+  { id: 'sunset-blossom', labelKey: 'ui.themeSunsetBlossom', swatch: '#ec4899' },
+  { id: 'midnight-slate', labelKey: 'ui.themeMidnightSlate', swatch: '#8b5cf6' },
 ];
 
-const ISLAND_POS_OPTIONS: Array<{ id: IslandPosition; label: string }> = [
-  { id: 'top-left', label: 'Top Left' },
-  { id: 'top-center', label: 'Top Center' },
-  { id: 'top-right', label: 'Top Right' },
+const ISLAND_POS_OPTIONS: Array<{ id: IslandPosition; labelKey: string }> = [
+  { id: 'top-left', labelKey: 'ui.islandTopLeft' },
+  { id: 'top-center', labelKey: 'ui.islandTopCenter' },
+  { id: 'top-right', labelKey: 'ui.islandTopRight' },
 ];
 
 type SettingsTabId =
   | 'general'
   | 'appearance'
   | 'island'
+  | 'sound'
+  | 'wellness'
   | 'privacy'
   | 'rules'
   | 'activity'
@@ -173,6 +251,16 @@ const SETTINGS_TABS: Array<{ id: SettingsTabId; label: string; icon: React.React
     id: 'island',
     label: 'Floating Island',
     icon: <><rect x="3" y="6" width="18" height="12" rx="5" /><path d="M8 12h8" /></>,
+  },
+  {
+    id: 'sound',
+    label: 'Sound & Audio',
+    icon: <><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /><path d="M19.07 4.93a10 10 0 0 1 0 14.14" /></>,
+  },
+  {
+    id: 'wellness',
+    label: 'Wellness & Breaks',
+    icon: <><path d="M12 21c-4.5-3-8-6.4-8-10.5A4.5 4.5 0 0 1 12 7.2a4.5 4.5 0 0 1 8 3.3c0 4.1-3.5 7.5-8 10.5Z" /></>,
   },
   {
     id: 'privacy',
@@ -200,6 +288,8 @@ const TAB_LABEL_KEYS: Record<SettingsTabId, string> = {
   general: 'ui.tabGeneral',
   appearance: 'ui.tabAppearance',
   island: 'ui.tabIsland',
+  sound: 'ui.tabSound',
+  wellness: 'ui.tabWellness',
   privacy: 'ui.tabPrivacy',
   rules: 'ui.tabRules',
   activity: 'ui.tabActivity',
@@ -216,9 +306,11 @@ const SETTINGS_SEARCH_ENTRIES: Array<{
   { label: 'Theme and Glassy UI', labelKey: 'ui.searchTheme', keywords: 'theme color appearance glass blur', tab: 'appearance', target: 'settings-themes' },
   { label: 'Settings spacing', labelKey: 'ui.settingsDensity', keywords: 'compact comfortable spacing density layout', tab: 'appearance', target: 'settings-density' },
   { label: 'Pet, avatar and stickers', labelKey: 'ui.searchPets', keywords: 'pet character avatar skin hair outfit accessories stickers import image gallery preview', tab: 'appearance', target: 'settings-pet' },
-  { label: 'Pet size, mute and visibility', labelKey: 'ui.searchPetOptions', keywords: 'scale size speech mute hide reminder walk', tab: 'appearance', target: 'settings-pet' },
+  { label: 'Pet size, mute and visibility', labelKey: 'ui.searchPetOptions', keywords: 'scale size speech mute hide reminder walk opacity hover lock ghost click-through snap edge fullscreen roam patrol bounds monitor reset', tab: 'appearance', target: 'settings-pet' },
   { label: 'Floating island position', labelKey: 'ui.searchIsland', keywords: 'top island position minimize delay', tab: 'island', target: 'settings-island' },
   { label: 'Focus timer and search folders', labelKey: 'ui.searchFocus', keywords: 'pomodoro focus break folders file search extensions filters exclude depth recent', tab: 'island', target: 'settings-island' },
+  { label: 'Ambient soundscapes, volume and chimes', labelKey: 'ui.searchSound', keywords: 'audio sound ambient rain brown pink wind cafe volume mute chime bell marimba pop sleep timer preview fade', tab: 'sound', target: 'settings-sound' },
+  { label: 'Wellness breaks, hydration and breathing', labelKey: 'ui.searchWellness', keywords: 'wellness break breathing box 4-7-8 eye rest 20-20-20 hydration water posture stretch goal snooze', tab: 'wellness', target: 'settings-wellness' },
   { label: 'Startup and keyboard shortcuts', labelKey: 'ui.searchStartup', keywords: 'launch login startup hotkey shortcut alt space', tab: 'general', target: 'settings-general' },
   { label: 'Automatic updates', labelKey: 'ui.searchUpdates', keywords: 'update github releases version', tab: 'general', target: 'settings-updates' },
   { label: 'Tracking consent and pause', labelKey: 'ui.searchTracking', keywords: 'privacy tracking opt in pause resume', tab: 'privacy', target: 'settings-privacy' },
@@ -253,8 +345,11 @@ function formatDayLabel(day: string, locale: string): string {
   const parts = day.split('-').map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return day;
   const date = new Date(parts[0], parts[1] - 1, parts[2]);
-  const dateLocale = locale === 'hi' ? 'hi-IN' : locale === 'gu' ? 'gu-IN' : 'en-US';
-  return date.toLocaleDateString(dateLocale, { weekday: 'short', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString(locale === 'system' ? undefined : locale, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
 function normalizeExclusionInput(raw: string): string {
@@ -292,13 +387,18 @@ export const SettingsApp: React.FC = () => {
   const [updater, setUpdater] = useState<UpdaterState | null>(null);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [customPetDataUrl, setCustomPetDataUrl] = useState<string | null>(null);
+  const [customPetDataUrls, setCustomPetDataUrls] = useState<Partial<Record<AnimationState, string>>>({});
   const [customPetPreviewState, setCustomPetPreviewState] = useState<AnimationState>('idle');
+  const [appearancePackStatus, setAppearancePackStatus] = useState<string | null>(null);
   const [petGalleryState, setPetGalleryState] = useState<AnimationState>('idle');
   const [dataStatus, setDataStatus] = useState<string | null>(null);
+  const [positionStatus, setPositionStatus] = useState<string | null>(null);
   const [ruleStatus, setRuleStatus] = useState<string | null>(null);
   const [newApp, setNewApp] = useState('');
   const [fileExtensionDraft, setFileExtensionDraft] = useState('');
   const [fileExcludeGlobDraft, setFileExcludeGlobDraft] = useState('');
+  const [avatarPresetSlot, setAvatarPresetSlot] = useState(0);
+  const [avatarPresetStatus, setAvatarPresetStatus] = useState<string | null>(null);
 
   // Custom rule draft
   const [ruleId, setRuleId] = useState('');
@@ -318,6 +418,17 @@ export const SettingsApp: React.FC = () => {
     setFileExtensionDraft(settings.fileSearchExtensions.map((extension) => `*.${extension}`).join(', '));
     setFileExcludeGlobDraft(settings.fileSearchExcludeGlobs.join(', '));
   }, [settings?.fileSearchExtensions, settings?.fileSearchExcludeGlobs]);
+
+  useEffect(() => {
+    if (!settings) return;
+    if (settings.customAccentColor) {
+      document.documentElement.style.setProperty('--accent', settings.customAccentColor);
+      document.documentElement.style.setProperty('--accent-strong', settings.customAccentColor);
+    } else {
+      document.documentElement.style.removeProperty('--accent');
+      document.documentElement.style.removeProperty('--accent-strong');
+    }
+  }, [settings?.customAccentColor]);
 
   const loadInitialData = useCallback(async () => {
     setSettingsLoading(true);
@@ -343,7 +454,10 @@ export const SettingsApp: React.FC = () => {
       window.deskSprout.updater.getState().then(setUpdater),
       window.deskSprout.rules.list().then(setRules),
       window.deskSprout.settings.getDisplays().then(setDisplays),
-      window.deskSprout.pet.getState().then((petState) => setCustomPetDataUrl(petState.customPetDataUrl)),
+      window.deskSprout.pet.getState().then((petState) => {
+        setCustomPetDataUrl(petState.customPetDataUrl);
+        setCustomPetDataUrls(petState.customPetDataUrls);
+      }),
     ]);
     setLocalLoadError(results.some((result) => result.status === 'rejected'));
     setSettingsLoading(false);
@@ -365,6 +479,13 @@ export const SettingsApp: React.FC = () => {
     const unsubTheme = window.deskSprout.theme.onChanged((t) => {
       document.documentElement.setAttribute('data-theme', t.effectiveTheme);
       document.documentElement.setAttribute('data-glass', String(t.glassyUi));
+      if (t.customAccentColor) {
+        document.documentElement.style.setProperty('--accent', t.customAccentColor);
+        document.documentElement.style.setProperty('--accent-strong', t.customAccentColor);
+      } else {
+        document.documentElement.style.removeProperty('--accent');
+        document.documentElement.style.removeProperty('--accent-strong');
+      }
     });
     const unsubDisplays = window.deskSprout.settings.onDisplaysChanged(setDisplays);
     return () => {
@@ -386,6 +507,28 @@ export const SettingsApp: React.FC = () => {
       active = false;
     };
   }, [summaryDays, locale]);
+
+  const [wellnessStats, setWellnessStats] = useState<WellnessDailyStats>({
+    day: '',
+    breaksTaken: 0,
+    hydrationGlasses: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    void window.deskSprout.wellness.getToday().then((stats) => {
+      if (active) setWellnessStats(stats);
+    }).catch(() => {
+      // Optional wellness stats remain zeroed if unavailable.
+    });
+    const unsubWellness = window.deskSprout.wellness.onStatsChanged((stats) => {
+      if (active) setWellnessStats(stats);
+    });
+    return () => {
+      active = false;
+      unsubWellness();
+    };
+  }, []);
 
   useEffect(() => {
     if (activeTab !== 'about') return;
@@ -456,6 +599,48 @@ export const SettingsApp: React.FC = () => {
       setPendingSettingsPatch(patch);
       setSaveError(true);
       return false;
+    }
+  };
+
+  const saveAvatarPreset = async () => {
+    if (!settings) return;
+    const avatarPresets = [...settings.avatarPresets];
+    avatarPresets[avatarPresetSlot] = { ...settings.avatarConfig };
+    if (await update({ avatarPresets })) {
+      setAvatarPresetStatus(`Preset ${avatarPresetSlot + 1} saved.`);
+    }
+  };
+
+  const loadAvatarPreset = async () => {
+    const preset = settings?.avatarPresets[avatarPresetSlot];
+    if (preset && await update({ avatarConfig: { ...preset } })) {
+      setAvatarPresetStatus(`Preset ${avatarPresetSlot + 1} loaded.`);
+    }
+  };
+
+  const randomizeAvatar = async () => {
+    if (!settings) return;
+    const skinTone = SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)];
+    const choose = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
+    if (await update({
+      avatarConfig: {
+        ...settings.avatarConfig,
+        skinTone,
+        hairStyle: choose(HAIR_STYLES.map(({ id }) => id)),
+        hairColor: randomAccessibleColor([...HAIR_COLORS, '#000000', '#ffffff'], skinTone),
+        outfitColor: randomAccessibleColor(OUTFIT_COLORS, skinTone),
+        accessory: choose(ACCESSORIES.map(({ id }) => id)),
+        eyeShape: choose(EYE_SHAPES.map(({ id }) => id)),
+        eyeColor: randomAccessibleColor(EYE_COLORS, skinTone),
+        facialHair: choose(FACIAL_HAIR.map(({ id }) => id)),
+        outfitStyle: choose(OUTFIT_STYLES.map(({ id }) => id)),
+        glassesFrame: choose(GLASSES_FRAMES.map(({ id }) => id)),
+        blushIntensity: Math.round(Math.random() * 100) / 100,
+        freckles: Math.random() < 0.35,
+        mole: Math.random() < 0.2,
+      },
+    })) {
+      setAvatarPresetStatus('Randomized with at least 3:1 WCAG contrast against skin.');
     }
   };
 
@@ -537,7 +722,7 @@ export const SettingsApp: React.FC = () => {
   const maxTotalSeconds = useMemo(() => {
     let max = 0;
     for (const row of summaries) {
-      const total = row.coding + row.general + row.idle;
+      const total = ACTIVITY_CATEGORIES.reduce((sum, cat) => sum + (row[cat] ?? 0), 0);
       if (total > max) max = total;
     }
     return Math.max(max, 60);
@@ -570,7 +755,7 @@ export const SettingsApp: React.FC = () => {
           <div>
             <p className="brand-kicker">DESKSPROUT <span>/</span> {t('ui.settings')}</p>
             <h1>{t('ui.settings')}</h1>
-            <p className="subtitle">{t('app.tagline')} &bull; v1.1.0</p>
+            <p className="subtitle">{t('app.tagline')} &bull; v1.2.1</p>
           </div>
         </div>
         <div className="settings-header-actions">
@@ -583,9 +768,13 @@ export const SettingsApp: React.FC = () => {
               value={settings.locale}
               onChange={(event) => void update({ locale: normalizeLocale(event.target.value) })}
             >
+              <option value="system">{t('ui.systemLanguage')}</option>
               <option value="en">{t('ui.english')}</option>
               <option value="hi">{t('ui.hindi')}</option>
               <option value="gu">{t('ui.gujarati')}</option>
+              <option value="es">{t('ui.spanish')}</option>
+              <option value="fr">{t('ui.french')}</option>
+              <option value="ja">{t('ui.japanese')}</option>
             </select>
           </label>
         </div>
@@ -700,17 +889,36 @@ export const SettingsApp: React.FC = () => {
       <section className="card" id="settings-themes" hidden={activeTab !== 'appearance'}>
         <h2>{t('ui.themesGlassy')}</h2>
         <div className="theme-grid">
-          {THEME_OPTIONS.map((t) => (
+          {THEME_OPTIONS.map((option) => (
             <button
-              key={t.id}
+              key={option.id}
               type="button"
-              className={`theme-chip ${settings.theme === t.id ? 'active' : ''}`}
-              onClick={() => void update({ theme: t.id })}
+              className={`theme-chip ${settings.theme === option.id ? 'active' : ''}`}
+              onClick={() => void update({ theme: option.id })}
             >
-              <span className="theme-swatch" style={{ background: t.swatch }} />
-              <span>{t.label}</span>
+              <span className="theme-swatch" style={{ background: option.swatch }} />
+              <span>{t(option.labelKey)}</span>
             </button>
           ))}
+        </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <div>
+            <strong>Custom theme accent</strong>
+            <p className="muted">Set a local accent color or restore the selected theme's default.</p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              type="color"
+              aria-label="Custom theme accent"
+              value={settings.customAccentColor ?? '#10b981'}
+              onChange={(event) => void update({ customAccentColor: event.target.value })}
+            />
+            {settings.customAccentColor && (
+              <button type="button" className="pill-btn small" onClick={() => void update({ customAccentColor: null })}>
+                Reset
+              </button>
+            )}
+          </div>
         </div>
         <div className="row" style={{ marginTop: 12 }}>
           <div>
@@ -726,6 +934,43 @@ export const SettingsApp: React.FC = () => {
             <span className="slider" />
           </label>
         </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <div>
+            <strong>Local appearance packs</strong>
+            <p className="muted">Export or import a validated JSON pack with your theme and sticker settings.</p>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={async () => {
+                try {
+                  const result = await window.deskSprout.appearancePack.export();
+                  setAppearancePackStatus(result.ok ? `Saved to ${result.path}` : result.error ?? 'Export canceled.');
+                } catch {
+                  setAppearancePackStatus(translate(locale, 'ui.localActionError'));
+                }
+              }}
+            >
+              Export JSON
+            </button>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={async () => {
+                try {
+                  const result = await window.deskSprout.appearancePack.import();
+                  setAppearancePackStatus(result.ok ? 'Appearance pack imported.' : result.error ?? 'Import canceled.');
+                } catch {
+                  setAppearancePackStatus(translate(locale, 'ui.localActionError'));
+                }
+              }}
+            >
+              Import JSON
+            </button>
+          </div>
+        </div>
+        {appearancePackStatus && <p className="muted" role="status">{appearancePackStatus}</p>}
       </section>
 
       <section className="card" id="settings-density" hidden={activeTab !== 'appearance'}>
@@ -773,7 +1018,7 @@ export const SettingsApp: React.FC = () => {
               <span className="pet-thumb">
                 <PetPreview id={pet.id} avatarConfig={settings.avatarConfig} />
               </span>
-              <span>{pet.label}</span>
+              <span>{t(pet.labelKey)}</span>
             </button>
           ))}
           <button
@@ -781,9 +1026,10 @@ export const SettingsApp: React.FC = () => {
             className={`pet-option ${settings.selectedPet === 'custom' ? 'active' : ''}`}
             onClick={async () => {
               try {
-                const res = await window.deskSprout.pet.importCustomPet();
+                const res = await window.deskSprout.pet.importCustomPet('file');
                 if (res.ok && res.dataUrl) {
                   setCustomPetDataUrl(res.dataUrl);
+                  setCustomPetDataUrls(res.dataUrls ?? { idle: res.dataUrl });
                   setCustomPetPreviewState('idle');
                   setImportStatus(t('ui.customPetImported'));
                 } else if (res.error) {
@@ -800,6 +1046,28 @@ export const SettingsApp: React.FC = () => {
                 : <UploadIcon size={24} />}
             </span>
             <span>{customPetDataUrl ? 'Replace custom pet' : 'Import SVG/PNG'}</span>
+          </button>
+          <button
+            type="button"
+            className="pet-option"
+            onClick={async () => {
+              try {
+                const res = await window.deskSprout.pet.importCustomPet('folder');
+                if (res.ok && res.dataUrl) {
+                  setCustomPetDataUrl(res.dataUrl);
+                  setCustomPetDataUrls(res.dataUrls ?? { idle: res.dataUrl });
+                  setCustomPetPreviewState('idle');
+                  setImportStatus('Imported state-mapped pet folder. Missing states use idle.');
+                } else if (res.error) {
+                  setImportStatus(res.error);
+                }
+              } catch {
+                setImportStatus(translate(locale, 'ui.localActionError'));
+              }
+            }}
+          >
+            <span className="pet-thumb upload-thumb"><UploadIcon size={24} /></span>
+            <span>Import state folder</span>
           </button>
         </div>
         <div className="pet-gallery-heading">
@@ -834,7 +1102,7 @@ export const SettingsApp: React.FC = () => {
                   reducedMotion={settings.reducedMotion}
                 />
               </div>
-              <span>{pet.label}</span>
+              <span>{t(pet.labelKey)}</span>
             </div>
           ))}
         </div>
@@ -847,7 +1115,10 @@ export const SettingsApp: React.FC = () => {
                 <p className="muted">{t('ui.customPetPreviewDescription')}</p>
               </div>
               <div className={`custom-pet-state-preview state-${customPetPreviewState}`}>
-                <img src={customPetDataUrl} alt={`${customPetPreviewState} custom pet preview`} />
+                <img
+                  src={customPetDataUrls[customPetPreviewState] ?? customPetDataUrls.idle ?? customPetDataUrl}
+                  alt={`${customPetPreviewState} custom pet preview`}
+                />
               </div>
             </div>
             <div className="custom-pet-state-list" aria-label={t('ui.previewState')}>
@@ -878,6 +1149,7 @@ export const SettingsApp: React.FC = () => {
                   try {
                     await window.deskSprout.pet.clearCustomPet();
                     setCustomPetDataUrl(null);
+                    setCustomPetDataUrls({});
                     setImportStatus(t('ui.customPetRemoved'));
                   } catch {
                     setImportStatus(translate(locale, 'ui.localActionError'));
@@ -932,7 +1204,7 @@ export const SettingsApp: React.FC = () => {
                   }
                 >
                   {HAIR_STYLES.map((hs) => (
-                    <option key={hs.id} value={hs.id}>{hs.label}</option>
+                    <option key={hs.id} value={hs.id}>{t(hs.labelKey)}</option>
                   ))}
                 </select>
                 <div className="swatch-row">
@@ -987,6 +1259,150 @@ export const SettingsApp: React.FC = () => {
                   ))}
                 </select>
               </div>
+              <div className="avatar-row">
+                <span className="group-label">Outfit style</span>
+                <select
+                  className="text-input"
+                  style={{ width: 'auto' }}
+                  aria-label="Outfit style"
+                  value={settings.avatarConfig.outfitStyle}
+                  onChange={(e) => void update({
+                    avatarConfig: { ...settings.avatarConfig, outfitStyle: e.target.value as AvatarConfig['outfitStyle'] },
+                  })}
+                >
+                  {OUTFIT_STYLES.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
+                </select>
+              </div>
+              <div className="avatar-row">
+                <span className="group-label">Eyes</span>
+                <select
+                  className="text-input"
+                  style={{ width: 'auto' }}
+                  aria-label="Eye shape"
+                  value={settings.avatarConfig.eyeShape}
+                  onChange={(e) => void update({
+                    avatarConfig: { ...settings.avatarConfig, eyeShape: e.target.value as AvatarConfig['eyeShape'] },
+                  })}
+                >
+                  {EYE_SHAPES.map((shape) => <option key={shape.id} value={shape.id}>{shape.label}</option>)}
+                </select>
+                <div className="swatch-row">
+                  {EYE_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      className={`color-dot ${settings.avatarConfig.eyeColor === color ? 'active' : ''}`}
+                      style={{ background: color }}
+                      aria-label={`Eye color ${color}`}
+                      onClick={() => void update({ avatarConfig: { ...settings.avatarConfig, eyeColor: color } })}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="avatar-row">
+                <span className="group-label">Facial hair</span>
+                <select
+                  className="text-input"
+                  style={{ width: 'auto' }}
+                  aria-label="Facial hair"
+                  value={settings.avatarConfig.facialHair}
+                  onChange={(e) => void update({
+                    avatarConfig: { ...settings.avatarConfig, facialHair: e.target.value as AvatarConfig['facialHair'] },
+                  })}
+                >
+                  {FACIAL_HAIR.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
+                </select>
+              </div>
+              <div className="avatar-row">
+                <span className="group-label">Glasses</span>
+                <select
+                  className="text-input"
+                  style={{ width: 'auto' }}
+                  aria-label="Glasses frame"
+                  value={settings.avatarConfig.glassesFrame}
+                  onChange={(e) => void update({
+                    avatarConfig: { ...settings.avatarConfig, glassesFrame: e.target.value as AvatarConfig['glassesFrame'] },
+                  })}
+                >
+                  {GLASSES_FRAMES.map((frame) => <option key={frame.id} value={frame.id}>{frame.label}</option>)}
+                </select>
+              </div>
+              <div className="avatar-row">
+                <label className="group-label" htmlFor="avatar-blush">Cheek blush</label>
+                <input
+                  id="avatar-blush"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={settings.avatarConfig.blushIntensity}
+                  aria-label="Cheek blush intensity"
+                  onChange={(e) => void update({
+                    avatarConfig: { ...settings.avatarConfig, blushIntensity: Number(e.target.value) },
+                  })}
+                />
+                <span className="muted">{Math.round(settings.avatarConfig.blushIntensity * 100)}%</span>
+              </div>
+              <div className="avatar-row">
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={settings.avatarConfig.freckles}
+                    onChange={(e) => void update({
+                      avatarConfig: { ...settings.avatarConfig, freckles: e.target.checked },
+                    })}
+                  />
+                  Freckles
+                </label>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={settings.avatarConfig.mole}
+                    onChange={(e) => void update({
+                      avatarConfig: { ...settings.avatarConfig, mole: e.target.checked },
+                    })}
+                  />
+                  Mole
+                </label>
+              </div>
+              <div className="avatar-row">
+                <label className="group-label" htmlFor="avatar-preset-slot">Preset slot</label>
+                <select
+                  id="avatar-preset-slot"
+                  className="text-input"
+                  style={{ width: 'auto' }}
+                  value={avatarPresetSlot}
+                  onChange={(e) => {
+                    setAvatarPresetSlot(Number(e.target.value));
+                    setAvatarPresetStatus(null);
+                  }}
+                >
+                  {Array.from({ length: AVATAR_PRESET_SLOTS }, (_, slot) => (
+                    <option key={slot} value={slot}>
+                      {settings.avatarPresets[slot] ? `Slot ${slot + 1} (saved)` : `Slot ${slot + 1} (empty)`}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="pill-btn small" onClick={() => void saveAvatarPreset()}>
+                  Save
+                </button>
+                <button
+                  type="button"
+                  className="pill-btn small"
+                  disabled={!settings.avatarPresets[avatarPresetSlot]}
+                  onClick={() => void loadAvatarPreset()}
+                >
+                  Load
+                </button>
+                <button type="button" className="pill-btn small" onClick={() => void randomizeAvatar()}>
+                  Randomize Avatar
+                </button>
+              </div>
+              <div className="avatar-row">
+                <span className="muted" aria-live="polite">
+                  {avatarPresetStatus ?? 'Random colors keep at least 3:1 WCAG contrast against skin.'}
+                </span>
+              </div>
             </div>
           </div>
         )}
@@ -1013,6 +1429,35 @@ export const SettingsApp: React.FC = () => {
           </select>
         </div>
 
+        <div className="row">
+          <div>
+            <strong>{t('ui.resetPetPosition')}</strong>
+            <p className="muted">{t('ui.resetPositionDescription')}</p>
+          </div>
+          <div className="chips">
+            {displays.map((display) => (
+              <button
+                key={display.id}
+                type="button"
+                className="pill-btn small"
+                onClick={async () => {
+                  try {
+                    await window.deskSprout.pet.resetPosition(display.id);
+                    setPositionStatus(null);
+                  } catch {
+                    setPositionStatus(t('ui.localActionError'));
+                  }
+                }}
+              >
+                {t('ui.resetPositionForDisplay', {
+                  display: display.isPrimary ? t('ui.primaryDisplay') : display.label,
+                })}
+              </button>
+            ))}
+          </div>
+          {positionStatus && <p className="muted" role="status">{positionStatus}</p>}
+        </div>
+
         <div className="row" style={{ marginTop: 12 }}>
           <div>
             <strong>{t('ui.stickerPack')}</strong>
@@ -1030,6 +1475,36 @@ export const SettingsApp: React.FC = () => {
               </option>
             ))}
           </select>
+        </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <div>
+            <strong>Sticker position</strong>
+            <p className="muted">Choose where the reaction sticker appears around your pet.</p>
+          </div>
+          <select
+            className="text-input"
+            style={{ width: 'auto' }}
+            value={settings.stickerPosition}
+            onChange={(event) => void update({ stickerPosition: event.target.value as StickerPosition })}
+          >
+            {STICKER_POSITION_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>{option.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <span>
+            <strong>Sticker size</strong>
+            <small className="muted">Current size: {settings.stickerSize}px</small>
+          </span>
+          <input
+            type="range"
+            min="16"
+            max="48"
+            step="1"
+            value={settings.stickerSize}
+            onChange={(event) => void update({ stickerSize: Number(event.target.value) })}
+          />
         </div>
 
         <div className="row" style={{ marginTop: 12 }}>
@@ -1053,7 +1528,7 @@ export const SettingsApp: React.FC = () => {
                     void update({ cozyAccessories: next });
                   }}
                 >
-                  {option.label}
+                  {t(option.labelKey)}
                 </button>
               );
             })}
@@ -1067,7 +1542,7 @@ export const SettingsApp: React.FC = () => {
           <div className="cozy-color-options">
             {COZY_ACCESSORY_OPTIONS.map((option) => (
               <label key={option.id} className="cozy-color-control">
-                <span>{option.label}</span>
+                <span>{t(option.labelKey)}</span>
                 <input
                   type="color"
                   value={settings.cozyAccessoryColors[option.id] ?? COZY_TINT_DEFAULTS[option.id]}
@@ -1095,7 +1570,7 @@ export const SettingsApp: React.FC = () => {
             onChange={(e) => void update({ seasonalMood: e.target.value as SeasonalMood })}
           >
             {SEASONAL_MOOD_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>{option.label}</option>
+              <option key={option.id} value={option.id}>{t(option.labelKey)}</option>
             ))}
           </select>
         </div>
@@ -1114,6 +1589,161 @@ export const SettingsApp: React.FC = () => {
             onChange={(e) => void update({ petScale: parseFloat(e.target.value) })}
           />
         </div>
+
+        <div className="row">
+          <label htmlFor="pet-opacity">
+            <strong>{t('ui.petOpacity', { value: settings.petOpacity })}</strong>
+          </label>
+          <input
+            id="pet-opacity"
+            type="range"
+            min="30"
+            max="100"
+            step="1"
+            value={settings.petOpacity}
+            onChange={(event) => void update({ petOpacity: Number(event.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <label htmlFor="pet-hover-opacity">
+            <strong>{t('ui.petHoverOpacity', { value: settings.petHoverOpacity })}</strong>
+          </label>
+          <input
+            id="pet-hover-opacity"
+            type="range"
+            min="30"
+            max="100"
+            step="1"
+            value={settings.petHoverOpacity}
+            onChange={(event) => void update({ petHoverOpacity: Number(event.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <strong>{t('ui.lockPosition')}</strong>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.petPositionLocked}
+              onChange={(event) => void update({ petPositionLocked: event.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>{t('ui.ghostMode')}</strong>
+            <p className="muted">{t('ui.ghostModeDescription')}</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.petGhostMode}
+              onChange={(event) => void update({ petGhostMode: event.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <strong>{t('ui.snapToEdge')}</strong>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.petSnapToEdge}
+              onChange={(event) => void update({ petSnapToEdge: event.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>{t('ui.hideOnFullscreen')}</strong>
+            <p className="muted">{t('ui.hideOnFullscreenDescription')}</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.hideOnFullscreen}
+              onChange={(event) => void update({ hideOnFullscreen: event.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>{t('ui.idleRoaming')}</strong>
+            <p className="muted">{t('ui.idleRoamingDescription')}</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.idleRoamingEnabled}
+              onChange={(event) => void update({ idleRoamingEnabled: event.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+        {settings.idleRoamingEnabled && (
+          <>
+            <div className="row">
+              <label htmlFor="idle-roaming-speed">
+                <strong>{t('ui.roamingSpeed', { value: settings.idleRoamingSpeed })}</strong>
+              </label>
+              <input
+                id="idle-roaming-speed"
+                type="range"
+                min="5"
+                max="60"
+                step="1"
+                value={settings.idleRoamingSpeed}
+                onChange={(event) => void update({ idleRoamingSpeed: Number(event.target.value) })}
+              />
+            </div>
+            <div className="row">
+              <label htmlFor="idle-roaming-left">
+                <strong>{t('ui.roamingLeftBound', { value: settings.idleRoamingBounds.left })}</strong>
+              </label>
+              <input
+                id="idle-roaming-left"
+                type="range"
+                min="0"
+                max={Math.max(0, settings.idleRoamingBounds.right - 10)}
+                step="1"
+                value={settings.idleRoamingBounds.left}
+                onChange={(event) => void update({
+                  idleRoamingBounds: {
+                    left: Number(event.target.value),
+                    right: settings.idleRoamingBounds.right,
+                  },
+                })}
+              />
+            </div>
+            <div className="row">
+              <label htmlFor="idle-roaming-right">
+                <strong>{t('ui.roamingRightBound', { value: settings.idleRoamingBounds.right })}</strong>
+              </label>
+              <input
+                id="idle-roaming-right"
+                type="range"
+                min={Math.min(100, settings.idleRoamingBounds.left + 10)}
+                max="100"
+                step="1"
+                value={settings.idleRoamingBounds.right}
+                onChange={(event) => void update({
+                  idleRoamingBounds: {
+                    left: settings.idleRoamingBounds.left,
+                    right: Number(event.target.value),
+                  },
+                })}
+              />
+            </div>
+          </>
+        )}
 
         <div className="row">
           <div>
@@ -1200,7 +1830,7 @@ export const SettingsApp: React.FC = () => {
           >
             {ISLAND_POS_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>
-                {opt.label}
+                {t(opt.labelKey)}
               </option>
             ))}
           </select>
@@ -1453,6 +2083,347 @@ export const SettingsApp: React.FC = () => {
         </div>
       </section>
 
+      <section className="card" id="settings-sound" hidden={activeTab !== 'sound'}>
+        <h2>Sound &amp; Ambient Audio</h2>
+        <p className="muted" style={{ marginTop: -4 }}>
+          100% offline procedural Web Audio synthesis — zero bundled MP3s or network calls.
+        </p>
+
+        <div className="row">
+          <div>
+            <strong>Ambient soundscape</strong>
+            <p className="muted">Choose a synthesized background soundscape.</p>
+          </div>
+          <select
+            className="text-input"
+            aria-label="Ambient soundscape"
+            style={{ width: 170 }}
+            value={settings.ambientSound}
+            onChange={(e) => void update({ ambientSound: e.target.value as AmbientSound })}
+          >
+            {AMBIENT_SOUNDS.map((sound) => (
+              <option key={sound} value={sound}>
+                {AMBIENT_SOUND_LABELS[sound]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Mute ambient sound</strong>
+            <p className="muted">Quickly silence ambient audio without clearing your soundscape.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.ambientMuted}
+              onChange={(e) => void update({ ambientMuted: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Ambient Volume ({settings.ambientVolume}%)</strong>
+            <p className="muted">Independent volume level for procedural soundscapes.</p>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            aria-label="Ambient Volume"
+            value={settings.ambientVolume}
+            onChange={(e) => void update({ ambientVolume: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Sleep / Stop timer</strong>
+            <p className="muted">Automatically fade out ambient audio after a set duration or follow the Focus timer.</p>
+          </div>
+          <select
+            className="text-input"
+            aria-label="Sleep or stop timer"
+            style={{ width: 170 }}
+            value={settings.ambientSleepTimer}
+            onChange={(e) => void update({ ambientSleepTimer: e.target.value as AmbientSleepTimer })}
+          >
+            {AMBIENT_SLEEP_TIMERS.map((timer) => (
+              <option key={timer} value={timer}>
+                {SLEEP_TIMER_LABELS[timer]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Auto-fade during idle or pause</strong>
+            <p className="muted">Gently fade out ambient audio when tracking is paused or you step away.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.ambientAutoFadeIdle}
+              onChange={(e) => void update({ ambientAutoFadeIdle: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Auto-fade when system media plays</strong>
+            <p className="muted">Gently fade out ambient audio while music or video plays on Windows.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.ambientAutoFadeMedia}
+              onChange={(e) => void update({ ambientAutoFadeMedia: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Chime Volume ({settings.chimeVolume}%)</strong>
+            <p className="muted">Independent volume level for gentle Pomodoro and Todo chimes.</p>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            aria-label="Chime Volume"
+            value={settings.chimeVolume}
+            onChange={(e) => void update({ chimeVolume: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="chip-group">
+          <span className="group-label">Chime style</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+            {CHIME_STYLES.map((style) => {
+              const selected = settings.chimeStyle === style;
+              return (
+                <div
+                  key={style}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className={`pill-btn ${selected ? 'active' : ''}`}
+                    style={{ flex: 1, textAlign: 'left' }}
+                    aria-pressed={selected}
+                    onClick={() => void update({ chimeStyle: style as ChimeStyle })}
+                  >
+                    {CHIME_STYLE_LABELS[style]}
+                  </button>
+                  <button
+                    type="button"
+                    className="pill-btn small"
+                    disabled={style === 'silent' || settings.chimeVolume <= 0}
+                    onClick={() => previewChime(style, settings.chimeVolume)}
+                    aria-label={`Preview ${CHIME_STYLE_LABELS[style]} chime`}
+                  >
+                    Preview
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Pomodoro chimes</strong>
+            <p className="muted">Play gentle cues on focus start, break start, and session complete.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.chimePomodoroEnabled}
+              onChange={(e) => void update({ chimePomodoroEnabled: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Todo reminder chimes</strong>
+            <p className="muted">Play a gentle cue when a scheduled todo reminder appears.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.chimeTodoEnabled}
+              onChange={(e) => void update({ chimeTodoEnabled: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+      </section>
+
+      <section className="card" id="settings-wellness" hidden={activeTab !== 'wellness'}>
+        <h2>Wellness &amp; Break Reminders</h2>
+        <p className="muted" style={{ marginTop: -4 }}>
+          Tracked locally in SQLite on this device — zero external sync.
+        </p>
+
+        <div className="row" style={{ alignItems: 'center' }}>
+          <WellnessGoalRing
+            stats={wellnessStats}
+            breaksGoal={settings.dailyBreaksGoal}
+            hydrationGoal={settings.dailyHydrationGoal}
+            size={62}
+          />
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={() => void window.deskSprout.wellness.logBreak().then(setWellnessStats)}
+            >
+              +1 Break
+            </button>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={() => void window.deskSprout.wellness.logHydration().then(setWellnessStats)}
+            >
+              +1 Water
+            </button>
+          </div>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Daily breaks goal</strong>
+            <p className="muted">Target breaks to take each day.</p>
+          </div>
+          <input
+            type="number"
+            className="text-input"
+            aria-label="Daily breaks goal"
+            style={{ width: 80 }}
+            min={1}
+            max={30}
+            value={settings.dailyBreaksGoal}
+            onChange={(e) => void update({ dailyBreaksGoal: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Daily hydration goal (glasses)</strong>
+            <p className="muted">Target glasses of water each day.</p>
+          </div>
+          <input
+            type="number"
+            className="text-input"
+            aria-label="Daily hydration goal"
+            style={{ width: 80 }}
+            min={1}
+            max={30}
+            value={settings.dailyHydrationGoal}
+            onChange={(e) => void update({ dailyHydrationGoal: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Breathing companion</strong>
+            <p className="muted">Animated SVG ring shown inside break bubbles.</p>
+          </div>
+          <select
+            className="text-input"
+            aria-label="Breathing companion pattern"
+            style={{ width: 175 }}
+            value={settings.breathingPattern}
+            onChange={(e) => void update({ breathingPattern: e.target.value as BreathingPattern })}
+          >
+            {BREATHING_PATTERNS.map((pattern) => (
+              <option key={pattern} value={pattern}>
+                {pattern === 'box'
+                  ? 'Box Breathing (4-4-4-4)'
+                  : pattern === '4-7-8'
+                    ? '4-7-8 Breathing'
+                    : 'Off'}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="chip-group">
+          <span className="group-label">Reminder presets</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 6 }}>
+            {(WELLNESS_PRESET_KEYS as readonly WellnessPresetKey[]).map((key) => {
+              const preset = settings.wellnessPresets?.[key] ?? DEFAULT_WELLNESS_PRESETS[key];
+              const meta: Record<WellnessPresetKey, { title: string; desc: string }> = {
+                eyeRest: { title: '20-20-20 Eye Rest', desc: 'Look 20 ft away for 20s to relax eyes.' },
+                hydration: { title: 'Hydration', desc: 'Gentle sip-of-water reminder.' },
+                posture: { title: 'Posture', desc: 'Unclench shoulders and sit tall.' },
+                deskStretch: { title: 'Desk Stretch', desc: 'Illustrated neck, shoulder & wrist stretches.' },
+              };
+              return (
+                <div key={key} className="row" style={{ padding: '6px 0' }}>
+                  <div>
+                    <strong>{meta[key].title}</strong>
+                    <p className="muted">{meta[key].desc}</p>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <input
+                      type="number"
+                      className="text-input"
+                      aria-label={`${meta[key].title} interval minutes`}
+                      style={{ width: 72 }}
+                      min={5}
+                      max={240}
+                      value={preset.intervalMinutes}
+                      onChange={(e) =>
+                        void update({
+                          wellnessPresets: {
+                            ...settings.wellnessPresets,
+                            [key]: { ...preset, intervalMinutes: Number(e.target.value) },
+                          },
+                        })
+                      }
+                    />
+                    <span className="muted" style={{ fontSize: 12 }}>min</span>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        checked={preset.enabled}
+                        onChange={(e) =>
+                          void update({
+                            wellnessPresets: {
+                              ...settings.wellnessPresets,
+                              [key]: { ...preset, enabled: e.target.checked },
+                            },
+                          })
+                        }
+                      />
+                      <span className="slider" />
+                    </label>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
       <section className="card" id="settings-general" hidden={activeTab !== 'general'}>
         <h2>{t('ui.startupHotkeys')}</h2>
         <div className="row">
@@ -1473,7 +2444,7 @@ export const SettingsApp: React.FC = () => {
           <div>
             <strong>Enable global hotkeys</strong>
             <p className="muted">
-              <code>Alt+Space</code> {t('ui.hotkeysDescription').split(' • ')[0]} &bull; <code>Alt+P</code> {t('ui.hotkeysDescription').split(' • ')[1]}.
+              Register customizable desktop shortcuts for DeskSprout actions.
             </p>
           </div>
           <label className="switch">
@@ -1485,6 +2456,29 @@ export const SettingsApp: React.FC = () => {
             <span className="slider" />
           </label>
         </div>
+        <div className="row">
+          <div>
+            <strong>Right-click pet context menu</strong>
+            <p className="muted">
+              Show quick actions (Quick Todo, Focus Timer, Switch Pet, Mute, Hide, Settings) when right-clicking the pet.
+            </p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.petContextMenuEnabled}
+              onChange={(e) => void update({ petContextMenuEnabled: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+        <HotkeysPanel
+          hotkeysEnabled={settings.hotkeysEnabled}
+          hotkeys={settings.hotkeys}
+          onUpdateHotkeys={async (next) => {
+            await update({ hotkeys: next });
+          }}
+        />
       </section>
 
       <section className="card" id="settings-privacy" hidden={activeTab !== 'privacy'}>
@@ -1541,78 +2535,14 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       <section className="card" id="settings-rules" hidden={activeTab !== 'rules'}>
-        <h2>Custom Reaction Rules</h2>
-        <p className="muted section-desc">{t('ui.rulesDescription')}</p>
-        <form className="rule-form" onSubmit={(e) => void handleAddRule(e)}>
-          <input
-            type="text"
-            className="text-input"
-            placeholder={t('ui.ruleIdPlaceholder')}
-            value={ruleId}
-            onChange={(e) => setRuleId(e.target.value)}
-          />
-          <select
-            className="text-input"
-            value={ruleCategory}
-            onChange={(e) => setRuleCategory(e.target.value as RuleCategory)}
-          >
-            {RULE_CATEGORIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-          <input
-            type="number"
-            className="number-input"
-            min={1}
-            max={240}
-            value={ruleMinutes}
-            onChange={(e) => setRuleMinutes(Number(e.target.value))}
-            title={t('ui.minutes')}
-          />
-          <select
-            className="text-input"
-            value={ruleAnimation}
-            onChange={(e) => setRuleAnimation(e.target.value as AnimationState)}
-          >
-            {ANIMATION_STATES.map((a) => (
-              <option key={a} value={a}>{a}</option>
-            ))}
-          </select>
-          <input
-            type="number"
-            className="number-input"
-            min={0}
-            max={720}
-            value={ruleCooldown}
-            onChange={(e) => setRuleCooldown(Number(e.target.value))}
-            title={t('ui.cooldownMinutes')}
-          />
-          <input
-            type="text"
-            className="text-input rule-say-input"
-            placeholder={t('ui.reminderMessagePlaceholder')}
-            value={ruleSay}
-            maxLength={160}
-            onChange={(e) => setRuleSay(e.target.value)}
-          />
-          <button type="submit" className="pill-btn small">{t('ui.addRule')}</button>
-        </form>
-        {ruleStatus && <p className="muted" style={{ marginTop: 6 }}>{ruleStatus}</p>}
-        <div className="chips" style={{ marginTop: 8 }}>
-          {rules.map((r) => (
-            <span key={r.id} className="chip">
-              {r.id}: {r.when.category} {r.when.minutes}m &rarr; &ldquo;{r.then.say}&rdquo;
-              <button
-                type="button"
-                className="chip-remove"
-                aria-label={t('ui.removeRule', { id: r.id })}
-                onClick={() => void handleDeleteRule(r.id)}
-              >
-                &times;
-              </button>
-            </span>
-          ))}
-        </div>
+        <RulesPanel
+          rules={rules}
+          onSaveRules={async (nextRules) => {
+            const res = await window.deskSprout.rules.save(nextRules);
+            if (res.ok && res.rules) setRules(res.rules);
+            return res;
+          }}
+        />
       </section>
 
       <section className="card" id="settings-exclusions" hidden={activeTab !== 'privacy'}>
@@ -1737,29 +2667,41 @@ export const SettingsApp: React.FC = () => {
           />
         </div>
         <div className="summary-legend" style={{ marginTop: 8 }}>
-          <span><i className="dot coding" /> {t('ui.coding')}</span>
-          <span><i className="dot general" /> {t('ui.general')}</span>
-          <span><i className="dot idle" /> {t('ui.idle')}</span>
+          {ACTIVITY_CATEGORIES.map((category) => (
+            <span key={category}>
+              <i className={`dot ${category}`} /> {CATEGORY_LABELS[category]}
+            </span>
+          ))}
         </div>
         {summaries.length === 0 ? (
           <p className="empty-state">{t('ui.noActivityData')}</p>
         ) : (
           <div className="summary-list">
             {summaries.map((row) => {
-              const total = row.coding + row.general + row.idle;
+              const total = ACTIVITY_CATEGORIES.reduce((sum, cat) => sum + (row[cat] ?? 0), 0);
               const focusProgress = Math.min(100, (row.focusSeconds / (settings.dailyFocusGoalMinutes * 60)) * 100);
+              const breakdown = ACTIVITY_CATEGORIES
+                .filter((cat) => (row[cat] ?? 0) > 0)
+                .map((cat) => `${CATEGORY_LABELS[cat]}: ${formatDuration(row[cat])}`)
+                .join(' · ');
               const tooltip = `${formatDayLabel(row.day, locale)} · ${t('ui.focusGoalTooltip', {
                 focus: formatDuration(row.focusSeconds),
                 goal: settings.dailyFocusGoalMinutes,
                 sessions: row.completedSessions,
-              })} · ${t('ui.activityTooltip', { duration: formatDuration(total) })}`;
+              })} · ${t('ui.activityTooltip', { duration: formatDuration(total) })}${breakdown ? ` (${breakdown})` : ''}`;
               return (
                 <div key={row.day} className="summary-row" title={tooltip}>
                   <span className="summary-day">{formatDayLabel(row.day, locale)}</span>
                   <div className="bar-track">
-                    {row.coding > 0 && <div className="bar-seg coding" style={{ width: `${(row.coding / maxTotalSeconds) * 100}%` }} />}
-                    {row.general > 0 && <div className="bar-seg general" style={{ width: `${(row.general / maxTotalSeconds) * 100}%` }} />}
-                    {row.idle > 0 && <div className="bar-seg idle" style={{ width: `${(row.idle / maxTotalSeconds) * 100}%` }} />}
+                    {ACTIVITY_CATEGORIES.map((cat) =>
+                      row[cat] > 0 ? (
+                        <div
+                          key={cat}
+                          className={`bar-seg ${cat}`}
+                          style={{ width: `${(row[cat] / maxTotalSeconds) * 100}%` }}
+                        />
+                      ) : null
+                    )}
                   </div>
                   <span className="summary-total">{formatDuration(total)}</span>
                   <div
@@ -1781,6 +2723,12 @@ export const SettingsApp: React.FC = () => {
             })}
           </div>
         )}
+        <CategoriesPanel
+          reactionCategories={settings.reactionCategories}
+          onUpdateReactionCategories={async (next) => {
+            await update({ reactionCategories: next });
+          }}
+        />
       </section>
 
       <section className="card" id="settings-updates" hidden={activeTab !== 'general'}>
@@ -1789,7 +2737,7 @@ export const SettingsApp: React.FC = () => {
           <div>
             <strong>{t('ui.autoUpdates')}</strong>
             <p className="muted">
-              {t('ui.currentVersion', { version: updater?.currentVersion ?? '1.1.0' })}{' '}
+              {t('ui.currentVersion', { version: updater?.currentVersion ?? '1.2.1' })}{' '}
               {updater?.status === 'dev'
                 ? t('ui.disabledDevMode')
                 : updater?.status === 'downloaded'

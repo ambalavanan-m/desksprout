@@ -1,12 +1,15 @@
 import { ipcMain } from 'electron';
 import {
+  AnimationState,
   AppSettings,
+  CategoryOverrides,
   COMMUNITY_LINKS,
   Contributor,
   DailySummaryEntry,
   DisplayOption,
   ExternalLinkKey,
   FileSearchResult,
+  HotkeyStatus,
   MediaCommand,
   MediaState,
   PetState,
@@ -18,7 +21,9 @@ import {
   TodoPriority,
   TodoRecurrence,
   TodoSnooze,
+  UncategorizedCountEntry,
   UpdaterState,
+  WellnessDailyStats,
 } from '../shared/types';
 import { sanitizeSettingsPatch } from '../shared/validation';
 
@@ -28,20 +33,46 @@ export interface IpcHandlersDeps {
   updateSettings: (patch: Partial<AppSettings>) => AppSettings;
   getPetState: () => PetState;
   setIgnoreMouseEvents: (ignore: boolean) => void;
+  setPetDragging: (dragging: boolean) => void;
   movePetBy: (dx: number, dy: number) => void;
   savePetPosition: (x: number, y: number) => void;
+  resetPetPosition: (displayId: string) => void;
   setConsent: (accepted: boolean) => PetState;
   showPet: () => void;
   hidePet: () => void;
-  importCustomPet: () => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
+  importCustomPet: (mode: 'file' | 'folder') => Promise<{
+    ok: boolean;
+    dataUrl?: string;
+    dataUrls?: Partial<Record<AnimationState, string>>;
+    error?: string;
+  }>;
   clearCustomPet: () => void;
   triggerWalkPreview: () => void;
+  showPetContextMenu: () => void;
+  getHotkeyStatus: () => HotkeyStatus;
   listTodos: () => TodoItem[];
-  addTodo: (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => TodoItem;
+  addTodo: (
+    text: string,
+    dueAt: number | null,
+    recurrence: TodoRecurrence,
+    priority: TodoPriority,
+    tag?: string,
+    parentId?: number | null
+  ) => TodoItem;
   toggleTodo: (id: number) => TodoItem | null;
   deleteTodo: (id: number) => boolean;
-  updateTodo: (id: number, text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => TodoItem | null;
+  updateTodo: (
+    id: number,
+    text: string,
+    dueAt: number | null,
+    recurrence: TodoRecurrence,
+    priority: TodoPriority,
+    tag?: string
+  ) => TodoItem | null;
   snoozeTodo: (id: number, duration: TodoSnooze) => boolean;
+  clearCompletedTodos: () => number;
+  reorderTodos: (orderedIds: number[]) => void;
+  getTodoStreak: () => number;
   setIslandIgnoreMouseEvents: (ignore: boolean) => void;
   setIslandExpanded: (expanded: boolean) => void;
   searchFiles: (term: string) => Promise<FileSearchResult[]>;
@@ -57,8 +88,13 @@ export interface IpcHandlersDeps {
   resetPomodoro: (mode?: 'focus' | 'break' | 'longBreak') => PomodoroState;
   listRules: () => ReactionRule[];
   saveRules: (rules: unknown) => { ok: boolean; errors?: string[]; rules?: ReactionRule[] };
+  previewRule: (rule: unknown) => boolean;
+  exportRulesJson: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+  importRulesJson: () => Promise<{ ok: boolean; rules?: ReactionRule[]; errors?: string[]; canceled?: boolean }>;
   exportDataJson: () => Promise<{ ok: boolean; path?: string }>;
   clearHistory: () => boolean;
+  exportAppearancePack: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+  importAppearancePack: () => Promise<{ ok: boolean; error?: string }>;
   getEffectiveTheme: () => Exclude<ThemeId, 'system'>;
   getMediaState: () => MediaState;
   controlMedia: (command: MediaCommand) => Promise<void>;
@@ -68,8 +104,17 @@ export interface IpcHandlersDeps {
   openSettings: () => void;
   togglePause: () => boolean;
   getRecentSummary: (days: number) => DailySummaryEntry[];
+  getCategoryOverrides: () => CategoryOverrides;
+  saveCategoryOverrides: (overrides: unknown) => CategoryOverrides;
+  getQuickClassify: (limit: number) => UncategorizedCountEntry[];
+  dismissUncategorized: (processName: string) => boolean;
   getDefaultExclusions: () => string[];
   getResourceDiagnostics: () => ResourceDiagnostics;
+  getWellnessToday: () => WellnessDailyStats;
+  logWellnessBreak: () => WellnessDailyStats;
+  logWellnessHydration: () => WellnessDailyStats;
+  snoozeBreak: (ruleId: string | null) => void;
+  skipBreak: () => void;
   getContributors: () => Contributor[];
   openExternalLink: (key: ExternalLinkKey) => void;
 }
@@ -80,6 +125,12 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   ipcMain.on('pet:setIgnoreMouseEvents', (_event, ignore: unknown) => {
     if (typeof ignore === 'boolean') {
       deps.setIgnoreMouseEvents(ignore);
+    }
+  });
+
+  ipcMain.on('pet:setDragging', (_event, dragging: unknown) => {
+    if (typeof dragging === 'boolean') {
+      deps.setPetDragging(dragging);
     }
   });
 
@@ -111,6 +162,16 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
     }
   });
 
+  ipcMain.handle('pet:resetPosition', (_event, displayId: unknown) => {
+    if (
+      typeof displayId !== 'string' ||
+      (displayId !== 'primary' && !/^-?\d+$/.test(displayId))
+    ) {
+      throw new Error('A valid display ID is required to reset pet position.');
+    }
+    deps.resetPetPosition(displayId);
+  });
+
   ipcMain.handle('pet:getState', () => deps.getPetState());
 
   ipcMain.handle('pet:setConsent', (_event, accepted: unknown) => {
@@ -125,8 +186,8 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
     deps.hidePet();
   });
 
-  ipcMain.handle('pet:importCustomPet', () => {
-    return deps.importCustomPet();
+  ipcMain.handle('pet:importCustomPet', (_event, mode: unknown) => {
+    return deps.importCustomPet(mode === 'folder' ? 'folder' : 'file');
   });
 
   ipcMain.handle('pet:clearCustomPet', () => {
@@ -136,6 +197,12 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   ipcMain.handle('pet:triggerWalkPreview', () => {
     deps.triggerWalkPreview();
   });
+
+  ipcMain.on('pet:showContextMenu', () => {
+    deps.showPetContextMenu();
+  });
+
+  ipcMain.handle('hotkeys:getStatus', () => deps.getHotkeyStatus());
 
   ipcMain.handle('todos:list', () => deps.listTodos());
 
@@ -148,8 +215,12 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
         done: false,
         remindedAt: null,
         createdAt: Date.now(),
+        completedAt: null,
         recurrence: 'none',
         priority: 'normal',
+        tag: '',
+        parentId: null,
+        sortOrder: 0,
       };
     }
     const text = typeof (payload as { text?: unknown }).text === 'string'
@@ -163,7 +234,12 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
         ? recurrenceRaw
         : 'none';
     const priority: TodoPriority = (payload as { priority?: unknown }).priority === 'high' ? 'high' : 'normal';
-    return deps.addTodo(text, dueAt, recurrence, priority);
+    const tag = typeof (payload as { tag?: unknown }).tag === 'string'
+      ? (payload as { tag: string }).tag
+      : '';
+    const parentIdRaw = (payload as { parentId?: unknown }).parentId;
+    const parentId = typeof parentIdRaw === 'number' && Number.isFinite(parentIdRaw) ? parentIdRaw : null;
+    return deps.addTodo(text, dueAt, recurrence, priority, tag, parentId);
   });
 
   ipcMain.handle('todos:toggle', (_event, id: unknown) => {
@@ -184,6 +260,7 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
       dueAt?: unknown;
       recurrence?: unknown;
       priority?: unknown;
+      tag?: unknown;
     };
     if (typeof data.id !== 'number' || !Number.isFinite(data.id) || typeof data.text !== 'string') return null;
     const dueAt = typeof data.dueAt === 'number' && Number.isFinite(data.dueAt) ? data.dueAt : null;
@@ -192,7 +269,8 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
         ? data.recurrence
         : 'none';
     const priority: TodoPriority = data.priority === 'high' ? 'high' : 'normal';
-    return deps.updateTodo(data.id, data.text, dueAt, recurrence, priority);
+    const tag = typeof data.tag === 'string' ? data.tag : undefined;
+    return deps.updateTodo(data.id, data.text, dueAt, recurrence, priority, tag);
   });
 
   ipcMain.handle('todos:snooze', (_event, payload: unknown) => {
@@ -207,6 +285,16 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
     }
     return deps.snoozeTodo(data.id, data.duration);
   });
+
+  ipcMain.handle('todos:clearCompleted', () => deps.clearCompletedTodos());
+
+  ipcMain.handle('todos:reorder', (_event, orderedIds: unknown) => {
+    if (!Array.isArray(orderedIds)) return;
+    const ids = orderedIds.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    deps.reorderTodos(ids);
+  });
+
+  ipcMain.handle('todos:getStreak', () => deps.getTodoStreak());
 
   ipcMain.on('island:setIgnoreMouseEvents', (_event, ignore: unknown) => {
     if (typeof ignore === 'boolean') {
@@ -260,9 +348,14 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
 
   ipcMain.handle('rules:list', () => deps.listRules());
   ipcMain.handle('rules:save', (_event, rules: unknown) => deps.saveRules(rules));
+  ipcMain.handle('rules:preview', (_event, rule: unknown) => deps.previewRule(rule));
+  ipcMain.handle('rules:exportJson', () => deps.exportRulesJson());
+  ipcMain.handle('rules:importJson', () => deps.importRulesJson());
 
   ipcMain.handle('data:exportJson', () => deps.exportDataJson());
   ipcMain.handle('data:clearHistory', () => deps.clearHistory());
+  ipcMain.handle('appearancePack:export', () => deps.exportAppearancePack());
+  ipcMain.handle('appearancePack:import', () => deps.importAppearancePack());
 
   ipcMain.handle('theme:getEffective', () => deps.getEffectiveTheme());
 
@@ -304,11 +397,37 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
     return deps.getRecentSummary(parsed);
   });
 
+  ipcMain.handle('categories:getOverrides', () => deps.getCategoryOverrides());
+
+  ipcMain.handle('categories:saveOverrides', (_event, overrides: unknown) => {
+    return deps.saveCategoryOverrides(overrides);
+  });
+
+  ipcMain.handle('categories:getQuickClassify', (_event, limit: unknown) => {
+    const parsed = typeof limit === 'number' && Number.isFinite(limit) ? limit : 15;
+    return deps.getQuickClassify(parsed);
+  });
+
+  ipcMain.handle('categories:dismissUncategorized', (_event, processName: unknown) => {
+    if (typeof processName !== 'string') return false;
+    return deps.dismissUncategorized(processName);
+  });
+
   ipcMain.handle('exclusions:getDefaults', () => {
     return deps.getDefaultExclusions();
   });
 
   ipcMain.handle('diagnostics:getResources', () => deps.getResourceDiagnostics());
+
+  ipcMain.handle('wellness:getToday', () => deps.getWellnessToday());
+  ipcMain.handle('wellness:logBreak', () => deps.logWellnessBreak());
+  ipcMain.handle('wellness:logHydration', () => deps.logWellnessHydration());
+  ipcMain.handle('wellness:snoozeBreak', (_event, ruleId: unknown) => {
+    deps.snoozeBreak(typeof ruleId === 'string' && ruleId.length > 0 ? ruleId : null);
+  });
+  ipcMain.handle('wellness:skipBreak', () => {
+    deps.skipBreak();
+  });
 
   ipcMain.handle('contributors:get', () => {
     return deps.getContributors();

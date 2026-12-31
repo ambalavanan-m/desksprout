@@ -29,13 +29,53 @@ export const ANIMATION_STATES = [
 
 export type AnimationState = (typeof ANIMATION_STATES)[number];
 
-export const ACTIVITY_CATEGORIES = ['coding', 'general', 'idle'] as const;
+export const ACTIVITY_CATEGORIES = [
+  'coding',
+  'design',
+  'writing',
+  'communication',
+  'media',
+  'research',
+  'general',
+  'idle',
+] as const;
 
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
 
-export const RULE_CATEGORIES = ['coding', 'general', 'idle', 'any'] as const;
+export const RULE_CATEGORIES = [
+  'coding',
+  'design',
+  'writing',
+  'communication',
+  'media',
+  'research',
+  'general',
+  'idle',
+  'any',
+] as const;
 
 export type RuleCategory = (typeof RULE_CATEGORIES)[number];
+
+export type ReactionCategoryFilters = Record<ActivityCategory, boolean>;
+
+export const DEFAULT_REACTION_CATEGORY_FILTERS: ReactionCategoryFilters = {
+  coding: true,
+  design: true,
+  writing: true,
+  communication: true,
+  media: true,
+  research: true,
+  general: true,
+  idle: true,
+};
+
+export type CategoryOverrides = Record<string, ActivityCategory>;
+
+export interface UncategorizedCountEntry {
+  processName: string;
+  count: number;
+  lastSeenAt: number;
+}
 
 export const PET_IDS = [
   'sprout',
@@ -69,6 +109,69 @@ export const COZY_ACCESSORIES = [
 ] as const;
 export type CozyAccessory = (typeof COZY_ACCESSORIES)[number];
 
+export const AMBIENT_SOUNDS = [
+  'off',
+  'soft-rain',
+  'brown-noise',
+  'pink-noise',
+  'gentle-wind',
+  'cafe-hum',
+] as const;
+
+export type AmbientSound = (typeof AMBIENT_SOUNDS)[number];
+
+export const CHIME_STYLES = ['bell', 'marimba', 'soft-pop', 'silent'] as const;
+
+export type ChimeStyle = (typeof CHIME_STYLES)[number];
+
+export const CHIME_EVENTS = [
+  'pomodoro-start',
+  'pomodoro-break',
+  'pomodoro-complete',
+  'todo-reminder',
+] as const;
+
+export type ChimeEvent = (typeof CHIME_EVENTS)[number];
+
+export const AMBIENT_SLEEP_TIMERS = ['off', '15m', '30m', '60m', 'follow-focus'] as const;
+
+export type AmbientSleepTimer = (typeof AMBIENT_SLEEP_TIMERS)[number];
+
+export const BREATHING_PATTERNS = ['box', '4-7-8', 'off'] as const;
+
+export type BreathingPattern = (typeof BREATHING_PATTERNS)[number];
+
+export const WELLNESS_PRESET_KEYS = [
+  'eyeRest',
+  'hydration',
+  'posture',
+  'deskStretch',
+] as const;
+
+export type WellnessPresetKey = (typeof WELLNESS_PRESET_KEYS)[number];
+
+export interface WellnessPresetConfig {
+  enabled: boolean;
+  intervalMinutes: number;
+}
+
+export type WellnessPresets = Record<WellnessPresetKey, WellnessPresetConfig>;
+
+export const DEFAULT_WELLNESS_PRESETS: WellnessPresets = {
+  eyeRest: { enabled: true, intervalMinutes: 20 },
+  hydration: { enabled: true, intervalMinutes: 60 },
+  posture: { enabled: true, intervalMinutes: 45 },
+  deskStretch: { enabled: true, intervalMinutes: 50 },
+};
+
+export interface WellnessDailyStats {
+  day: string;
+  breaksTaken: number;
+  hydrationGlasses: number;
+}
+
+export type BreakReminderKind = 'stretch' | 'eye-rest' | 'hydration' | 'posture' | 'pomodoro-break';
+
 export const SEASONAL_MOODS = [
   'off',
   'rainy-window',
@@ -82,12 +185,26 @@ export const SEASONAL_MOODS = [
 ] as const;
 export type SeasonalMood = (typeof SEASONAL_MOODS)[number];
 
+export const AVATAR_HAIR_STYLES = ['short', 'quiff', 'curly', 'long', 'bob', 'bun', 'ponytail', 'buzz', 'braids', 'afro'] as const;
+export const AVATAR_EYE_SHAPES = ['round', 'almond', 'wide'] as const;
+export const AVATAR_FACIAL_HAIR = ['none', 'stubble', 'beard', 'mustache'] as const;
+export const AVATAR_OUTFIT_STYLES = ['tee', 'hoodie', 'sweater', 'blazer'] as const;
+export const AVATAR_GLASSES_FRAMES = ['round', 'square', 'aviator'] as const;
+
 export interface AvatarConfig {
   skinTone: string;
-  hairStyle: 'short' | 'quiff' | 'curly' | 'long' | 'bob' | 'bun';
+  hairStyle: (typeof AVATAR_HAIR_STYLES)[number];
   hairColor: string;
   outfitColor: string;
   accessory: 'none' | 'glasses' | 'headphones';
+  eyeShape: (typeof AVATAR_EYE_SHAPES)[number];
+  eyeColor: string;
+  facialHair: (typeof AVATAR_FACIAL_HAIR)[number];
+  outfitStyle: (typeof AVATAR_OUTFIT_STYLES)[number];
+  glassesFrame: (typeof AVATAR_GLASSES_FRAMES)[number];
+  blushIntensity: number;
+  freckles: boolean;
+  mole: boolean;
 }
 
 export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
@@ -96,11 +213,42 @@ export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   hairColor: '#2c1e16',
   outfitColor: '#10b981',
   accessory: 'none',
+  eyeShape: 'round',
+  eyeColor: '#1e293b',
+  facialHair: 'none',
+  outfitStyle: 'tee',
+  glassesFrame: 'round',
+  blushIntensity: 0.35,
+  freckles: false,
+  mole: false,
 };
 
-export const STICKER_PACKS = ['botanical', 'cozy', 'sparkle', 'none'] as const;
+export const AVATAR_PRESET_SLOTS = 6;
+
+export const STICKER_PACKS = [
+  'botanical',
+  'cozy',
+  'sparkle',
+  'retro-pixel',
+  'weather',
+  'minimal-mono',
+  'none',
+] as const;
 
 export type StickerPack = (typeof STICKER_PACKS)[number];
+
+export const STICKER_POSITIONS = ['top-right', 'top-left', 'floating-above'] as const;
+export type StickerPosition = (typeof STICKER_POSITIONS)[number];
+
+export interface AppearancePack {
+  formatVersion: 1;
+  name: string;
+  theme: ThemeId;
+  customAccentColor: string | null;
+  stickerPack: StickerPack;
+  stickerPosition: StickerPosition;
+  stickerSize: number;
+}
 
 export const THEME_IDS = [
   'system',
@@ -117,7 +265,7 @@ export const SETTINGS_DENSITIES = ['comfortable', 'compact'] as const;
 
 export type SettingsDensity = (typeof SETTINGS_DENSITIES)[number];
 
-export const SUPPORTED_LOCALES = ['en', 'hi', 'gu'] as const;
+export const SUPPORTED_LOCALES = ['system', 'en', 'hi', 'gu', 'es', 'fr', 'ja'] as const;
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 
@@ -135,19 +283,35 @@ export type IslandCompactMode = (typeof ISLAND_COMPACT_MODES)[number];
 
 export type WalkPhase = 'none' | 'in' | 'stay' | 'out';
 
+export const RULE_TRIGGERS = ['duration', 'return-from-idle', 'category-change'] as const;
+
+export type RuleTrigger = (typeof RULE_TRIGGERS)[number];
+
+export interface RuleHoursWindow {
+  start: string;
+  end: string;
+}
+
 export interface RuleCondition {
   category: RuleCategory;
   minutes: number;
   onChange?: boolean;
+  trigger?: RuleTrigger;
+  days?: number[];
+  hours?: RuleHoursWindow;
+  duringFocus?: boolean;
 }
 
 export interface RuleAction {
   animation: AnimationState;
-  say: string;
+  say?: string | string[];
+  sayKey?: string;
 }
 
 export interface ReactionRule {
   id: string;
+  enabled?: boolean;
+  priority?: number;
   when: RuleCondition;
   then: RuleAction;
   cooldownMinutes: number;
@@ -156,7 +320,8 @@ export interface ReactionRule {
 export interface TriggeredReaction {
   ruleId: string;
   animation: AnimationState;
-  say: string;
+  say?: string;
+  sayKey?: string;
   triggeredAt: number;
 }
 
@@ -172,6 +337,11 @@ export interface ActivityObservation {
 export interface DailySummaryEntry {
   day: string;
   coding: number;
+  design: number;
+  writing: number;
+  communication: number;
+  media: number;
+  research: number;
   general: number;
   idle: number;
   focusSeconds: number;
@@ -185,6 +355,10 @@ export interface Contributor {
   url?: string;
 }
 
+export const DEFAULT_TODO_TAGS = ['work', 'personal', 'focus'] as const;
+
+export type TodoSortMode = 'due' | 'priority' | 'created' | 'manual';
+
 export interface TodoItem {
   id: number;
   text: string;
@@ -192,8 +366,12 @@ export interface TodoItem {
   done: boolean;
   remindedAt: number | null;
   createdAt: number;
+  completedAt: number | null;
   recurrence: TodoRecurrence;
   priority: TodoPriority;
+  tag: string;
+  parentId: number | null;
+  sortOrder: number;
 }
 
 export type TodoRecurrence = 'none' | 'daily' | 'weekdays' | 'weekly';
@@ -250,11 +428,47 @@ export interface PetPosition {
   y: number | null;
 }
 
+export interface PetRoamingBounds {
+  left: number;
+  right: number;
+}
+
 export interface DisplayOption {
   id: string;
   label: string;
   isPrimary: boolean;
   scaleFactor: number;
+}
+
+export const HOTKEY_ACTIONS = [
+  'openIsland',
+  'togglePet',
+  'toggleGhostMode',
+  'toggleMute',
+  'toggleFocusTimer',
+  'quickAddTodo',
+  'triggerPetWave',
+  'openSettings',
+] as const;
+
+export type HotkeyAction = (typeof HOTKEY_ACTIONS)[number];
+
+export type HotkeyBindings = Record<HotkeyAction, string>;
+
+export const DEFAULT_HOTKEY_BINDINGS: HotkeyBindings = {
+  openIsland: 'Alt+Space',
+  togglePet: 'Alt+P',
+  toggleGhostMode: 'Alt+G',
+  toggleMute: 'Alt+M',
+  toggleFocusTimer: 'Alt+F',
+  quickAddTodo: 'Alt+T',
+  triggerPetWave: 'Alt+W',
+  openSettings: 'Alt+,',
+};
+
+export interface HotkeyStatus {
+  enabled: boolean;
+  errors: Partial<Record<HotkeyAction, string>>;
 }
 
 export interface ResourceDiagnostics {
@@ -270,17 +484,29 @@ export interface AppSettings {
   consentPromptDismissed: boolean;
   muted: boolean;
   petScale: number;
+  petOpacity: number;
+  petHoverOpacity: number;
   petPosition: PetPosition;
   petDisplayId: string;
+  petPositionLocked: boolean;
+  petGhostMode: boolean;
+  petSnapToEdge: boolean;
+  hideOnFullscreen: boolean;
+  idleRoamingEnabled: boolean;
+  idleRoamingSpeed: number;
+  idleRoamingBounds: PetRoamingBounds;
   idleThresholdSeconds: number;
   adaptivePollingIntervalSeconds: number;
   longSessionMinutes: number;
   breakReminderMinutes: number;
   excludedApps: string[];
+  reactionCategories: ReactionCategoryFilters;
   locale: Locale;
   hideUntilReminder: boolean;
   selectedPet: PetId;
   stickerPack: StickerPack;
+  stickerPosition: StickerPosition;
+  stickerSize: number;
   islandEnabled: boolean;
   islandPosition: IslandPosition;
   islandDisplayId: string;
@@ -294,21 +520,39 @@ export interface AppSettings {
   fileSearchMaxDepth: number;
   autoUpdateEnabled: boolean;
   theme: ThemeId;
+  customAccentColor: string | null;
   glassyUi: boolean;
   settingsDensity: SettingsDensity;
   launchAtStartup: boolean;
   hotkeysEnabled: boolean;
+  hotkeys: HotkeyBindings;
+  petContextMenuEnabled: boolean;
   focusMinutes: number;
   focusBreakMinutes: number;
   longBreakMinutes: number;
   autoStartNextPhase: boolean;
   dailyFocusGoalMinutes: number;
   avatarConfig: AvatarConfig;
+  avatarPresets: Array<AvatarConfig | null>;
   cozyAccessories: CozyAccessory[];
   cozyAccessoryColors: Partial<Record<CozyAccessory, string>>;
   seasonalMood: SeasonalMood;
   reducedMotion: boolean;
   musicBopEnabled: boolean;
+  ambientSound: AmbientSound;
+  ambientVolume: number;
+  ambientMuted: boolean;
+  chimeVolume: number;
+  chimeStyle: ChimeStyle;
+  chimePomodoroEnabled: boolean;
+  chimeTodoEnabled: boolean;
+  ambientAutoFadeIdle: boolean;
+  ambientAutoFadeMedia: boolean;
+  ambientSleepTimer: AmbientSleepTimer;
+  breathingPattern: BreathingPattern;
+  wellnessPresets: WellnessPresets;
+  dailyBreaksGoal: number;
+  dailyHydrationGoal: number;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -317,17 +561,29 @@ export const DEFAULT_SETTINGS: AppSettings = {
   consentPromptDismissed: false,
   muted: false,
   petScale: 1.0,
+  petOpacity: 100,
+  petHoverOpacity: 100,
   petPosition: { x: null, y: null },
   petDisplayId: 'primary',
+  petPositionLocked: false,
+  petGhostMode: false,
+  petSnapToEdge: false,
+  hideOnFullscreen: false,
+  idleRoamingEnabled: false,
+  idleRoamingSpeed: 18,
+  idleRoamingBounds: { left: 10, right: 90 },
   idleThresholdSeconds: 180,
   adaptivePollingIntervalSeconds: 5,
   longSessionMinutes: 50,
   breakReminderMinutes: 5,
   excludedApps: [],
+  reactionCategories: { ...DEFAULT_REACTION_CATEGORY_FILTERS },
   locale: 'en',
   hideUntilReminder: true,
   selectedPet: 'sprout',
   stickerPack: 'botanical',
+  stickerPosition: 'top-right',
+  stickerSize: 26,
   islandEnabled: true,
   islandPosition: 'top-center',
   islandDisplayId: 'primary',
@@ -341,21 +597,44 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fileSearchMaxDepth: 4,
   autoUpdateEnabled: true,
   theme: 'emerald-dark',
+  customAccentColor: null,
   glassyUi: true,
   settingsDensity: 'comfortable',
   launchAtStartup: false,
   hotkeysEnabled: true,
+  hotkeys: { ...DEFAULT_HOTKEY_BINDINGS },
+  petContextMenuEnabled: true,
   focusMinutes: 25,
   focusBreakMinutes: 5,
   longBreakMinutes: 15,
   autoStartNextPhase: false,
   dailyFocusGoalMinutes: 120,
   avatarConfig: DEFAULT_AVATAR_CONFIG,
+  avatarPresets: Array.from({ length: AVATAR_PRESET_SLOTS }, () => null),
   cozyAccessories: [],
   cozyAccessoryColors: {},
   seasonalMood: 'off',
   reducedMotion: false,
   musicBopEnabled: false,
+  ambientSound: 'off',
+  ambientVolume: 50,
+  ambientMuted: false,
+  chimeVolume: 65,
+  chimeStyle: 'bell',
+  chimePomodoroEnabled: true,
+  chimeTodoEnabled: true,
+  ambientAutoFadeIdle: true,
+  ambientAutoFadeMedia: true,
+  ambientSleepTimer: 'off',
+  breathingPattern: 'box',
+  wellnessPresets: {
+    eyeRest: { ...DEFAULT_WELLNESS_PRESETS.eyeRest },
+    hydration: { ...DEFAULT_WELLNESS_PRESETS.hydration },
+    posture: { ...DEFAULT_WELLNESS_PRESETS.posture },
+    deskStretch: { ...DEFAULT_WELLNESS_PRESETS.deskStretch },
+  },
+  dailyBreaksGoal: 6,
+  dailyHydrationGoal: 8,
 };
 
 export interface PetState {
@@ -363,25 +642,55 @@ export interface PetState {
   bubbleText: string | null;
   muted: boolean;
   scale: number;
+  opacity: number;
+  hoverOpacity: number;
+  positionLocked: boolean;
+  ghostMode: boolean;
+  roamingEnabled: boolean;
   trackingConsent: boolean;
   trackingPaused: boolean;
   consentPromptDismissed: boolean;
   selectedPet: PetId;
   customPetDataUrl: string | null;
+  customPetDataUrls: Partial<Record<AnimationState, string>>;
   stickerPack: StickerPack;
+  stickerPosition: StickerPosition;
+  stickerSize: number;
   walkPhase: WalkPhase;
   activeTodoReminderId: number | null;
   hideUntilReminder: boolean;
   todos: TodoItem[];
+  todoStreak: number;
   petVisible: boolean;
   theme: ThemeId;
   effectiveTheme: Exclude<ThemeId, 'system'>;
+  customAccentColor: string | null;
   glassyUi: boolean;
   avatarConfig: AvatarConfig;
   cozyAccessories: CozyAccessory[];
   cozyAccessoryColors: Partial<Record<CozyAccessory, string>>;
   seasonalMood: SeasonalMood;
   reducedMotion: boolean;
+  ambientSound: AmbientSound;
+  ambientVolume: number;
+  ambientMuted: boolean;
+  chimeVolume: number;
+  chimeStyle: ChimeStyle;
+  chimePomodoroEnabled: boolean;
+  chimeTodoEnabled: boolean;
+  ambientAutoFadeIdle: boolean;
+  ambientAutoFadeMedia: boolean;
+  ambientSleepTimer: AmbientSleepTimer;
+  systemMediaPlaying: boolean;
+  pomodoroRunning: boolean;
+  pomodoroMode: PomodoroState['mode'];
+  isSystemIdle: boolean;
+  activeBreakKind: BreakReminderKind | null;
+  activeBreakRuleId: string | null;
+  breathingPattern: BreathingPattern;
+  wellnessStats: WellnessDailyStats;
+  dailyBreaksGoal: number;
+  dailyHydrationGoal: number;
 }
 
 export const COMMUNITY_LINKS = {
@@ -393,24 +702,51 @@ export type ExternalLinkKey = keyof typeof COMMUNITY_LINKS;
 export interface DeskSproutAPI {
   pet: {
     setIgnoreMouseEvents: (ignore: boolean) => void;
+    setDragging: (dragging: boolean) => void;
     savePosition: (x: number, y: number) => Promise<void>;
     moveBy: (dx: number, dy: number) => void;
+    resetPosition: (displayId: string) => Promise<void>;
     getState: () => Promise<PetState>;
     onStateChange: (cb: (state: PetState) => void) => () => void;
     setConsent: (accepted: boolean) => Promise<PetState>;
     show: () => Promise<void>;
     hide: () => Promise<void>;
-    importCustomPet: () => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
+    importCustomPet: (mode: 'file' | 'folder') => Promise<{
+      ok: boolean;
+      dataUrl?: string;
+      dataUrls?: Partial<Record<AnimationState, string>>;
+      error?: string;
+    }>;
     clearCustomPet: () => Promise<void>;
     triggerWalkPreview: () => Promise<void>;
+    showContextMenu: () => void;
+    onOpenQuickTodo: (cb: () => void) => () => void;
+    onChime: (cb: (event: ChimeEvent) => void) => () => void;
   };
   todos: {
     list: () => Promise<TodoItem[]>;
-    add: (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => Promise<TodoItem>;
+    add: (
+      text: string,
+      dueAt: number | null,
+      recurrence: TodoRecurrence,
+      priority: TodoPriority,
+      tag?: string,
+      parentId?: number | null
+    ) => Promise<TodoItem>;
     toggle: (id: number) => Promise<TodoItem | null>;
     remove: (id: number) => Promise<boolean>;
-    update: (id: number, text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => Promise<TodoItem | null>;
+    update: (
+      id: number,
+      text: string,
+      dueAt: number | null,
+      recurrence: TodoRecurrence,
+      priority: TodoPriority,
+      tag?: string
+    ) => Promise<TodoItem | null>;
     snooze: (id: number, duration: TodoSnooze) => Promise<boolean>;
+    clearCompleted: () => Promise<number>;
+    reorder: (orderedIds: number[]) => Promise<void>;
+    getStreak: () => Promise<number>;
   };
   island: {
     setIgnoreMouseEvents: (ignore: boolean) => void;
@@ -430,10 +766,17 @@ export interface DeskSproutAPI {
   rules: {
     list: () => Promise<ReactionRule[]>;
     save: (rules: ReactionRule[]) => Promise<{ ok: boolean; errors?: string[]; rules?: ReactionRule[] }>;
+    preview: (rule: ReactionRule) => Promise<boolean>;
+    exportJson: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+    importJson: () => Promise<{ ok: boolean; rules?: ReactionRule[]; errors?: string[]; canceled?: boolean }>;
   };
   data: {
     exportJson: () => Promise<{ ok: boolean; path?: string }>;
     clearHistory: () => Promise<boolean>;
+  };
+  appearancePack: {
+    export: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+    import: () => Promise<{ ok: boolean; error?: string }>;
   };
   search: {
     query: (term: string) => Promise<FileSearchResult[]>;
@@ -462,9 +805,18 @@ export interface DeskSproutAPI {
     onChanged: (cb: (settings: AppSettings) => void) => () => void;
     open: () => Promise<void>;
   };
+  hotkeys: {
+    getStatus: () => Promise<HotkeyStatus>;
+    onStatusChanged: (cb: (status: HotkeyStatus) => void) => () => void;
+  };
   theme: {
     getEffective: () => Promise<Exclude<ThemeId, 'system'>>;
-    onChanged: (cb: (payload: { theme: ThemeId; effectiveTheme: Exclude<ThemeId, 'system'>; glassyUi: boolean }) => void) => () => void;
+    onChanged: (cb: (payload: {
+      theme: ThemeId;
+      effectiveTheme: Exclude<ThemeId, 'system'>;
+      customAccentColor: string | null;
+      glassyUi: boolean;
+    }) => void) => () => void;
   };
   tracking: {
     togglePause: () => Promise<boolean>;
@@ -472,11 +824,25 @@ export interface DeskSproutAPI {
   summary: {
     getRecent: (days?: number) => Promise<DailySummaryEntry[]>;
   };
+  categories: {
+    getOverrides: () => Promise<CategoryOverrides>;
+    saveOverrides: (overrides: CategoryOverrides) => Promise<CategoryOverrides>;
+    getQuickClassify: (limit?: number) => Promise<UncategorizedCountEntry[]>;
+    dismissUncategorized: (processName: string) => Promise<boolean>;
+  };
   exclusions: {
     getDefaults: () => Promise<string[]>;
   };
   diagnostics: {
     getResources: () => Promise<ResourceDiagnostics>;
+  };
+  wellness: {
+    getToday: () => Promise<WellnessDailyStats>;
+    logBreak: () => Promise<WellnessDailyStats>;
+    logHydration: () => Promise<WellnessDailyStats>;
+    snoozeBreak: (ruleId: string | null) => Promise<void>;
+    skipBreak: () => Promise<void>;
+    onStatsChanged: (cb: (stats: WellnessDailyStats) => void) => () => void;
   };
   contributors: {
     get: () => Promise<Contributor[]>;

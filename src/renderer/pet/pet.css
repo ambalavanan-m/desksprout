@@ -27,6 +27,7 @@ body,
   justify-content: flex-end;
   padding-bottom: 12px;
   pointer-events: none;
+  transition: opacity 160ms ease;
 }
 
 .pet-hit-area {
@@ -41,6 +42,10 @@ body,
 
 .pet-hit-area.is-dragging {
   cursor: grabbing;
+}
+
+.pet-hit-area.is-locked {
+  cursor: default;
 }
 
 /* Consent card */
@@ -116,6 +121,148 @@ body,
   animation: bubble-pop 0.25s ease-out;
 }
 
+.speech-bubble.is-break-bubble {
+  max-width: 248px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+}
+
+.speech-bubble-text {
+  display: block;
+}
+
+.breathing-widget {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.breathing-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.breathing-mode {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.breathing-phase {
+  font-size: 13px;
+  color: var(--accent-strong);
+}
+
+.stretch-card-panel {
+  border-radius: 10px;
+  padding: 6px 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stretch-card-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.stretch-card-tabs button {
+  flex: 1;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 3px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stretch-card-tabs button.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.stretch-card-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stretch-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.stretch-card-text span {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.break-bubble-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.break-bubble-actions button {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 4px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.break-bubble-actions button.btn-break-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.wellness-goal-ring {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wellness-goal-ring.is-complete svg {
+  animation: wellness-glow 1.8s ease-in-out infinite;
+}
+
+.wellness-goal-meta {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.wellness-goal-meta span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+@keyframes wellness-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 transparent); }
+  50% { filter: drop-shadow(0 0 6px var(--accent-strong)); }
+}
+
 .todo-snooze-actions {
   display: flex;
   justify-content: center;
@@ -141,6 +288,163 @@ body,
 }
 
 /* Todo message-composer bubble attached above pet */
+.todo-nlp-preview {
+  display: flex;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--accent-strong);
+  padding: 2px 4px 0;
+}
+
+.todo-tag-select,
+.todo-sort-select,
+.todo-custom-tag-input,
+.todo-search-input {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 10.5px;
+  padding: 3px 5px;
+  outline: none;
+}
+
+.todo-custom-tag-input {
+  width: 68px;
+}
+
+.todo-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.todo-streak-pill {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-strong);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+
+.todo-clear-completed-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.todo-clear-completed-btn:hover {
+  color: var(--text);
+}
+
+.todo-tag-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.todo-tag-pill {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.todo-tag-pill.is-selected {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.todo-search-sort-row {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+
+.todo-search-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.todo-item-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.todo-reorder-btns {
+  display: flex;
+  gap: 2px;
+}
+
+.todo-reorder-btns button {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  border-radius: 4px;
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+
+.todo-subtasks {
+  margin-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.todo-subtask-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--text);
+}
+
+.todo-subtask-row.is-done .todo-subtask-text {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.todo-subcheck {
+  width: 13px;
+  height: 13px;
+}
+
+.todo-subtask-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.todo-subtask-composer {
+  margin-left: 20px;
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+
 .todo-bubble {
   pointer-events: auto;
   width: 262px;
@@ -991,6 +1295,18 @@ body,
   filter: none;
 }
 
+.pet-sticker-badge.sticker-position-top-left {
+  right: auto;
+  left: 8px;
+}
+
+.pet-sticker-badge.sticker-position-floating-above {
+  top: -30px;
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .cozy-overlays {
   position: absolute;
   inset: 0;
@@ -1169,7 +1485,12 @@ body,
   transition: none !important;
 }
 
+.pet-stage.reduced-motion {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .pet-stage,
   .cozy-overlays *,
   .cozy-overlays,
   .pet-hit-area *,

@@ -9,7 +9,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows-10b981?style=flat-square" alt="Platform: Windows" />
   <img src="https://img.shields.io/badge/privacy-local--first-059669?style=flat-square" alt="Local-First" />
-  <img src="https://img.shields.io/badge/release-v1.1.0-34d399?style=flat-square" alt="Release: v1.1.0" />
+  <img src="https://img.shields.io/badge/release-v1.2.1-34d399?style=flat-square" alt="Release: v1.2.1" />
   <img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="License: MIT" />
   <a href="https://discord.gg/6cZUxZyX25"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord Community" /></a>
 </p>
@@ -40,14 +40,15 @@ DeskSprout keeps you company **without watching you**:
 - **Always pausable** — Pause / Resume anytime from the system tray or Settings.
 - **Sensitive apps excluded** — password managers and finance apps are excluded by default, plus a user-editable exclusion list.
 
-## Features (v1.1.0)
+## Features (v1.2.1)
 
 - **Customizable Pet Roster & Human Avatars**
   - Twelve original built-in animated SVG pets: **Sprout**, **Kitty**, **Bunny**, **Robot**, **Male**, **Female**, **Fox**, **Frog**, **Panda**, **Ghost**, **Owlet**, and **Cactus**.
   - Animated Pet Preview Gallery in Settings with a shared expression switcher; includes celebrate, focus-flame, hydrate, thinking, music-bop, and meditate states.
-  - Live **Avatar Customizer** for Male/Female avatars: skin tone, hair style (`short`, `quiff`, `curly`, `bob`, `bun`, `long`), hair color, outfit color, and accessories (`none`, `glasses`, `headphones`).
-  - Optional local **SVG/PNG custom pet import** (max 2 MB, saved in `userData/custom-pet.json`). Imported SVGs are restricted to safe vector shapes and local-only fragment references; scripts, event handlers, and external resources are rejected. Settings provides animated state previews before activation, plus a remove action that restores Sprout when the custom pet is active.
-  - Hand-crafted **SVG sticker packs** (`Botanical`, `Cozy`, `Sparkle`, `Off`) — zero emojis anywhere in the UI.
+  - Live **Avatar Customizer** for Male/Female avatars: skin tone, 10 hair styles, eye shape/color, facial hair, four outfit and glasses-frame styles, blush, freckles, and mole details. Save up to six local presets or randomize with WCAG 3:1 contrast-checked colors.
+  - Optional local **SVG/PNG custom pet import** (max 2 MB per image, saved in `userData/custom-pet.json`), including state folders named `idle.svg`, `coding.svg`, `sleepy.png`, etc. Missing animation files fall back to `idle`; rejected SVGs report a source line/tag and reason. SVG depth, gradient-stop, transform-chain, and element limits guard imports.
+  - Hand-crafted inline **SVG sticker packs** (`Botanical`, `Cozy`, `Sparkle`, `Retro Pixel`, `Weather`, `Minimal Mono`, `Off`) with adjustable position and size.
+  - Local appearance JSON packs export/import the selected theme, optional custom accent color, and sticker settings. Packs are strictly validated data; they contain no scripts or executable content.
 - **Inline Todo List & Walk-In Reminders**
   - Message-style **todo composer** attached directly above the pet with optional due date/time reminders, check-off, and delete (stored locally in SQLite).
   - **Hide-until-reminder mode** (default ON): the pet stays hidden until a task reminder, focus timer, or reaction rule fires, then walks in from the left edge, pauses to remind, and walks out to the right.
@@ -59,6 +60,9 @@ DeskSprout keeps you company **without watching you**:
   - Command palette prefixes include `>focus`, `>mute`, `>pet fox`, `>theme ocean-dusk`, and `>todo task`.
   - Choose a target display for the Pet and Island; saved pet placement follows the selected monitor and recovers when displays are unplugged or their resolution/scaling changes.
   - **Quick Pet toggle** to show/hide the pet anytime.
+  - Adjust Pet and hover opacity, lock its position, snap to screen edges, and reset placement on each connected display.
+  - **Ghost Mode** makes the Pet fully click-through (tray toggle or `Alt+G`); optional fullscreen auto-hide checks foreground window bounds only and never reads titles.
+  - Optional gentle horizontal idle roaming with configurable speed and patrol bounds.
   - **Instant Local File Search** over user-selected folders (defaulting to Desktop, Documents, Downloads), with extension filters, folder-exclude globs, configurable scan depth, session-only Recent Files, and **native Windows icons** via `app.getFileIcon`.
   - **Now Playing Media Controls** via Windows SMTC (title, artist, play/pause, previous, next); an optional off-by-default setting lets the pet bop while local media is playing.
   - **Focus / Pomodoro Timer** with configurable focus, short-break, and long-break durations, 25/5, 50/10, and 90/15 presets, optional auto-start, and a daily completed-focus counter. Pause or resume from the system tray.
@@ -75,7 +79,7 @@ DeskSprout keeps you company **without watching you**:
 - **Power Settings & Controls**
   - **English, Hindi, and Gujarati UI** with live language switching in Settings and fallback to English for missing strings.
   - **Launch on Windows startup** toggle (packaged builds).
-  - **Global hotkeys**: `Alt+Space` opens the Floating Island, `Alt+P` toggles the Pet.
+  - **Global hotkeys**: `Alt+Space` opens the Floating Island, `Alt+P` toggles the Pet, and `Alt+G` toggles Ghost Mode.
   - **Custom Reaction Rules** builder in Settings (strictly validated data-only JSON saved to `userData/custom-rules.json`).
   - **Data controls**: Export local data (todos, summaries, rules) as JSON and clear activity history anytime.
   - **Native Win32 borderless fix** (`stripWin32TitleBar`) eliminating the classic white caption bar on transparent Windows overlays.
@@ -169,6 +173,7 @@ DeskSprout/
 - [x] **Phase 4:** Full Settings UI, local SQLite summaries, open-source files & NSIS installer config.
 - [x] **v0.2.1:** Win32 borderless transparency fix, emerald logo, inline Todo tracker & walk-in reminders, customizable pets & Male/Female human avatars, SVG icon/sticker packs, Floating Island (native file search icons, SMTC media controls, Pomodoro focus timer, auto-minimize), 5 themes + System + Glassy UI, startup toggle, global hotkeys, custom rules builder, data export/clear & GitHub Releases auto-updater.
 - [x] **v1.1.0:** Responsive Tailwind Settings redesign, Fluent-inspired neutral palette, Compact / Comfortable spacing preference, improved local error and retry states, and confirmed history clearing.
+- [x] **v1.2.1:** Version bump with updated app metadata, avatar customization presets, custom-pet/sticker/appearance-pack features, localization, pet behavior controls, configurable hotkeys, and database/rule refinements.
 
 ## Contributing
 

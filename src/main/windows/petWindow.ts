@@ -26,6 +26,32 @@ export function clampPositionToDisplay(
   };
 }
 
+export function snapPositionToDisplay(
+  x: number,
+  y: number,
+  display: Electron.Display,
+  width: number = PET_WIDTH,
+  height: number = PET_HEIGHT,
+  threshold: number = 24
+): { x: number; y: number } {
+  const clamped = clampPositionToDisplay(x, y, display, width, height);
+  const area = display.workArea;
+  const maxX = Math.max(area.x, area.x + area.width - width);
+  const maxY = Math.max(area.y, area.y + area.height - height);
+  return {
+    x: clamped.x - area.x <= threshold
+      ? area.x
+      : maxX - clamped.x <= threshold
+        ? maxX
+        : clamped.x,
+    y: clamped.y - area.y <= threshold
+      ? area.y
+      : maxY - clamped.y <= threshold
+        ? maxY
+        : clamped.y,
+  };
+}
+
 export function clampPositionToDisplays(
   x: number,
   y: number,

@@ -1,12 +1,15 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
   AppSettings,
+  CategoryOverrides,
+  ChimeEvent,
   Contributor,
   DailySummaryEntry,
   DisplayOption,
   DeskSproutAPI,
   ExternalLinkKey,
   FileSearchResult,
+  HotkeyStatus,
   MediaCommand,
   MediaState,
   PetState,
@@ -18,7 +21,9 @@ import {
   TodoPriority,
   TodoRecurrence,
   TodoSnooze,
+  UncategorizedCountEntry,
   UpdaterState,
+  WellnessDailyStats,
 } from '../shared/types';
 
 const api: DeskSproutAPI = {
@@ -26,9 +31,13 @@ const api: DeskSproutAPI = {
     setIgnoreMouseEvents: (ignore: boolean) => {
       ipcRenderer.send('pet:setIgnoreMouseEvents', ignore);
     },
+    setDragging: (dragging: boolean) => {
+      ipcRenderer.send('pet:setDragging', dragging);
+    },
     moveBy: (dx: number, dy: number) => {
       ipcRenderer.send('pet:moveBy', { dx, dy });
     },
+    resetPosition: (displayId: string) => ipcRenderer.invoke('pet:resetPosition', displayId) as Promise<void>,
     savePosition: (x: number, y: number) => {
       return ipcRenderer.invoke('pet:savePosition', { x, y });
     },
@@ -49,25 +58,62 @@ const api: DeskSproutAPI = {
     },
     show: () => ipcRenderer.invoke('pet:show') as Promise<void>,
     hide: () => ipcRenderer.invoke('pet:hide') as Promise<void>,
-    importCustomPet: () =>
-      ipcRenderer.invoke('pet:importCustomPet') as Promise<{
+    importCustomPet: (mode: 'file' | 'folder') =>
+      ipcRenderer.invoke('pet:importCustomPet', mode) as Promise<{
         ok: boolean;
         dataUrl?: string;
+        dataUrls?: Partial<Record<import('../shared/types').AnimationState, string>>;
         error?: string;
       }>,
     clearCustomPet: () => ipcRenderer.invoke('pet:clearCustomPet') as Promise<void>,
     triggerWalkPreview: () => ipcRenderer.invoke('pet:triggerWalkPreview') as Promise<void>,
+    showContextMenu: () => {
+      ipcRenderer.send('pet:showContextMenu');
+    },
+    onOpenQuickTodo: (cb: () => void) => {
+      const listener = () => cb();
+      ipcRenderer.on('pet:openQuickTodo', listener);
+      return () => {
+        ipcRenderer.removeListener('pet:openQuickTodo', listener);
+      };
+    },
+    onChime: (cb: (event: ChimeEvent) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, chime: ChimeEvent) => {
+        cb(chime);
+      };
+      ipcRenderer.on('pet:chime', listener);
+      return () => {
+        ipcRenderer.removeListener('pet:chime', listener);
+      };
+    },
   },
   todos: {
     list: () => ipcRenderer.invoke('todos:list') as Promise<TodoItem[]>,
-    add: (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) =>
-      ipcRenderer.invoke('todos:add', { text, dueAt, recurrence, priority }) as Promise<TodoItem>,
+    add: (
+      text: string,
+      dueAt: number | null,
+      recurrence: TodoRecurrence,
+      priority: TodoPriority,
+      tag?: string,
+      parentId?: number | null
+    ) =>
+      ipcRenderer.invoke('todos:add', { text, dueAt, recurrence, priority, tag, parentId }) as Promise<TodoItem>,
     toggle: (id: number) => ipcRenderer.invoke('todos:toggle', id) as Promise<TodoItem | null>,
     remove: (id: number) => ipcRenderer.invoke('todos:remove', id) as Promise<boolean>,
-    update: (id: number, text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) =>
-      ipcRenderer.invoke('todos:update', { id, text, dueAt, recurrence, priority }) as Promise<TodoItem | null>,
+    update: (
+      id: number,
+      text: string,
+      dueAt: number | null,
+      recurrence: TodoRecurrence,
+      priority: TodoPriority,
+      tag?: string
+    ) =>
+      ipcRenderer.invoke('todos:update', { id, text, dueAt, recurrence, priority, tag }) as Promise<TodoItem | null>,
     snooze: (id: number, duration: TodoSnooze) =>
       ipcRenderer.invoke('todos:snooze', { id, duration }) as Promise<boolean>,
+    clearCompleted: () => ipcRenderer.invoke('todos:clearCompleted') as Promise<number>,
+    reorder: (orderedIds: number[]) => ipcRenderer.invoke('todos:reorder', orderedIds) as Promise<void>,
+    getStreak: () => ipcRenderer.invoke('todos:getStreak') as Promise<number>,
   },
   island: {
     setIgnoreMouseEvents: (ignore: boolean) => {
@@ -109,11 +155,25 @@ const api: DeskSproutAPI = {
         errors?: string[];
         rules?: ReactionRule[];
       }>,
+    preview: (rule: ReactionRule) => ipcRenderer.invoke('rules:preview', rule) as Promise<boolean>,
+    exportJson: () =>
+      ipcRenderer.invoke('rules:exportJson') as Promise<{ ok: boolean; path?: string; error?: string }>,
+    importJson: () =>
+      ipcRenderer.invoke('rules:importJson') as Promise<{
+        ok: boolean;
+        rules?: ReactionRule[];
+        errors?: string[];
+        canceled?: boolean;
+      }>,
   },
   data: {
     exportJson: () =>
       ipcRenderer.invoke('data:exportJson') as Promise<{ ok: boolean; path?: string }>,
     clearHistory: () => ipcRenderer.invoke('data:clearHistory') as Promise<boolean>,
+  },
+  appearancePack: {
+    export: () => ipcRenderer.invoke('appearancePack:export') as Promise<{ ok: boolean; path?: string; error?: string }>,
+    import: () => ipcRenderer.invoke('appearancePack:import') as Promise<{ ok: boolean; error?: string }>,
   },
   theme: {
     getEffective: () => ipcRenderer.invoke('theme:getEffective') as Promise<Exclude<ThemeId, 'system'>>,
@@ -121,6 +181,7 @@ const api: DeskSproutAPI = {
       cb: (payload: {
         theme: ThemeId;
         effectiveTheme: Exclude<ThemeId, 'system'>;
+        customAccentColor: string | null;
         glassyUi: boolean;
       }) => void
     ) => {
@@ -129,6 +190,7 @@ const api: DeskSproutAPI = {
         payload: {
           theme: ThemeId;
           effectiveTheme: Exclude<ThemeId, 'system'>;
+          customAccentColor: string | null;
           glassyUi: boolean;
         }
       ) => cb(payload);
@@ -199,6 +261,16 @@ const api: DeskSproutAPI = {
       return ipcRenderer.invoke('settings:open') as Promise<void>;
     },
   },
+  hotkeys: {
+    getStatus: () => ipcRenderer.invoke('hotkeys:getStatus') as Promise<HotkeyStatus>,
+    onStatusChanged: (cb: (status: HotkeyStatus) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, status: HotkeyStatus) => cb(status);
+      ipcRenderer.on('hotkeys:statusChanged', listener);
+      return () => {
+        ipcRenderer.removeListener('hotkeys:statusChanged', listener);
+      };
+    },
+  },
   tracking: {
     togglePause: () => {
       return ipcRenderer.invoke('tracking:togglePause') as Promise<boolean>;
@@ -208,6 +280,15 @@ const api: DeskSproutAPI = {
     getRecent: (days?: number) => {
       return ipcRenderer.invoke('summary:getRecent', days) as Promise<DailySummaryEntry[]>;
     },
+  },
+  categories: {
+    getOverrides: () => ipcRenderer.invoke('categories:getOverrides') as Promise<CategoryOverrides>,
+    saveOverrides: (overrides: CategoryOverrides) =>
+      ipcRenderer.invoke('categories:saveOverrides', overrides) as Promise<CategoryOverrides>,
+    getQuickClassify: (limit?: number) =>
+      ipcRenderer.invoke('categories:getQuickClassify', limit) as Promise<UncategorizedCountEntry[]>,
+    dismissUncategorized: (processName: string) =>
+      ipcRenderer.invoke('categories:dismissUncategorized', processName) as Promise<boolean>,
   },
   exclusions: {
     getDefaults: () => {
@@ -221,6 +302,22 @@ const api: DeskSproutAPI = {
   },
   diagnostics: {
     getResources: () => ipcRenderer.invoke('diagnostics:getResources') as Promise<ResourceDiagnostics>,
+  },
+  wellness: {
+    getToday: () => ipcRenderer.invoke('wellness:getToday') as Promise<WellnessDailyStats>,
+    logBreak: () => ipcRenderer.invoke('wellness:logBreak') as Promise<WellnessDailyStats>,
+    logHydration: () => ipcRenderer.invoke('wellness:logHydration') as Promise<WellnessDailyStats>,
+    snoozeBreak: (ruleId: string | null) => ipcRenderer.invoke('wellness:snoozeBreak', ruleId) as Promise<void>,
+    skipBreak: () => ipcRenderer.invoke('wellness:skipBreak') as Promise<void>,
+    onStatsChanged: (cb: (stats: WellnessDailyStats) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, stats: WellnessDailyStats) => {
+        cb(stats);
+      };
+      ipcRenderer.on('wellness:statsChanged', listener);
+      return () => {
+        ipcRenderer.removeListener('wellness:statsChanged', listener);
+      };
+    },
   },
   links: {
     openExternal: (key: ExternalLinkKey) => {

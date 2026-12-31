@@ -7,7 +7,7 @@
     },
     "then": {
       "animation": "glasses",
-      "say": "Deep focus!"
+      "sayKey": "reactions.deepFocus"
     },
     "cooldownMinutes": 60
   },
@@ -19,9 +19,9 @@
     },
     "then": {
       "animation": "stretch",
-      "say": "Time for a quick stretch?"
+      "sayKey": "reactions.takeABreak"
     },
-    "cooldownMinutes": 60
+    "cooldownMinutes": 50
   },
   {
     "id": "sleepy-idle",
@@ -31,7 +31,7 @@
     },
     "then": {
       "animation": "yawn",
-      "say": "Zzz... resting a bit."
+      "sayKey": "reactions.sleepyIdle"
     },
     "cooldownMinutes": 30
   },
@@ -43,9 +43,9 @@
     },
     "then": {
       "animation": "mug-sip",
-      "say": "Time for a glass of water!"
+      "sayKey": "reactions.hydrationReminder"
     },
-    "cooldownMinutes": 120
+    "cooldownMinutes": 60
   },
   {
     "id": "eye-rest-reminder",
@@ -55,7 +55,7 @@
     },
     "then": {
       "animation": "squint",
-      "say": "Look away and rest your eyes for a moment."
+      "sayKey": "reactions.eyeRestReminder"
     },
     "cooldownMinutes": 20
   },
@@ -67,20 +67,23 @@
     },
     "then": {
       "animation": "stretch",
-      "say": "Unclench your shoulders and sit tall."
+      "sayKey": "reactions.postureReminder"
     },
-    "cooldownMinutes": 60
+    "cooldownMinutes": 45
   },
   {
     "id": "welcome-back",
+    "enabled": true,
+    "priority": 10,
     "when": {
       "category": "any",
       "minutes": 1,
-      "onChange": true
+      "trigger": "return-from-idle",
+      "duringFocus": false
     },
     "then": {
       "animation": "cozy-smile",
-      "say": "Welcome back! Cozy to see you."
+      "sayKey": "reactions.welcomeBack"
     },
     "cooldownMinutes": 10
   }
