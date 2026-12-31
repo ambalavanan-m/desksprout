@@ -149,6 +149,46 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   if (typeof patch.petScale === 'number' && Number.isFinite(patch.petScale)) {
     clean.petScale = Number(clamp(patch.petScale, 0.7, 1.6).toFixed(2));
   }
+  if (typeof patch.petOpacity === 'number' && Number.isFinite(patch.petOpacity)) {
+    clean.petOpacity = Math.round(clamp(patch.petOpacity, 30, 100));
+  }
+  if (typeof patch.petHoverOpacity === 'number' && Number.isFinite(patch.petHoverOpacity)) {
+    clean.petHoverOpacity = Math.round(clamp(patch.petHoverOpacity, 30, 100));
+  }
+  if (typeof patch.petPositionLocked === 'boolean') {
+    clean.petPositionLocked = patch.petPositionLocked;
+  }
+  if (typeof patch.petGhostMode === 'boolean') {
+    clean.petGhostMode = patch.petGhostMode;
+  }
+  if (typeof patch.petSnapToEdge === 'boolean') {
+    clean.petSnapToEdge = patch.petSnapToEdge;
+  }
+  if (typeof patch.hideOnFullscreen === 'boolean') {
+    clean.hideOnFullscreen = patch.hideOnFullscreen;
+  }
+  if (typeof patch.idleRoamingEnabled === 'boolean') {
+    clean.idleRoamingEnabled = patch.idleRoamingEnabled;
+  }
+  if (typeof patch.idleRoamingSpeed === 'number' && Number.isFinite(patch.idleRoamingSpeed)) {
+    clean.idleRoamingSpeed = Math.round(clamp(patch.idleRoamingSpeed, 5, 60));
+  }
+  if (isRecord(patch.idleRoamingBounds)) {
+    let left = typeof patch.idleRoamingBounds.left === 'number' && Number.isFinite(patch.idleRoamingBounds.left)
+      ? Math.round(clamp(patch.idleRoamingBounds.left, 0, 100))
+      : DEFAULT_SETTINGS.idleRoamingBounds.left;
+    let right = typeof patch.idleRoamingBounds.right === 'number' && Number.isFinite(patch.idleRoamingBounds.right)
+      ? Math.round(clamp(patch.idleRoamingBounds.right, 0, 100))
+      : DEFAULT_SETTINGS.idleRoamingBounds.right;
+    if (right - left < 10) {
+      if (left <= 90) right = left + 10;
+      else {
+        left = 90;
+        right = 100;
+      }
+    }
+    clean.idleRoamingBounds = { left, right };
+  }
   if (patch.petPosition !== undefined) {
     clean.petPosition = sanitizePosition(patch.petPosition);
   }
@@ -340,6 +380,7 @@ export function mergeWithDefaults(raw: unknown): AppSettings {
     ...DEFAULT_SETTINGS,
     ...patch,
     petPosition: patch.petPosition ?? { ...DEFAULT_SETTINGS.petPosition },
+    idleRoamingBounds: patch.idleRoamingBounds ?? { ...DEFAULT_SETTINGS.idleRoamingBounds },
     excludedApps: patch.excludedApps ?? [...DEFAULT_SETTINGS.excludedApps],
     searchFolders: patch.searchFolders ?? [...DEFAULT_SETTINGS.searchFolders],
     fileSearchExtensions: patch.fileSearchExtensions ?? [...DEFAULT_SETTINGS.fileSearchExtensions],

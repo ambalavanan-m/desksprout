@@ -29,8 +29,10 @@ export interface IpcHandlersDeps {
   updateSettings: (patch: Partial<AppSettings>) => AppSettings;
   getPetState: () => PetState;
   setIgnoreMouseEvents: (ignore: boolean) => void;
+  setPetDragging: (dragging: boolean) => void;
   movePetBy: (dx: number, dy: number) => void;
   savePetPosition: (x: number, y: number) => void;
+  resetPetPosition: (displayId: string) => void;
   setConsent: (accepted: boolean) => PetState;
   showPet: () => void;
   hidePet: () => void;
@@ -91,6 +93,12 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
     }
   });
 
+  ipcMain.on('pet:setDragging', (_event, dragging: unknown) => {
+    if (typeof dragging === 'boolean') {
+      deps.setPetDragging(dragging);
+    }
+  });
+
   ipcMain.on('pet:moveBy', (_event, payload: unknown) => {
     if (
       typeof payload === 'object' &&
@@ -117,6 +125,16 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
         deps.savePetPosition(x, y);
       }
     }
+  });
+
+  ipcMain.handle('pet:resetPosition', (_event, displayId: unknown) => {
+    if (
+      typeof displayId !== 'string' ||
+      (displayId !== 'primary' && !/^-?\d+$/.test(displayId))
+    ) {
+      throw new Error('A valid display ID is required to reset pet position.');
+    }
+    deps.resetPetPosition(displayId);
   });
 
   ipcMain.handle('pet:getState', () => deps.getPetState());

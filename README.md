@@ -60,6 +60,9 @@ DeskSprout keeps you company **without watching you**:
   - Command palette prefixes include `>focus`, `>mute`, `>pet fox`, `>theme ocean-dusk`, and `>todo task`.
   - Choose a target display for the Pet and Island; saved pet placement follows the selected monitor and recovers when displays are unplugged or their resolution/scaling changes.
   - **Quick Pet toggle** to show/hide the pet anytime.
+  - Adjust Pet and hover opacity, lock its position, snap to screen edges, and reset placement on each connected display.
+  - **Ghost Mode** makes the Pet fully click-through (tray toggle or `Alt+G`); optional fullscreen auto-hide checks foreground window bounds only and never reads titles.
+  - Optional gentle horizontal idle roaming with configurable speed and patrol bounds.
   - **Instant Local File Search** over user-selected folders (defaulting to Desktop, Documents, Downloads), with extension filters, folder-exclude globs, configurable scan depth, session-only Recent Files, and **native Windows icons** via `app.getFileIcon`.
   - **Now Playing Media Controls** via Windows SMTC (title, artist, play/pause, previous, next); an optional off-by-default setting lets the pet bop while local media is playing.
   - **Focus / Pomodoro Timer** with configurable focus, short-break, and long-break durations, 25/5, 50/10, and 90/15 presets, optional auto-start, and a daily completed-focus counter. Pause or resume from the system tray.
@@ -76,7 +79,7 @@ DeskSprout keeps you company **without watching you**:
 - **Power Settings & Controls**
   - **English, Hindi, and Gujarati UI** with live language switching in Settings and fallback to English for missing strings.
   - **Launch on Windows startup** toggle (packaged builds).
-  - **Global hotkeys**: `Alt+Space` opens the Floating Island, `Alt+P` toggles the Pet.
+  - **Global hotkeys**: `Alt+Space` opens the Floating Island, `Alt+P` toggles the Pet, and `Alt+G` toggles Ghost Mode.
   - **Custom Reaction Rules** builder in Settings (strictly validated data-only JSON saved to `userData/custom-rules.json`).
   - **Data controls**: Export local data (todos, summaries, rules) as JSON and clear activity history anytime.
   - **Native Win32 borderless fix** (`stripWin32TitleBar`) eliminating the classic white caption bar on transparent Windows overlays.

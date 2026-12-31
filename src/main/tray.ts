@@ -7,6 +7,7 @@ export interface TrayCallbacks {
   onHide: () => void;
   onTogglePause: () => void;
   onTogglePomodoro: () => void;
+  onToggleGhostMode: () => void;
   onOpenSettings: () => void;
   onQuit: () => void;
 }
@@ -60,6 +61,7 @@ export class AppTray {
     callbacks: TrayCallbacks,
     paused: boolean,
     visible: boolean,
+    ghostMode: boolean,
     locale: string,
     pomodoroRunning: boolean
   ) {
@@ -72,14 +74,14 @@ export class AppTray {
 
     this.tray = new Tray(icon);
     this.tray.setToolTip(translate(locale, 'ui.trayTooltip'));
-    this.updateMenu(paused, visible, locale, pomodoroRunning);
+    this.updateMenu(paused, visible, ghostMode, locale, pomodoroRunning);
 
     this.tray.on('double-click', () => {
       this.callbacks.onShow();
     });
   }
 
-  public updateMenu(paused: boolean, visible: boolean, locale: string, pomodoroRunning: boolean): void {
+  public updateMenu(paused: boolean, visible: boolean, ghostMode: boolean, locale: string, pomodoroRunning: boolean): void {
     this.tray.setToolTip(translate(locale, 'ui.trayTooltip'));
     const menu = Menu.buildFromTemplate([
       {
@@ -91,6 +93,10 @@ export class AppTray {
         label: translate(locale, 'tray.hidePet'),
         click: () => this.callbacks.onHide(),
         enabled: visible,
+      },
+      {
+        label: translate(locale, ghostMode ? 'ui.disableGhostMode' : 'ui.enableGhostMode'),
+        click: () => this.callbacks.onToggleGhostMode(),
       },
       { type: 'separator' },
       {

@@ -26,9 +26,13 @@ const api: DeskSproutAPI = {
     setIgnoreMouseEvents: (ignore: boolean) => {
       ipcRenderer.send('pet:setIgnoreMouseEvents', ignore);
     },
+    setDragging: (dragging: boolean) => {
+      ipcRenderer.send('pet:setDragging', dragging);
+    },
     moveBy: (dx: number, dy: number) => {
       ipcRenderer.send('pet:moveBy', { dx, dy });
     },
+    resetPosition: (displayId: string) => ipcRenderer.invoke('pet:resetPosition', displayId) as Promise<void>,
     savePosition: (x: number, y: number) => {
       return ipcRenderer.invoke('pet:savePosition', { x, y });
     },

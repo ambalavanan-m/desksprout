@@ -297,6 +297,11 @@ export interface PetPosition {
   y: number | null;
 }
 
+export interface PetRoamingBounds {
+  left: number;
+  right: number;
+}
+
 export interface DisplayOption {
   id: string;
   label: string;
@@ -317,8 +322,17 @@ export interface AppSettings {
   consentPromptDismissed: boolean;
   muted: boolean;
   petScale: number;
+  petOpacity: number;
+  petHoverOpacity: number;
   petPosition: PetPosition;
   petDisplayId: string;
+  petPositionLocked: boolean;
+  petGhostMode: boolean;
+  petSnapToEdge: boolean;
+  hideOnFullscreen: boolean;
+  idleRoamingEnabled: boolean;
+  idleRoamingSpeed: number;
+  idleRoamingBounds: PetRoamingBounds;
   idleThresholdSeconds: number;
   adaptivePollingIntervalSeconds: number;
   longSessionMinutes: number;
@@ -368,8 +382,17 @@ export const DEFAULT_SETTINGS: AppSettings = {
   consentPromptDismissed: false,
   muted: false,
   petScale: 1.0,
+  petOpacity: 100,
+  petHoverOpacity: 100,
   petPosition: { x: null, y: null },
   petDisplayId: 'primary',
+  petPositionLocked: false,
+  petGhostMode: false,
+  petSnapToEdge: false,
+  hideOnFullscreen: false,
+  idleRoamingEnabled: false,
+  idleRoamingSpeed: 18,
+  idleRoamingBounds: { left: 10, right: 90 },
   idleThresholdSeconds: 180,
   adaptivePollingIntervalSeconds: 5,
   longSessionMinutes: 50,
@@ -418,6 +441,11 @@ export interface PetState {
   bubbleText: string | null;
   muted: boolean;
   scale: number;
+  opacity: number;
+  hoverOpacity: number;
+  positionLocked: boolean;
+  ghostMode: boolean;
+  roamingEnabled: boolean;
   trackingConsent: boolean;
   trackingPaused: boolean;
   consentPromptDismissed: boolean;
@@ -452,8 +480,10 @@ export type ExternalLinkKey = keyof typeof COMMUNITY_LINKS;
 export interface DeskSproutAPI {
   pet: {
     setIgnoreMouseEvents: (ignore: boolean) => void;
+    setDragging: (dragging: boolean) => void;
     savePosition: (x: number, y: number) => Promise<void>;
     moveBy: (dx: number, dy: number) => void;
+    resetPosition: (displayId: string) => Promise<void>;
     getState: () => Promise<PetState>;
     onStateChange: (cb: (state: PetState) => void) => () => void;
     setConsent: (accepted: boolean) => Promise<PetState>;

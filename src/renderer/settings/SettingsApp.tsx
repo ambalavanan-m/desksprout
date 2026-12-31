@@ -269,7 +269,7 @@ const SETTINGS_SEARCH_ENTRIES: Array<{
   { label: 'Theme and Glassy UI', labelKey: 'ui.searchTheme', keywords: 'theme color appearance glass blur', tab: 'appearance', target: 'settings-themes' },
   { label: 'Settings spacing', labelKey: 'ui.settingsDensity', keywords: 'compact comfortable spacing density layout', tab: 'appearance', target: 'settings-density' },
   { label: 'Pet, avatar and stickers', labelKey: 'ui.searchPets', keywords: 'pet character avatar skin hair outfit accessories stickers import image gallery preview', tab: 'appearance', target: 'settings-pet' },
-  { label: 'Pet size, mute and visibility', labelKey: 'ui.searchPetOptions', keywords: 'scale size speech mute hide reminder walk', tab: 'appearance', target: 'settings-pet' },
+  { label: 'Pet size, mute and visibility', labelKey: 'ui.searchPetOptions', keywords: 'scale size speech mute hide reminder walk opacity hover lock ghost click-through snap edge fullscreen roam patrol bounds monitor reset', tab: 'appearance', target: 'settings-pet' },
   { label: 'Floating island position', labelKey: 'ui.searchIsland', keywords: 'top island position minimize delay', tab: 'island', target: 'settings-island' },
   { label: 'Focus timer and search folders', labelKey: 'ui.searchFocus', keywords: 'pomodoro focus break folders file search extensions filters exclude depth recent', tab: 'island', target: 'settings-island' },
   { label: 'Startup and keyboard shortcuts', labelKey: 'ui.searchStartup', keywords: 'launch login startup hotkey shortcut alt space', tab: 'general', target: 'settings-general' },
@@ -353,6 +353,7 @@ export const SettingsApp: React.FC = () => {
   const [appearancePackStatus, setAppearancePackStatus] = useState<string | null>(null);
   const [petGalleryState, setPetGalleryState] = useState<AnimationState>('idle');
   const [dataStatus, setDataStatus] = useState<string | null>(null);
+  const [positionStatus, setPositionStatus] = useState<string | null>(null);
   const [ruleStatus, setRuleStatus] = useState<string | null>(null);
   const [newApp, setNewApp] = useState('');
   const [fileExtensionDraft, setFileExtensionDraft] = useState('');
@@ -1367,6 +1368,35 @@ export const SettingsApp: React.FC = () => {
           </select>
         </div>
 
+        <div className="row">
+          <div>
+            <strong>{t('ui.resetPetPosition')}</strong>
+            <p className="muted">{t('ui.resetPositionDescription')}</p>
+          </div>
+          <div className="chips">
+            {displays.map((display) => (
+              <button
+                key={display.id}
+                type="button"
+                className="pill-btn small"
+                onClick={async () => {
+                  try {
+                    await window.deskSprout.pet.resetPosition(display.id);
+                    setPositionStatus(null);
+                  } catch {
+                    setPositionStatus(t('ui.localActionError'));
+                  }
+                }}
+              >
+                {t('ui.resetPositionForDisplay', {
+                  display: display.isPrimary ? t('ui.primaryDisplay') : display.label,
+                })}
+              </button>
+            ))}
+          </div>
+          {positionStatus && <p className="muted" role="status">{positionStatus}</p>}
+        </div>
+
         <div className="row" style={{ marginTop: 12 }}>
           <div>
             <strong>{t('ui.stickerPack')}</strong>
@@ -1498,6 +1528,161 @@ export const SettingsApp: React.FC = () => {
             onChange={(e) => void update({ petScale: parseFloat(e.target.value) })}
           />
         </div>
+
+        <div className="row">
+          <label htmlFor="pet-opacity">
+            <strong>{t('ui.petOpacity', { value: settings.petOpacity })}</strong>
+          </label>
+          <input
+            id="pet-opacity"
+            type="range"
+            min="30"
+            max="100"
+            step="1"
+            value={settings.petOpacity}
+            onChange={(event) => void update({ petOpacity: Number(event.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <label htmlFor="pet-hover-opacity">
+            <strong>{t('ui.petHoverOpacity', { value: settings.petHoverOpacity })}</strong>
+          </label>
+          <input
+            id="pet-hover-opacity"
+            type="range"
+            min="30"
+            max="100"
+            step="1"
+            value={settings.petHoverOpacity}
+            onChange={(event) => void update({ petHoverOpacity: Number(event.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <strong>{t('ui.lockPosition')}</strong>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.petPositionLocked}
+              onChange={(event) => void update({ petPositionLocked: event.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>{t('ui.ghostMode')}</strong>
+            <p className="muted">{t('ui.ghostModeDescription')}</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.petGhostMode}
+              onChange={(event) => void update({ petGhostMode: event.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <strong>{t('ui.snapToEdge')}</strong>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.petSnapToEdge}
+              onChange={(event) => void update({ petSnapToEdge: event.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>{t('ui.hideOnFullscreen')}</strong>
+            <p className="muted">{t('ui.hideOnFullscreenDescription')}</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.hideOnFullscreen}
+              onChange={(event) => void update({ hideOnFullscreen: event.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>{t('ui.idleRoaming')}</strong>
+            <p className="muted">{t('ui.idleRoamingDescription')}</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={settings.idleRoamingEnabled}
+              onChange={(event) => void update({ idleRoamingEnabled: event.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+        {settings.idleRoamingEnabled && (
+          <>
+            <div className="row">
+              <label htmlFor="idle-roaming-speed">
+                <strong>{t('ui.roamingSpeed', { value: settings.idleRoamingSpeed })}</strong>
+              </label>
+              <input
+                id="idle-roaming-speed"
+                type="range"
+                min="5"
+                max="60"
+                step="1"
+                value={settings.idleRoamingSpeed}
+                onChange={(event) => void update({ idleRoamingSpeed: Number(event.target.value) })}
+              />
+            </div>
+            <div className="row">
+              <label htmlFor="idle-roaming-left">
+                <strong>{t('ui.roamingLeftBound', { value: settings.idleRoamingBounds.left })}</strong>
+              </label>
+              <input
+                id="idle-roaming-left"
+                type="range"
+                min="0"
+                max={Math.max(0, settings.idleRoamingBounds.right - 10)}
+                step="1"
+                value={settings.idleRoamingBounds.left}
+                onChange={(event) => void update({
+                  idleRoamingBounds: {
+                    left: Number(event.target.value),
+                    right: settings.idleRoamingBounds.right,
+                  },
+                })}
+              />
+            </div>
+            <div className="row">
+              <label htmlFor="idle-roaming-right">
+                <strong>{t('ui.roamingRightBound', { value: settings.idleRoamingBounds.right })}</strong>
+              </label>
+              <input
+                id="idle-roaming-right"
+                type="range"
+                min={Math.min(100, settings.idleRoamingBounds.left + 10)}
+                max="100"
+                step="1"
+                value={settings.idleRoamingBounds.right}
+                onChange={(event) => void update({
+                  idleRoamingBounds: {
+                    left: settings.idleRoamingBounds.left,
+                    right: Number(event.target.value),
+                  },
+                })}
+              />
+            </div>
+          </>
+        )}
 
         <div className="row">
           <div>

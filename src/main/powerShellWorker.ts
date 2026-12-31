@@ -4,6 +4,7 @@ import { MediaCommand, MediaState } from '../shared/types';
 
 type WorkerCommand =
   | { kind: 'foreground' }
+  | { kind: 'fullscreen' }
   | { kind: 'media' }
   | { kind: 'control'; command: MediaCommand };
 
@@ -27,8 +28,40 @@ Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 public static class DeskSproutForeground {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT {
+    public int Left;
+    public int Top;
+    public int Right;
+    public int Bottom;
+  }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct MONITORINFO {
+    public int cbSize;
+    public RECT rcMonitor;
+    public RECT rcWork;
+    public uint dwFlags;
+  }
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+  [DllImport("user32.dll", SetLastError = true)] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+  [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMonitorInfoW", SetLastError = true)]
+  public static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+
+  public static bool IsForegroundFullscreen() {
+    IntPtr window = GetForegroundWindow();
+    if (window == IntPtr.Zero) return false;
+    RECT windowRect;
+    if (!GetWindowRect(window, out windowRect)) return false;
+    IntPtr monitor = MonitorFromWindow(window, 2);
+    if (monitor == IntPtr.Zero) return false;
+    MONITORINFO info = new MONITORINFO();
+    info.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+    if (!GetMonitorInfo(monitor, ref info)) return false;
+    return Math.Abs(windowRect.Left - info.rcMonitor.Left) <= 2 &&
+      Math.Abs(windowRect.Top - info.rcMonitor.Top) <= 2 &&
+      Math.Abs(windowRect.Right - info.rcMonitor.Right) <= 2 &&
+      Math.Abs(windowRect.Bottom - info.rcMonitor.Bottom) <= 2;
+  }
 }
 "@ | Out-Null
 
@@ -57,6 +90,10 @@ function Get-DeskSproutForegroundProcess {
   $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
   if ($null -eq $process) { return $null }
   return $process.ProcessName
+}
+
+function Test-DeskSproutForegroundFullscreen {
+  return [DeskSproutForeground]::IsForegroundFullscreen()
 }
 
 function Get-DeskSproutMedia {
@@ -109,6 +146,7 @@ while ($true) {
     if ($request.command -eq 'shutdown') { break }
     switch ($request.command) {
       'foreground' { $result = Get-DeskSproutForegroundProcess }
+      'fullscreen' { $result = Test-DeskSproutForegroundFullscreen }
       'media' { $result = Get-DeskSproutMedia }
       'control' { $result = Invoke-DeskSproutMediaControl ([string]$request.mediaCommand) }
       default { throw 'Unsupported PowerShell worker request' }
@@ -243,6 +281,11 @@ function getWorker(): PersistentPowerShellWorker {
 export function getForegroundProcessName(): Promise<string | null> {
   if (process.platform !== 'win32') return Promise.resolve(null);
   return getWorker().request<string | null>({ kind: 'foreground' });
+}
+
+export function getForegroundWindowFullscreen(): Promise<boolean> {
+  if (process.platform !== 'win32') return Promise.resolve(false);
+  return getWorker().request<boolean>({ kind: 'fullscreen' });
 }
 
 export function getCurrentMediaState(): Promise<unknown> {
