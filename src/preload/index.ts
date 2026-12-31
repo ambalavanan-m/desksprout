@@ -89,14 +89,31 @@ const api: DeskSproutAPI = {
   },
   todos: {
     list: () => ipcRenderer.invoke('todos:list') as Promise<TodoItem[]>,
-    add: (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) =>
-      ipcRenderer.invoke('todos:add', { text, dueAt, recurrence, priority }) as Promise<TodoItem>,
+    add: (
+      text: string,
+      dueAt: number | null,
+      recurrence: TodoRecurrence,
+      priority: TodoPriority,
+      tag?: string,
+      parentId?: number | null
+    ) =>
+      ipcRenderer.invoke('todos:add', { text, dueAt, recurrence, priority, tag, parentId }) as Promise<TodoItem>,
     toggle: (id: number) => ipcRenderer.invoke('todos:toggle', id) as Promise<TodoItem | null>,
     remove: (id: number) => ipcRenderer.invoke('todos:remove', id) as Promise<boolean>,
-    update: (id: number, text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) =>
-      ipcRenderer.invoke('todos:update', { id, text, dueAt, recurrence, priority }) as Promise<TodoItem | null>,
+    update: (
+      id: number,
+      text: string,
+      dueAt: number | null,
+      recurrence: TodoRecurrence,
+      priority: TodoPriority,
+      tag?: string
+    ) =>
+      ipcRenderer.invoke('todos:update', { id, text, dueAt, recurrence, priority, tag }) as Promise<TodoItem | null>,
     snooze: (id: number, duration: TodoSnooze) =>
       ipcRenderer.invoke('todos:snooze', { id, duration }) as Promise<boolean>,
+    clearCompleted: () => ipcRenderer.invoke('todos:clearCompleted') as Promise<number>,
+    reorder: (orderedIds: number[]) => ipcRenderer.invoke('todos:reorder', orderedIds) as Promise<void>,
+    getStreak: () => ipcRenderer.invoke('todos:getStreak') as Promise<number>,
   },
   island: {
     setIgnoreMouseEvents: (ignore: boolean) => {

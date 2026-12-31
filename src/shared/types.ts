@@ -355,6 +355,10 @@ export interface Contributor {
   url?: string;
 }
 
+export const DEFAULT_TODO_TAGS = ['work', 'personal', 'focus'] as const;
+
+export type TodoSortMode = 'due' | 'priority' | 'created' | 'manual';
+
 export interface TodoItem {
   id: number;
   text: string;
@@ -362,8 +366,12 @@ export interface TodoItem {
   done: boolean;
   remindedAt: number | null;
   createdAt: number;
+  completedAt: number | null;
   recurrence: TodoRecurrence;
   priority: TodoPriority;
+  tag: string;
+  parentId: number | null;
+  sortOrder: number;
 }
 
 export type TodoRecurrence = 'none' | 'daily' | 'weekdays' | 'weekly';
@@ -652,6 +660,7 @@ export interface PetState {
   activeTodoReminderId: number | null;
   hideUntilReminder: boolean;
   todos: TodoItem[];
+  todoStreak: number;
   petVisible: boolean;
   theme: ThemeId;
   effectiveTheme: Exclude<ThemeId, 'system'>;
@@ -716,11 +725,28 @@ export interface DeskSproutAPI {
   };
   todos: {
     list: () => Promise<TodoItem[]>;
-    add: (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => Promise<TodoItem>;
+    add: (
+      text: string,
+      dueAt: number | null,
+      recurrence: TodoRecurrence,
+      priority: TodoPriority,
+      tag?: string,
+      parentId?: number | null
+    ) => Promise<TodoItem>;
     toggle: (id: number) => Promise<TodoItem | null>;
     remove: (id: number) => Promise<boolean>;
-    update: (id: number, text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => Promise<TodoItem | null>;
+    update: (
+      id: number,
+      text: string,
+      dueAt: number | null,
+      recurrence: TodoRecurrence,
+      priority: TodoPriority,
+      tag?: string
+    ) => Promise<TodoItem | null>;
     snooze: (id: number, duration: TodoSnooze) => Promise<boolean>;
+    clearCompleted: () => Promise<number>;
+    reorder: (orderedIds: number[]) => Promise<void>;
+    getStreak: () => Promise<number>;
   };
   island: {
     setIgnoreMouseEvents: (ignore: boolean) => void;

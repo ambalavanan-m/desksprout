@@ -51,11 +51,28 @@ export interface IpcHandlersDeps {
   showPetContextMenu: () => void;
   getHotkeyStatus: () => HotkeyStatus;
   listTodos: () => TodoItem[];
-  addTodo: (text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => TodoItem;
+  addTodo: (
+    text: string,
+    dueAt: number | null,
+    recurrence: TodoRecurrence,
+    priority: TodoPriority,
+    tag?: string,
+    parentId?: number | null
+  ) => TodoItem;
   toggleTodo: (id: number) => TodoItem | null;
   deleteTodo: (id: number) => boolean;
-  updateTodo: (id: number, text: string, dueAt: number | null, recurrence: TodoRecurrence, priority: TodoPriority) => TodoItem | null;
+  updateTodo: (
+    id: number,
+    text: string,
+    dueAt: number | null,
+    recurrence: TodoRecurrence,
+    priority: TodoPriority,
+    tag?: string
+  ) => TodoItem | null;
   snoozeTodo: (id: number, duration: TodoSnooze) => boolean;
+  clearCompletedTodos: () => number;
+  reorderTodos: (orderedIds: number[]) => void;
+  getTodoStreak: () => number;
   setIslandIgnoreMouseEvents: (ignore: boolean) => void;
   setIslandExpanded: (expanded: boolean) => void;
   searchFiles: (term: string) => Promise<FileSearchResult[]>;
@@ -198,8 +215,12 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
         done: false,
         remindedAt: null,
         createdAt: Date.now(),
+        completedAt: null,
         recurrence: 'none',
         priority: 'normal',
+        tag: '',
+        parentId: null,
+        sortOrder: 0,
       };
     }
     const text = typeof (payload as { text?: unknown }).text === 'string'
@@ -213,7 +234,12 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
         ? recurrenceRaw
         : 'none';
     const priority: TodoPriority = (payload as { priority?: unknown }).priority === 'high' ? 'high' : 'normal';
-    return deps.addTodo(text, dueAt, recurrence, priority);
+    const tag = typeof (payload as { tag?: unknown }).tag === 'string'
+      ? (payload as { tag: string }).tag
+      : '';
+    const parentIdRaw = (payload as { parentId?: unknown }).parentId;
+    const parentId = typeof parentIdRaw === 'number' && Number.isFinite(parentIdRaw) ? parentIdRaw : null;
+    return deps.addTodo(text, dueAt, recurrence, priority, tag, parentId);
   });
 
   ipcMain.handle('todos:toggle', (_event, id: unknown) => {
@@ -234,6 +260,7 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
       dueAt?: unknown;
       recurrence?: unknown;
       priority?: unknown;
+      tag?: unknown;
     };
     if (typeof data.id !== 'number' || !Number.isFinite(data.id) || typeof data.text !== 'string') return null;
     const dueAt = typeof data.dueAt === 'number' && Number.isFinite(data.dueAt) ? data.dueAt : null;
@@ -242,7 +269,8 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
         ? data.recurrence
         : 'none';
     const priority: TodoPriority = data.priority === 'high' ? 'high' : 'normal';
-    return deps.updateTodo(data.id, data.text, dueAt, recurrence, priority);
+    const tag = typeof data.tag === 'string' ? data.tag : undefined;
+    return deps.updateTodo(data.id, data.text, dueAt, recurrence, priority, tag);
   });
 
   ipcMain.handle('todos:snooze', (_event, payload: unknown) => {
@@ -257,6 +285,16 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
     }
     return deps.snoozeTodo(data.id, data.duration);
   });
+
+  ipcMain.handle('todos:clearCompleted', () => deps.clearCompletedTodos());
+
+  ipcMain.handle('todos:reorder', (_event, orderedIds: unknown) => {
+    if (!Array.isArray(orderedIds)) return;
+    const ids = orderedIds.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    deps.reorderTodos(ids);
+  });
+
+  ipcMain.handle('todos:getStreak', () => deps.getTodoStreak());
 
   ipcMain.on('island:setIgnoreMouseEvents', (_event, ignore: unknown) => {
     if (typeof ignore === 'boolean') {

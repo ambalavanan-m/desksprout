@@ -246,8 +246,12 @@ describe('ActivityDatabase', () => {
       done: false,
       remindedAt: null,
       createdAt: 1699999990000,
+      completedAt: null,
       recurrence: 'none',
       priority: 'normal',
+      tag: '',
+      parentId: null,
+      sortOrder: 0,
     }]);
     db.close();
   });
