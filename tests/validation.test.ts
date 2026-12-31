@@ -2,11 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  detectHotkeyConflicts,
   mergeWithDefaults,
+  normalizeHotkeyAccelerator,
   sanitizeSettingsPatch,
   validateAppearancePack,
   validateRules,
 } from '../src/shared/validation';
+import { DEFAULT_HOTKEY_BINDINGS } from '../src/shared/types';
 
 describe('avatar customization settings', () => {
   it('accepts the expanded avatar options and clamps blush intensity', () => {
@@ -47,6 +50,50 @@ describe('avatar customization settings', () => {
     expect(presets[2]?.eyeColor).toBe(config.eyeColor);
     expect(mergeWithDefaults({}).avatarPresets).toHaveLength(6);
     expect(mergeWithDefaults({ avatarConfig: { hairStyle: 'ponytail' } }).avatarConfig.hairStyle).toBe('ponytail');
+  });
+});
+
+describe('customizable global hotkeys and context menu', () => {
+  it('defaults all hotkey actions and enables the right-click pet context menu', () => {
+    const settings = mergeWithDefaults({});
+    expect(settings.hotkeys).toEqual(DEFAULT_HOTKEY_BINDINGS);
+    expect(settings.petContextMenuEnabled).toBe(true);
+  });
+
+  it('normalizes valid accelerators and rejects invalid or bare-key accelerators', () => {
+    expect(normalizeHotkeyAccelerator('ctrl+shift+t')).toBe('Ctrl+Shift+T');
+    expect(normalizeHotkeyAccelerator('control + alt + space')).toBe('Ctrl+Alt+Space');
+    expect(normalizeHotkeyAccelerator('F10')).toBe('F10');
+    expect(normalizeHotkeyAccelerator('')).toBe('');
+    expect(normalizeHotkeyAccelerator('a')).toBeNull();
+    expect(normalizeHotkeyAccelerator('Ctrl+Ctrl+A')).toBeNull();
+    expect(normalizeHotkeyAccelerator('Alt+UnknownKey')).toBeNull();
+    expect(normalizeHotkeyAccelerator('Alt+')).toBeNull();
+  });
+
+  it('detects duplicate hotkey conflicts across actions', () => {
+    const conflicts = detectHotkeyConflicts({
+      ...DEFAULT_HOTKEY_BINDINGS,
+      toggleMute: 'alt+p',
+    });
+    expect(conflicts.togglePet).toBeDefined();
+    expect(conflicts.toggleMute).toBeDefined();
+    expect(conflicts.openIsland).toBeUndefined();
+  });
+
+  it('sanitizes hotkey patches while keeping defaults for invalid entries', () => {
+    const patched = sanitizeSettingsPatch({
+      petContextMenuEnabled: false,
+      hotkeys: {
+        toggleMute: 'ctrl+shift+m',
+        quickAddTodo: 'invalid-bare-key',
+        openSettings: '',
+      },
+    });
+    expect(patched.petContextMenuEnabled).toBe(false);
+    expect(patched.hotkeys?.toggleMute).toBe('Ctrl+Shift+M');
+    expect(patched.hotkeys?.quickAddTodo).toBe(DEFAULT_HOTKEY_BINDINGS.quickAddTodo);
+    expect(patched.hotkeys?.openSettings).toBe('');
   });
 });
 

@@ -309,6 +309,37 @@ export interface DisplayOption {
   scaleFactor: number;
 }
 
+export const HOTKEY_ACTIONS = [
+  'openIsland',
+  'togglePet',
+  'toggleGhostMode',
+  'toggleMute',
+  'toggleFocusTimer',
+  'quickAddTodo',
+  'triggerPetWave',
+  'openSettings',
+] as const;
+
+export type HotkeyAction = (typeof HOTKEY_ACTIONS)[number];
+
+export type HotkeyBindings = Record<HotkeyAction, string>;
+
+export const DEFAULT_HOTKEY_BINDINGS: HotkeyBindings = {
+  openIsland: 'Alt+Space',
+  togglePet: 'Alt+P',
+  toggleGhostMode: 'Alt+G',
+  toggleMute: 'Alt+M',
+  toggleFocusTimer: 'Alt+F',
+  quickAddTodo: 'Alt+T',
+  triggerPetWave: 'Alt+W',
+  openSettings: 'Alt+,',
+};
+
+export interface HotkeyStatus {
+  enabled: boolean;
+  errors: Partial<Record<HotkeyAction, string>>;
+}
+
 export interface ResourceDiagnostics {
   activePollingIntervalMs: number;
   databaseSizeBytes: number;
@@ -362,6 +393,8 @@ export interface AppSettings {
   settingsDensity: SettingsDensity;
   launchAtStartup: boolean;
   hotkeysEnabled: boolean;
+  hotkeys: HotkeyBindings;
+  petContextMenuEnabled: boolean;
   focusMinutes: number;
   focusBreakMinutes: number;
   longBreakMinutes: number;
@@ -422,6 +455,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   settingsDensity: 'comfortable',
   launchAtStartup: false,
   hotkeysEnabled: true,
+  hotkeys: { ...DEFAULT_HOTKEY_BINDINGS },
+  petContextMenuEnabled: true,
   focusMinutes: 25,
   focusBreakMinutes: 5,
   longBreakMinutes: 15,
@@ -497,6 +532,8 @@ export interface DeskSproutAPI {
     }>;
     clearCustomPet: () => Promise<void>;
     triggerWalkPreview: () => Promise<void>;
+    showContextMenu: () => void;
+    onOpenQuickTodo: (cb: () => void) => () => void;
   };
   todos: {
     list: () => Promise<TodoItem[]>;
@@ -559,6 +596,10 @@ export interface DeskSproutAPI {
     update: (patch: Partial<AppSettings>) => Promise<AppSettings>;
     onChanged: (cb: (settings: AppSettings) => void) => () => void;
     open: () => Promise<void>;
+  };
+  hotkeys: {
+    getStatus: () => Promise<HotkeyStatus>;
+    onStatusChanged: (cb: (status: HotkeyStatus) => void) => () => void;
   };
   theme: {
     getEffective: () => Promise<Exclude<ThemeId, 'system'>>;

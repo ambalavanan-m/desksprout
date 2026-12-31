@@ -11,7 +11,11 @@ import {
   AVATAR_OUTFIT_STYLES,
   AVATAR_PRESET_SLOTS,
   DEFAULT_AVATAR_CONFIG,
+  DEFAULT_HOTKEY_BINDINGS,
   DEFAULT_SETTINGS,
+  HOTKEY_ACTIONS,
+  HotkeyAction,
+  HotkeyBindings,
   ISLAND_COMPACT_MODES,
   ISLAND_POSITIONS,
   IslandCompactMode,
@@ -59,6 +63,147 @@ const AVATAR_EYE_SHAPE_SET: ReadonlySet<string> = new Set(AVATAR_EYE_SHAPES);
 const AVATAR_FACIAL_HAIR_SET: ReadonlySet<string> = new Set(AVATAR_FACIAL_HAIR);
 const AVATAR_OUTFIT_STYLE_SET: ReadonlySet<string> = new Set(AVATAR_OUTFIT_STYLES);
 const AVATAR_GLASSES_FRAME_SET: ReadonlySet<string> = new Set(AVATAR_GLASSES_FRAMES);
+
+const MODIFIER_ALIASES: Record<string, string> = {
+  commandorcontrol: 'CmdOrCtrl',
+  cmdorctrl: 'CmdOrCtrl',
+  ctrl: 'Ctrl',
+  control: 'Ctrl',
+  alt: 'Alt',
+  option: 'Alt',
+  shift: 'Shift',
+  super: 'Super',
+  meta: 'Super',
+  command: 'Cmd',
+  cmd: 'Cmd',
+};
+
+const MODIFIER_ORDER = ['CmdOrCtrl', 'Ctrl', 'Cmd', 'Alt', 'Shift', 'Super'];
+
+const NAMED_KEYS = new Map<string, string>([
+  ['space', 'Space'],
+  ['tab', 'Tab'],
+  ['enter', 'Enter'],
+  ['return', 'Enter'],
+  ['escape', 'Escape'],
+  ['esc', 'Escape'],
+  ['backspace', 'Backspace'],
+  ['delete', 'Delete'],
+  ['del', 'Delete'],
+  ['insert', 'Insert'],
+  ['ins', 'Insert'],
+  ['home', 'Home'],
+  ['end', 'End'],
+  ['pageup', 'PageUp'],
+  ['pagedown', 'PageDown'],
+  ['up', 'Up'],
+  ['arrowup', 'Up'],
+  ['down', 'Down'],
+  ['arrowdown', 'Down'],
+  ['left', 'Left'],
+  ['arrowleft', 'Left'],
+  ['right', 'Right'],
+  ['arrowright', 'Right'],
+  ['plus', 'Plus'],
+  ['comma', ','],
+  ['period', '.'],
+  ['slash', '/'],
+  ['backslash', '\\'],
+  ['semicolon', ';'],
+  ['quote', "'"],
+  ['bracketleft', '['],
+  ['bracketright', ']'],
+  ['minus', '-'],
+  ['equal', '='],
+  ['backquote', '`'],
+]);
+
+const SINGLE_KEY_REGEX = /^[A-Z0-9,./;'[\]\\\-=`]$/;
+const FUNCTION_KEY_REGEX = /^F([1-9]|1[0-9]|2[0-4])$/i;
+
+export function normalizeHotkeyAccelerator(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > 64) return null;
+
+  const parts = trimmed.split('+').map((part) => part.trim());
+  if (parts.some((part) => part.length === 0)) return null;
+
+  const modifiers = new Set<string>();
+  let key: string | null = null;
+
+  for (let i = 0; i < parts.length; i += 1) {
+    const token = parts[i];
+    const lower = token.toLowerCase();
+    const isLast = i === parts.length - 1;
+    const mod = MODIFIER_ALIASES[lower];
+
+    if (mod && !isLast) {
+      if (modifiers.has(mod)) return null;
+      modifiers.add(mod);
+      continue;
+    }
+
+    if (!isLast) return null;
+
+    if (NAMED_KEYS.has(lower)) {
+      key = NAMED_KEYS.get(lower)!;
+    } else if (FUNCTION_KEY_REGEX.test(token)) {
+      key = token.toUpperCase();
+    } else if (token.length === 1 && SINGLE_KEY_REGEX.test(token.toUpperCase())) {
+      key = token.toUpperCase();
+    } else {
+      return null;
+    }
+  }
+
+  if (!key) return null;
+  const isFunctionKey = FUNCTION_KEY_REGEX.test(key);
+  if (modifiers.size === 0 && !isFunctionKey) return null;
+
+  const orderedMods = MODIFIER_ORDER.filter((mod) => modifiers.has(mod));
+  return orderedMods.length > 0 ? `${orderedMods.join('+')}+${key}` : key;
+}
+
+export function getHotkeyCanonicalKey(accelerator: string): string {
+  const normalized = normalizeHotkeyAccelerator(accelerator);
+  return (normalized ?? accelerator.trim()).toLowerCase();
+}
+
+export function detectHotkeyConflicts(bindings: HotkeyBindings): Partial<Record<HotkeyAction, string>> {
+  const byAccelerator = new Map<string, HotkeyAction[]>();
+  for (const action of HOTKEY_ACTIONS) {
+    const raw = bindings[action];
+    if (!raw || !raw.trim()) continue;
+    const key = getHotkeyCanonicalKey(raw);
+    const list = byAccelerator.get(key) ?? [];
+    list.push(action);
+    byAccelerator.set(key, list);
+  }
+
+  const conflicts: Partial<Record<HotkeyAction, string>> = {};
+  for (const [, actions] of byAccelerator) {
+    if (actions.length < 2) continue;
+    for (const action of actions) {
+      conflicts[action] = `Conflicts with another shortcut (${bindings[action]}).`;
+    }
+  }
+  return conflicts;
+}
+
+function sanitizeHotkeyBindings(value: unknown): HotkeyBindings {
+  const clean: HotkeyBindings = { ...DEFAULT_HOTKEY_BINDINGS };
+  if (!isRecord(value)) return clean;
+  for (const action of HOTKEY_ACTIONS) {
+    const raw = value[action];
+    if (typeof raw !== 'string') continue;
+    const normalized = normalizeHotkeyAccelerator(raw);
+    if (normalized !== null) {
+      clean[action] = normalized;
+    }
+  }
+  return clean;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -317,6 +462,12 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   if (typeof patch.hotkeysEnabled === 'boolean') {
     clean.hotkeysEnabled = patch.hotkeysEnabled;
   }
+  if (isRecord(patch.hotkeys)) {
+    clean.hotkeys = sanitizeHotkeyBindings(patch.hotkeys);
+  }
+  if (typeof patch.petContextMenuEnabled === 'boolean') {
+    clean.petContextMenuEnabled = patch.petContextMenuEnabled;
+  }
   if (typeof patch.focusMinutes === 'number' && Number.isFinite(patch.focusMinutes)) {
     clean.focusMinutes = Math.round(clamp(patch.focusMinutes, 5, 120));
   }
@@ -391,6 +542,8 @@ export function mergeWithDefaults(raw: unknown): AppSettings {
     cozyAccessoryColors: patch.cozyAccessoryColors ? { ...patch.cozyAccessoryColors } : {},
     seasonalMood: patch.seasonalMood ?? DEFAULT_SETTINGS.seasonalMood,
     reducedMotion: patch.reducedMotion ?? DEFAULT_SETTINGS.reducedMotion,
+    hotkeys: patch.hotkeys ? { ...patch.hotkeys } : { ...DEFAULT_HOTKEY_BINDINGS },
+    petContextMenuEnabled: patch.petContextMenuEnabled ?? DEFAULT_SETTINGS.petContextMenuEnabled,
   };
 }
 

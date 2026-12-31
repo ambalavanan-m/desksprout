@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TodoItem, TodoPriority, TodoRecurrence } from '../../shared/types';
 import { CheckIcon, ClockIcon, CloseIcon, SendIcon } from '../components/Icons';
 import { useTranslation } from '../shared/useTranslation';
@@ -13,6 +13,7 @@ interface TodoBubbleProps {
   onMouseLeave: () => void;
   expanded: boolean;
   onToggleExpand: () => void;
+  focusTrigger?: number;
 }
 
 function formatDue(dueAt: number | null, locale: string): string | null {
@@ -53,8 +54,10 @@ export const TodoBubble: React.FC<TodoBubbleProps> = ({
   onMouseLeave,
   expanded,
   onToggleExpand,
+  focusTrigger,
 }) => {
   const { t, locale } = useTranslation();
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [text, setText] = useState('');
   const [dueInput, setDueInput] = useState('');
   const [recurrence, setRecurrence] = useState<TodoRecurrence>('none');
@@ -69,6 +72,12 @@ export const TodoBubble: React.FC<TodoBubbleProps> = ({
 
   const pendingCount = todos.filter((item) => !item.done).length;
   const visibleTodos = todos.filter((item) => item.done === (filter === 'completed'));
+
+  useEffect(() => {
+    if (focusTrigger && focusTrigger > 0) {
+      inputRef.current?.focus();
+    }
+  }, [focusTrigger]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,6 +116,7 @@ export const TodoBubble: React.FC<TodoBubbleProps> = ({
     >
       <form className="todo-composer" onSubmit={(e) => void handleSubmit(e)}>
         <input
+          ref={inputRef}
           type="text"
           className="todo-input"
           placeholder={t('ui.taskPlaceholder')}
