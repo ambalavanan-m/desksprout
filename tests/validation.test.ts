@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { mergeWithDefaults, sanitizeSettingsPatch, validateRules } from '../src/shared/validation';
+import {
+  mergeWithDefaults,
+  sanitizeSettingsPatch,
+  validateAppearancePack,
+  validateRules,
+} from '../src/shared/validation';
 
 describe('avatar customization settings', () => {
   it('accepts the expanded avatar options and clamps blush intensity', () => {
@@ -52,6 +57,31 @@ describe('settings density', () => {
       settingsDensity: 'compact',
     });
     expect(sanitizeSettingsPatch({ settingsDensity: 'dense' })).toEqual({});
+  });
+});
+
+describe('appearance packs', () => {
+  it('validates a data-only theme and sticker pack and bounds sticker size', () => {
+    const pack = {
+      formatVersion: 1,
+      name: 'Evening setup',
+      theme: 'ocean-dusk',
+      customAccentColor: '#f97316',
+      stickerPack: 'retro-pixel',
+      stickerPosition: 'floating-above',
+      stickerSize: 32,
+    };
+    expect(validateAppearancePack(pack)).toMatchObject({ valid: true, pack });
+    expect(validateAppearancePack({ ...pack, stickerSize: 49 })).toMatchObject({ valid: false });
+    expect(validateAppearancePack({ ...pack, command: 'not-data' })).toMatchObject({ valid: false });
+  });
+
+  it('sanitizes sticker position and size settings', () => {
+    expect(sanitizeSettingsPatch({ stickerPosition: 'top-left', stickerSize: 80 })).toMatchObject({
+      stickerPosition: 'top-left',
+      stickerSize: 48,
+    });
+    expect(mergeWithDefaults({}).stickerPosition).toBe('top-right');
   });
 });
 

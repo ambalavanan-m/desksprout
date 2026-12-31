@@ -991,6 +991,18 @@ body,
   filter: none;
 }
 
+.pet-sticker-badge.sticker-position-top-left {
+  right: auto;
+  left: 8px;
+}
+
+.pet-sticker-badge.sticker-position-floating-above {
+  top: -30px;
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .cozy-overlays {
   position: absolute;
   inset: 0;

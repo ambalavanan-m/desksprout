@@ -16,7 +16,10 @@ const INITIAL_STATE: PetState = {
   consentPromptDismissed: true,
   selectedPet: 'sprout',
   customPetDataUrl: null,
+  customPetDataUrls: {},
   stickerPack: 'botanical',
+  stickerPosition: 'top-right',
+  stickerSize: 26,
   walkPhase: 'none',
   activeTodoReminderId: null,
   hideUntilReminder: true,
@@ -24,6 +27,7 @@ const INITIAL_STATE: PetState = {
   petVisible: true,
   theme: 'emerald-dark',
   effectiveTheme: 'emerald-dark',
+  customAccentColor: null,
   glassyUi: true,
   avatarConfig: DEFAULT_AVATAR_CONFIG,
   cozyAccessories: [],
@@ -42,24 +46,41 @@ export const PetApp: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    const applyTheme = (effectiveTheme: string, glassyUi: boolean) => {
+    const applyTheme = (effectiveTheme: string, glassyUi: boolean, customAccentColor: string | null) => {
       document.documentElement.setAttribute('data-theme', effectiveTheme);
       document.documentElement.setAttribute('data-glass', String(glassyUi));
+      if (customAccentColor) {
+        document.documentElement.style.setProperty('--accent', customAccentColor);
+        document.documentElement.style.setProperty('--accent-strong', customAccentColor);
+      } else {
+        document.documentElement.style.removeProperty('--accent');
+        document.documentElement.style.removeProperty('--accent-strong');
+      }
     };
     window.deskSprout.pet.getState().then((state) => {
       if (active) {
         setPetState(state);
-        applyTheme(state.effectiveTheme, state.glassyUi);
+        applyTheme(state.effectiveTheme, state.glassyUi, state.customAccentColor);
       }
     });
     const unsubscribe = window.deskSprout.pet.onStateChange((state) => {
       if (active) {
         setPetState(state);
-        applyTheme(state.effectiveTheme, state.glassyUi);
+        applyTheme(state.effectiveTheme, state.glassyUi, state.customAccentColor);
       }
     });
     const unsubTheme = window.deskSprout.theme.onChanged((t) => {
-      if (active) applyTheme(t.effectiveTheme, t.glassyUi);
+      if (active) {
+        document.documentElement.setAttribute('data-theme', t.effectiveTheme);
+        document.documentElement.setAttribute('data-glass', String(t.glassyUi));
+        if (t.customAccentColor) {
+          document.documentElement.style.setProperty('--accent', t.customAccentColor);
+          document.documentElement.style.setProperty('--accent-strong', t.customAccentColor);
+        } else {
+          document.documentElement.style.removeProperty('--accent');
+          document.documentElement.style.removeProperty('--accent-strong');
+        }
+      }
     });
     return () => {
       active = false;
@@ -234,8 +255,11 @@ export const PetApp: React.FC = () => {
         <PetCharacter
           petId={petState.selectedPet}
           customPetDataUrl={petState.customPetDataUrl}
+          customPetDataUrls={petState.customPetDataUrls}
           animation={effectiveAnimation}
           stickerPack={petState.stickerPack}
+          stickerPosition={petState.stickerPosition}
+          stickerSize={petState.stickerSize}
           avatarConfig={petState.avatarConfig}
           cozyAccessories={petState.cozyAccessories}
           cozyAccessoryColors={petState.cozyAccessoryColors}

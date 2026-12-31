@@ -122,9 +122,30 @@ export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
 
 export const AVATAR_PRESET_SLOTS = 6;
 
-export const STICKER_PACKS = ['botanical', 'cozy', 'sparkle', 'none'] as const;
+export const STICKER_PACKS = [
+  'botanical',
+  'cozy',
+  'sparkle',
+  'retro-pixel',
+  'weather',
+  'minimal-mono',
+  'none',
+] as const;
 
 export type StickerPack = (typeof STICKER_PACKS)[number];
+
+export const STICKER_POSITIONS = ['top-right', 'top-left', 'floating-above'] as const;
+export type StickerPosition = (typeof STICKER_POSITIONS)[number];
+
+export interface AppearancePack {
+  formatVersion: 1;
+  name: string;
+  theme: ThemeId;
+  customAccentColor: string | null;
+  stickerPack: StickerPack;
+  stickerPosition: StickerPosition;
+  stickerSize: number;
+}
 
 export const THEME_IDS = [
   'system',
@@ -305,6 +326,8 @@ export interface AppSettings {
   hideUntilReminder: boolean;
   selectedPet: PetId;
   stickerPack: StickerPack;
+  stickerPosition: StickerPosition;
+  stickerSize: number;
   islandEnabled: boolean;
   islandPosition: IslandPosition;
   islandDisplayId: string;
@@ -318,6 +341,7 @@ export interface AppSettings {
   fileSearchMaxDepth: number;
   autoUpdateEnabled: boolean;
   theme: ThemeId;
+  customAccentColor: string | null;
   glassyUi: boolean;
   settingsDensity: SettingsDensity;
   launchAtStartup: boolean;
@@ -353,6 +377,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hideUntilReminder: true,
   selectedPet: 'sprout',
   stickerPack: 'botanical',
+  stickerPosition: 'top-right',
+  stickerSize: 26,
   islandEnabled: true,
   islandPosition: 'top-center',
   islandDisplayId: 'primary',
@@ -366,6 +392,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fileSearchMaxDepth: 4,
   autoUpdateEnabled: true,
   theme: 'emerald-dark',
+  customAccentColor: null,
   glassyUi: true,
   settingsDensity: 'comfortable',
   launchAtStartup: false,
@@ -394,7 +421,10 @@ export interface PetState {
   consentPromptDismissed: boolean;
   selectedPet: PetId;
   customPetDataUrl: string | null;
+  customPetDataUrls: Partial<Record<AnimationState, string>>;
   stickerPack: StickerPack;
+  stickerPosition: StickerPosition;
+  stickerSize: number;
   walkPhase: WalkPhase;
   activeTodoReminderId: number | null;
   hideUntilReminder: boolean;
@@ -402,6 +432,7 @@ export interface PetState {
   petVisible: boolean;
   theme: ThemeId;
   effectiveTheme: Exclude<ThemeId, 'system'>;
+  customAccentColor: string | null;
   glassyUi: boolean;
   avatarConfig: AvatarConfig;
   cozyAccessories: CozyAccessory[];
@@ -426,7 +457,12 @@ export interface DeskSproutAPI {
     setConsent: (accepted: boolean) => Promise<PetState>;
     show: () => Promise<void>;
     hide: () => Promise<void>;
-    importCustomPet: () => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
+    importCustomPet: (mode: 'file' | 'folder') => Promise<{
+      ok: boolean;
+      dataUrl?: string;
+      dataUrls?: Partial<Record<AnimationState, string>>;
+      error?: string;
+    }>;
     clearCustomPet: () => Promise<void>;
     triggerWalkPreview: () => Promise<void>;
   };
@@ -461,6 +497,10 @@ export interface DeskSproutAPI {
     exportJson: () => Promise<{ ok: boolean; path?: string }>;
     clearHistory: () => Promise<boolean>;
   };
+  appearancePack: {
+    export: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+    import: () => Promise<{ ok: boolean; error?: string }>;
+  };
   search: {
     query: (term: string) => Promise<FileSearchResult[]>;
     getRecentFiles: () => Promise<FileSearchResult[]>;
@@ -490,7 +530,12 @@ export interface DeskSproutAPI {
   };
   theme: {
     getEffective: () => Promise<Exclude<ThemeId, 'system'>>;
-    onChanged: (cb: (payload: { theme: ThemeId; effectiveTheme: Exclude<ThemeId, 'system'>; glassyUi: boolean }) => void) => () => void;
+    onChanged: (cb: (payload: {
+      theme: ThemeId;
+      effectiveTheme: Exclude<ThemeId, 'system'>;
+      customAccentColor: string | null;
+      glassyUi: boolean;
+    }) => void) => () => void;
   };
   tracking: {
     togglePause: () => Promise<boolean>;

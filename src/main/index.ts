@@ -4,6 +4,9 @@ import { BrowserWindow, app, dialog, globalShortcut, nativeTheme, powerMonitor, 
 import {
   ActivityCategory,
   ActivityObservation,
+  ANIMATION_STATES,
+  AnimationState,
+  AppearancePack,
   AppSettings,
   COMMUNITY_LINKS,
   Contributor,
@@ -19,7 +22,7 @@ import {
   ThemeId,
   UpdaterState,
 } from '../shared/types';
-import { validateRules } from '../shared/validation';
+import { validateAppearancePack, validateRules } from '../shared/validation';
 import { translate } from '../shared/i18n';
 import { sanitizeCustomPetSvg } from './customPet';
 import { ActivityDatabase } from './database';
@@ -74,6 +77,7 @@ let walkTimer: NodeJS.Timeout | null = null;
 let walkInterval: NodeJS.Timeout | null = null;
 let todoCheckTimer: NodeJS.Timeout | null = null;
 let pomodoroTimer: NodeJS.Timeout | null = null;
+let customPetDataUrls: Partial<Record<AnimationState, string>> = {};
 let customPetDataUrl: string | null = null;
 const fileIconCache = new Map<string, string>();
 let islandExpandedState = false;
@@ -97,31 +101,39 @@ function getCustomPetMetaPath(): string {
   return path.join(app.getPath('userData'), 'custom-pet.json');
 }
 
-function loadCustomPetFromDisk(): string | null {
+function loadCustomPetFromDisk(): Partial<Record<AnimationState, string>> {
   try {
     const metaPath = getCustomPetMetaPath();
-    if (!fs.existsSync(metaPath)) return null;
-    const parsed = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as { dataUrl?: unknown };
-    const dataUrl = normalizeCustomPetDataUrl(parsed.dataUrl);
-    if (!dataUrl) {
-      fs.unlinkSync(metaPath);
-      return null;
+    if (!fs.existsSync(metaPath)) return {};
+    const parsed = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as { dataUrl?: unknown; dataUrls?: unknown };
+    const source = parsed.dataUrls && typeof parsed.dataUrls === 'object'
+      ? parsed.dataUrls as Record<string, unknown>
+      : { idle: parsed.dataUrl };
+    const dataUrls: Partial<Record<AnimationState, string>> = {};
+    for (const state of Object.keys(source)) {
+      if (!ANIMATION_STATES.includes(state as AnimationState)) continue;
+      const dataUrl = normalizeCustomPetDataUrl(source[state]);
+      if (dataUrl) dataUrls[state as AnimationState] = dataUrl;
     }
-    if (dataUrl !== parsed.dataUrl) saveCustomPetToDisk(dataUrl);
-    return dataUrl;
+    if (!dataUrls.idle) {
+      fs.unlinkSync(metaPath);
+      return {};
+    }
+    if (JSON.stringify(dataUrls) !== JSON.stringify(source)) saveCustomPetToDisk(dataUrls);
+    return dataUrls;
   } catch {
-    return null;
+    return {};
   }
 }
 
-function saveCustomPetToDisk(dataUrl: string | null): void {
+function saveCustomPetToDisk(dataUrls: Partial<Record<AnimationState, string>> | null): void {
   const metaPath = getCustomPetMetaPath();
-  if (!dataUrl) {
+  if (!dataUrls) {
     if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
     return;
   }
   fs.mkdirSync(path.dirname(metaPath), { recursive: true });
-  fs.writeFileSync(metaPath, JSON.stringify({ dataUrl }), 'utf-8');
+  fs.writeFileSync(metaPath, JSON.stringify({ dataUrls }), 'utf-8');
 }
 
 function normalizeCustomPetDataUrl(value: unknown): string | null {
@@ -188,6 +200,7 @@ function broadcastTheme(): void {
   const payload = {
     theme: s.theme,
     effectiveTheme: getEffectiveTheme(),
+    customAccentColor: s.customAccentColor,
     glassyUi: s.glassyUi,
   };
   for (const win of [petWindow, islandWindow, settingsWindow]) {
@@ -415,7 +428,10 @@ function buildPetState(): PetState {
     consentPromptDismissed: s.consentPromptDismissed,
     selectedPet: s.selectedPet,
     customPetDataUrl,
+    customPetDataUrls: { ...customPetDataUrls },
     stickerPack: s.stickerPack,
+    stickerPosition: s.stickerPosition,
+    stickerSize: s.stickerSize,
     walkPhase,
     activeTodoReminderId,
     hideUntilReminder: s.hideUntilReminder,
@@ -423,6 +439,7 @@ function buildPetState(): PetState {
     petVisible,
     theme: s.theme,
     effectiveTheme: getEffectiveTheme(),
+    customAccentColor: s.customAccentColor,
     glassyUi: s.glassyUi,
     avatarConfig: s.avatarConfig,
     cozyAccessories: s.cozyAccessories,
@@ -889,7 +906,7 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   ) {
     syncIslandWindow();
   }
-  if (patch.theme !== undefined || patch.glassyUi !== undefined) {
+  if (patch.theme !== undefined || patch.customAccentColor !== undefined || patch.glassyUi !== undefined) {
     broadcastTheme();
   }
   if (patch.launchAtStartup !== undefined && patch.launchAtStartup !== prev.launchAtStartup) {
@@ -916,55 +933,129 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   return updated;
 }
 
-async function importCustomPet(): Promise<{ ok: boolean; dataUrl?: string; error?: string }> {
+function readCustomPetFile(filePath: string): string {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext !== '.svg' && ext !== '.png') {
+    throw new Error(`${path.basename(filePath)}: only SVG and PNG files are supported.`);
+  }
+  const stat = fs.statSync(filePath);
+  if (stat.size > MAX_CUSTOM_PET_BYTES) {
+    throw new Error(`${path.basename(filePath)}: image must be 2 MB or smaller.`);
+  }
+  let buffer = fs.readFileSync(filePath);
+  if (ext === '.svg') {
+    const source = buffer.toString('utf8');
+    if (!Buffer.from(source, 'utf8').equals(buffer)) {
+      throw new Error(`${path.basename(filePath)}: SVG must be valid UTF-8 text.`);
+    }
+    const sanitized = sanitizeCustomPetSvg(source);
+    if (!sanitized.ok) throw new Error(`${path.basename(filePath)}: ${sanitized.error}`);
+    buffer = Buffer.from(sanitized.svg, 'utf8');
+  } else if (buffer.length < PNG_SIGNATURE.length || !buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
+    throw new Error(`${path.basename(filePath)}: selected file is not a valid PNG image.`);
+  }
+  const mime = ext === '.svg' ? 'image/svg+xml' : 'image/png';
+  return `data:${mime};base64,${buffer.toString('base64')}`;
+}
+
+async function importCustomPet(mode: 'file' | 'folder'): Promise<{
+  ok: boolean;
+  dataUrl?: string;
+  dataUrls?: Partial<Record<AnimationState, string>>;
+  error?: string;
+}> {
   const result = await dialog.showOpenDialog({
-    title: 'Choose Custom Pet Image (SVG or PNG)',
-    properties: ['openFile'],
-    filters: [{ name: 'Pet Images', extensions: ['svg', 'png'] }],
+    title: mode === 'folder' ? 'Choose Custom Pet State Folder' : 'Choose Custom Pet Image (SVG or PNG)',
+    properties: mode === 'folder' ? ['openDirectory'] : ['openFile'],
+    ...(mode === 'file' ? { filters: [{ name: 'Pet Images', extensions: ['svg', 'png'] }] } : {}),
   });
   if (result.canceled || result.filePaths.length === 0) {
     return { ok: false };
   }
-  const filePath = result.filePaths[0];
   try {
-    const stat = fs.statSync(filePath);
-    if (stat.size > MAX_CUSTOM_PET_BYTES) {
-      return { ok: false, error: 'Image must be 2 MB or smaller.' };
-    }
-    const ext = path.extname(filePath).toLowerCase();
-    if (ext !== '.svg' && ext !== '.png') {
-      return { ok: false, error: 'Only SVG and PNG files are supported.' };
-    }
-    let buffer = fs.readFileSync(filePath);
-    if (buffer.length > MAX_CUSTOM_PET_BYTES) {
-      return { ok: false, error: 'Image must be 2 MB or smaller.' };
-    }
-    if (ext === '.svg') {
-      const source = buffer.toString('utf8');
-      if (!Buffer.from(source, 'utf8').equals(buffer)) {
-        return { ok: false, error: 'SVG must be valid UTF-8 text.' };
+    const dataUrls: Partial<Record<AnimationState, string>> = {};
+    if (mode === 'file') {
+      dataUrls.idle = readCustomPetFile(result.filePaths[0]);
+    } else {
+      const folderPath = result.filePaths[0];
+      let totalBytes = 0;
+      for (const fileName of fs.readdirSync(folderPath)) {
+        const match = /^([a-z0-9-]+)\.(svg|png)$/i.exec(fileName);
+        if (!match) continue;
+        const state = match[1].toLowerCase() as AnimationState;
+        if (!ANIMATION_STATES.includes(state)) continue;
+        if (dataUrls[state]) throw new Error(`Folder contains more than one file for "${state}". Keep one SVG or PNG per state.`);
+        const filePath = path.join(folderPath, fileName);
+        totalBytes += fs.statSync(filePath).size;
+        if (totalBytes > 10 * 1024 * 1024) throw new Error('State folder exceeds the 10 MB total import limit.');
+        dataUrls[state] = readCustomPetFile(filePath);
       }
-      const sanitized = sanitizeCustomPetSvg(source);
-      if (!sanitized.ok) return { ok: false, error: sanitized.error };
-      buffer = Buffer.from(sanitized.svg, 'utf8');
-    } else if (buffer.length < PNG_SIGNATURE.length || !buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
-      return { ok: false, error: 'Selected file is not a valid PNG image.' };
+      if (!dataUrls.idle) {
+        throw new Error('State folder needs an idle.svg or idle.png file; other states fall back to idle.');
+      }
     }
 
-    const mime = ext === '.svg' ? 'image/svg+xml' : 'image/png';
-    const dataUrl = `data:${mime};base64,${buffer.toString('base64')}`;
-    saveCustomPetToDisk(dataUrl);
-    customPetDataUrl = dataUrl;
+    saveCustomPetToDisk(dataUrls);
+    customPetDataUrls = dataUrls;
+    customPetDataUrl = dataUrls.idle ?? null;
     broadcastPetState();
-    return { ok: true, dataUrl };
-  } catch {
-    return { ok: false, error: 'Could not validate or save the image file.' };
+    return { ok: true, dataUrl: customPetDataUrl ?? undefined, dataUrls };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Could not validate or save the image files.' };
+  }
+}
+
+async function exportAppearancePack(): Promise<{ ok: boolean; path?: string; error?: string }> {
+  const result = await dialog.showSaveDialog({
+    title: 'Export Appearance Pack',
+    defaultPath: 'desksprout-appearance.json',
+    filters: [{ name: 'DeskSprout Appearance Pack', extensions: ['json'] }],
+  });
+  if (result.canceled || !result.filePath) return { ok: false };
+  const settings = store.get();
+  const pack: AppearancePack = {
+    formatVersion: 1,
+    name: 'My DeskSprout Appearance',
+    theme: settings.theme,
+    customAccentColor: settings.customAccentColor,
+    stickerPack: settings.stickerPack,
+    stickerPosition: settings.stickerPosition,
+    stickerSize: settings.stickerSize,
+  };
+  fs.writeFileSync(result.filePath, JSON.stringify(pack, null, 2), 'utf-8');
+  return { ok: true, path: result.filePath };
+}
+
+async function importAppearancePack(): Promise<{ ok: boolean; error?: string }> {
+  const result = await dialog.showOpenDialog({
+    title: 'Import Appearance Pack',
+    properties: ['openFile'],
+    filters: [{ name: 'DeskSprout Appearance Pack', extensions: ['json'] }],
+  });
+  if (result.canceled || result.filePaths.length === 0) return { ok: false };
+  try {
+    const stat = fs.statSync(result.filePaths[0]);
+    if (stat.size > 64 * 1024) return { ok: false, error: 'Appearance pack must be 64 KB or smaller.' };
+    const parsed: unknown = JSON.parse(fs.readFileSync(result.filePaths[0], 'utf-8'));
+    const validated = validateAppearancePack(parsed);
+    if (!validated.valid) return { ok: false, error: validated.errors.join(' ') };
+    updateSettings({
+      theme: validated.pack.theme,
+      customAccentColor: validated.pack.customAccentColor,
+      stickerPack: validated.pack.stickerPack,
+      stickerPosition: validated.pack.stickerPosition,
+      stickerSize: validated.pack.stickerSize,
+    });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? `Could not import appearance pack: ${error.message}` : 'Could not import appearance pack.' };
   }
 }
 
 async function initApp(): Promise<void> {
   store = new SettingsStore();
-  customPetDataUrl = loadCustomPetFromDisk();
+  customPetDataUrls = loadCustomPetFromDisk();
+  customPetDataUrl = customPetDataUrls.idle ?? null;
   fileSearch = new LocalFileSearch();
 
   const databasePath = path.join(app.getPath('userData'), 'desksprout.db');
@@ -1061,6 +1152,7 @@ async function initApp(): Promise<void> {
     importCustomPet,
     clearCustomPet: () => {
       saveCustomPetToDisk(null);
+      customPetDataUrls = {};
       customPetDataUrl = null;
       if (store.get().selectedPet === 'custom') {
         store.update({ selectedPet: 'sprout' });
@@ -1155,6 +1247,8 @@ async function initApp(): Promise<void> {
       fs.writeFileSync(res.filePath, JSON.stringify(payload, null, 2), 'utf-8');
       return { ok: true, path: res.filePath };
     },
+    exportAppearancePack,
+    importAppearancePack,
     clearHistory: () => {
       activityDb?.clearActivityHistory();
       pomodoroState = { ...pomodoroState, completedSessionsToday: 0 };

@@ -1,5 +1,12 @@
 import React from 'react';
-import { AnimationState, AvatarConfig, DEFAULT_AVATAR_CONFIG, PetId, StickerPack } from '../../../shared/types';
+import {
+  AnimationState,
+  AvatarConfig,
+  DEFAULT_AVATAR_CONFIG,
+  PetId,
+  StickerPack,
+  StickerPosition,
+} from '../../../shared/types';
 import { SproutSvg } from '../SproutSvg';
 import { StickerSvg } from '../StickerSvg';
 import { BunnySvg } from './BunnySvg';
@@ -18,8 +25,11 @@ import { CozyAccessory, SeasonalMood } from '../../../shared/types';
 interface PetCharacterProps {
   petId: PetId;
   customPetDataUrl: string | null;
+  customPetDataUrls?: Partial<Record<AnimationState, string>>;
   animation: AnimationState;
   stickerPack: StickerPack;
+  stickerPosition?: StickerPosition;
+  stickerSize?: number;
   avatarConfig?: AvatarConfig;
   cozyAccessories?: CozyAccessory[];
   cozyAccessoryColors?: Partial<Record<CozyAccessory, string>>;
@@ -30,8 +40,11 @@ interface PetCharacterProps {
 export const PetCharacter: React.FC<PetCharacterProps> = ({
   petId,
   customPetDataUrl,
+  customPetDataUrls,
   animation,
   stickerPack,
+  stickerPosition = 'top-right',
+  stickerSize = 26,
   avatarConfig = DEFAULT_AVATAR_CONFIG,
   cozyAccessories = [],
   cozyAccessoryColors = {},
@@ -39,11 +52,12 @@ export const PetCharacter: React.FC<PetCharacterProps> = ({
   reducedMotion = false,
 }) => {
   const renderBody = () => {
-    if (petId === 'custom' && customPetDataUrl) {
+    const stateDataUrl = customPetDataUrls?.[animation] ?? customPetDataUrls?.idle ?? customPetDataUrl;
+    if (petId === 'custom' && stateDataUrl) {
       return (
         <div className={`custom-pet-wrap state-${animation}`}>
           <img
-            src={customPetDataUrl}
+            src={stateDataUrl}
             alt="Custom desktop pet"
             className="custom-pet-img sprout-character"
             draggable={false}
@@ -74,8 +88,8 @@ export const PetCharacter: React.FC<PetCharacterProps> = ({
         <ellipse cx="50" cy="9" rx="43" ry="7" fill="rgba(16, 28, 18, 0.2)" />
       </svg>
       {stickerPack !== 'none' && animation !== 'idle' && (
-        <span className="pet-sticker-badge" aria-hidden="true">
-          <StickerSvg pack={stickerPack} animation={animation} />
+        <span className={`pet-sticker-badge sticker-position-${stickerPosition}`} aria-hidden="true">
+          <StickerSvg pack={stickerPack} animation={animation} size={stickerSize} />
         </span>
       )}
       {renderBody()}

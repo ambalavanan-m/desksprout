@@ -46,8 +46,9 @@ DeskSprout keeps you company **without watching you**:
   - Twelve original built-in animated SVG pets: **Sprout**, **Kitty**, **Bunny**, **Robot**, **Male**, **Female**, **Fox**, **Frog**, **Panda**, **Ghost**, **Owlet**, and **Cactus**.
   - Animated Pet Preview Gallery in Settings with a shared expression switcher; includes celebrate, focus-flame, hydrate, thinking, music-bop, and meditate states.
   - Live **Avatar Customizer** for Male/Female avatars: skin tone, 10 hair styles, eye shape/color, facial hair, four outfit and glasses-frame styles, blush, freckles, and mole details. Save up to six local presets or randomize with WCAG 3:1 contrast-checked colors.
-  - Optional local **SVG/PNG custom pet import** (max 2 MB, saved in `userData/custom-pet.json`). Imported SVGs are restricted to safe vector shapes and local-only fragment references; scripts, event handlers, and external resources are rejected. Settings provides animated state previews before activation, plus a remove action that restores Sprout when the custom pet is active.
-  - Hand-crafted **SVG sticker packs** (`Botanical`, `Cozy`, `Sparkle`, `Off`) — zero emojis anywhere in the UI.
+  - Optional local **SVG/PNG custom pet import** (max 2 MB per image, saved in `userData/custom-pet.json`), including state folders named `idle.svg`, `coding.svg`, `sleepy.png`, etc. Missing animation files fall back to `idle`; rejected SVGs report a source line/tag and reason. SVG depth, gradient-stop, transform-chain, and element limits guard imports.
+  - Hand-crafted inline **SVG sticker packs** (`Botanical`, `Cozy`, `Sparkle`, `Retro Pixel`, `Weather`, `Minimal Mono`, `Off`) with adjustable position and size.
+  - Local appearance JSON packs export/import the selected theme, optional custom accent color, and sticker settings. Packs are strictly validated data; they contain no scripts or executable content.
 - **Inline Todo List & Walk-In Reminders**
   - Message-style **todo composer** attached directly above the pet with optional due date/time reminders, check-off, and delete (stored locally in SQLite).
   - **Hide-until-reminder mode** (default ON): the pet stays hidden until a task reminder, focus timer, or reaction rule fires, then walks in from the left edge, pauses to remind, and walks out to the right.
