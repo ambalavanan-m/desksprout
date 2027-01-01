@@ -6,48 +6,26 @@ import {
   AMBIENT_SOUNDS,
   AmbientSleepTimer,
   AmbientSound,
-  ANIMATION_STATES,
   AnimationState,
   AppSettings,
-  AvatarConfig,
-  AVATAR_PRESET_SLOTS,
   BREATHING_PATTERNS,
   BreathingPattern,
   CHIME_STYLES,
   ChimeStyle,
-  COMMUNITY_LINKS,
   Contributor,
   DailySummaryEntry,
-  DATA_RETENTION_OPTIONS,
-  DataRetentionDays,
   DEFAULT_WELLNESS_PRESETS,
   DisplayOption,
-  HeatmapDayEntry,
-  IslandPosition,
-  PetId,
-  RULE_CATEGORIES,
   ReactionRule,
   ResourceDiagnostics,
-  RuleCategory,
-  StickerPack,
-  StickerPosition,
   ThemeId,
-  UI_FONT_SCALES,
-  UiFontScale,
   UpdaterState,
   WELLNESS_PRESET_KEYS,
   WellnessDailyStats,
   WellnessPresetKey,
-  CozyAccessory,
-  SeasonalMood,
 } from '../../shared/types';
-import { SearchIcon, SproutLogoIcon, UploadIcon } from '../components/Icons';
-import { HumanAvatarSvg } from '../pet/pets/HumanAvatarSvg';
-import { PetCharacter } from '../pet/pets/PetCharacter';
+import { SearchIcon, SproutLogoIcon } from '../components/Icons';
 import { WellnessGoalRing } from '../pet/WellnessGoalRing';
-import { CategoriesPanel, CATEGORY_LABELS } from './CategoriesPanel';
-import { HotkeysPanel } from './HotkeysPanel';
-import { RulesPanel } from './RulesPanel';
 import {
   AMBIENT_SOUND_LABELS,
   CHIME_STYLE_LABELS,
@@ -63,6 +41,15 @@ import {
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
 import { normalizeLocale, translate } from '../../shared/i18n';
+import { SettingsCard, SettingRow, ToggleSwitch } from './components/SettingsPrimitives';
+import { normalizeExclusionInput } from './utils';
+import { GeneralTab } from './tabs/GeneralTab';
+import { AppearanceTab } from './tabs/AppearanceTab';
+import { IslandTab } from './tabs/IslandTab';
+import { PrivacyTab } from './tabs/PrivacyTab';
+import { RulesTab } from './tabs/RulesTab';
+import { ActivityTab } from './tabs/ActivityTab';
+import { AboutTab } from './tabs/AboutTab';
 
 const PET_OPTIONS: Array<{ id: PetId; labelKey: string }> = [
   { id: 'sprout', labelKey: 'ui.petSprout' },
@@ -332,176 +319,9 @@ const SETTINGS_SEARCH_ENTRIES: Array<{
   { label: 'Adaptive polling interval', labelKey: 'ui.adaptivePolling', keywords: 'polling interval battery performance power', tab: 'privacy', target: 'settings-privacy' },
   { label: 'Excluded apps', labelKey: 'ui.searchExclusions', keywords: 'privacy process password banking exclusion', tab: 'privacy', target: 'settings-exclusions' },
   { label: 'Custom reaction rules', labelKey: 'ui.searchRules', keywords: 'rule reaction message animation cooldown', tab: 'rules', target: 'settings-rules' },
-  { label: 'Activity summary and data controls', labelKey: 'ui.searchActivity', keywords: 'activity history export clear database summary', tab: 'activity', target: 'settings-activity' },
+  { label: 'Activity summary and data controls', labelKey: 'ui.searchActivity', keywords: 'activity history export clear database summary heatmap streak retention', tab: 'activity', target: 'settings-activity' },
   { label: 'Contributors and community', labelKey: 'ui.searchCommunity', keywords: 'about contributors discord community', tab: 'about', target: 'settings-about' },
 ];
-
-function formatDuration(totalSeconds: number): string {
-  const mins = Math.round(totalSeconds / 60);
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.floor(mins / 60);
-  const rem = mins % 60;
-  return rem > 0 ? `${hours}h ${rem}m` : `${hours}h`;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ['KB', 'MB', 'GB'];
-  let value = bytes / 1024;
-  let unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
-    unitIndex += 1;
-  }
-  return `${value.toFixed(1)} ${units[unitIndex]}`;
-}
-
-function formatDayLabel(day: string, locale: string): string {
-  const parts = day.split('-').map(Number);
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return day;
-  const date = new Date(parts[0], parts[1] - 1, parts[2]);
-  return date.toLocaleDateString(locale === 'system' ? undefined : locale, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
-function normalizeExclusionInput(raw: string): string {
-  return raw.trim().toLowerCase().split(/[\\/]/).pop()!.replace(/\.exe$/i, '');
-}
-
-const SUMMARY_RANGE_OPTIONS: ReadonlyArray<7 | 14 | 30 | 90> = [7, 14, 30, 90];
-
-const RETENTION_LABELS: Record<DataRetentionDays, string> = {
-  0: 'Keep forever',
-  30: 'Keep 30 days',
-  90: 'Keep 90 days',
-  365: 'Keep 365 days',
-};
-
-const STREAK_MILESTONES: Array<{ days: number; label: string; desc: string; icon: React.ReactNode }> = [
-  {
-    days: 3,
-    label: 'Spark',
-    desc: '3-day streak',
-    icon: <path d="M13 2 4.5 13H11l-1 9 8.5-11H12l1-9Z" />,
-  },
-  {
-    days: 7,
-    label: 'Sprout',
-    desc: '7-day streak',
-    icon: <><path d="M12 21v-9" /><path d="M12 12c0-4 3-7 7-7 0 4-3 7-7 7Z" /><path d="M12 15c0-3.2-2.4-5.5-6-5.5 0 3.2 2.4 5.5 6 5.5Z" /></>,
-  },
-  {
-    days: 14,
-    label: 'Bloom',
-    desc: '14-day streak',
-    icon: <><circle cx="12" cy="12" r="2.5" /><path d="M12 3.5a2.5 2.5 0 0 1 2.2 3.7 2.5 2.5 0 0 1 4.1 2.8 2.5 2.5 0 0 1-.8 4.9 2.5 2.5 0 0 1-3.3 3.7 2.5 2.5 0 0 1-4.4 0 2.5 2.5 0 0 1-3.3-3.7 2.5 2.5 0 0 1-.8-4.9 2.5 2.5 0 0 1 4.1-2.8A2.5 2.5 0 0 1 12 3.5Z" /></>,
-  },
-  {
-    days: 30,
-    label: 'Grove',
-    desc: '30-day streak',
-    icon: <><path d="M12 3 5 12h4l-3 5h12l-3-5h4L12 3Z" /><path d="M12 17v4" /></>,
-  },
-  {
-    days: 90,
-    label: 'Canopy',
-    desc: '90-day streak',
-    icon: <><path d="M12 3 4 9h3l-3 5h16l-3-5h3L12 3Z" /><path d="M12 14v7" /><path d="M8.5 21h7" /></>,
-  },
-];
-
-function computeDeltaLabel(current: number, previous: number): { text: string; tone: 'up' | 'down' | 'flat' } {
-  if (current === 0 && previous === 0) return { text: '—', tone: 'flat' };
-  if (previous === 0) return { text: 'New', tone: 'up' };
-  const pct = Math.round(((current - previous) / previous) * 100);
-  if (pct === 0) return { text: '0%', tone: 'flat' };
-  return { text: pct > 0 ? `+${pct}%` : `${pct}%`, tone: pct > 0 ? 'up' : 'down' };
-}
-
-const FocusHeatmapSvg: React.FC<{ days: HeatmapDayEntry[]; locale: string }> = ({ days, locale }) => {
-  if (days.length === 0) {
-    return <p className="empty-state">No local activity yet.</p>;
-  }
-  const cellSize = 12;
-  const gap = 3;
-  const step = cellSize + gap;
-  const labelOffsetX = 24;
-  const topOffsetY = 8;
-
-  const firstParts = days[0].day.split('-').map(Number);
-  const startDow = firstParts.length === 3 ? new Date(firstParts[0], firstParts[1] - 1, firstParts[2]).getDay() : 0;
-
-  const totalSlots = startDow + days.length;
-  const weeks = Math.ceil(totalSlots / 7);
-  const width = labelOffsetX + weeks * step + 4;
-  const height = topOffsetY + 7 * step + 4;
-
-  const rowLabels: Array<{ row: number; text: string }> = [
-    { row: 1, text: 'M' },
-    { row: 3, text: 'W' },
-    { row: 5, text: 'F' },
-  ];
-
-  return (
-    <div className="heatmap-scroll">
-      <svg
-        className="focus-heatmap-svg"
-        width={width}
-        height={height}
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label={`${days.length}-day focus heatmap computed from local data`}
-      >
-        {rowLabels.map((item) => (
-          <text
-            key={item.row}
-            x={0}
-            y={topOffsetY + item.row * step + cellSize - 2}
-            className="heatmap-axis-label"
-          >
-            {item.text}
-          </text>
-        ))}
-        {days.map((entry, idx) => {
-          const slot = startDow + idx;
-          const col = Math.floor(slot / 7);
-          const row = slot % 7;
-          const x = labelOffsetX + col * step;
-          const y = topOffsetY + row * step;
-          const title = `${formatDayLabel(entry.day, locale)} · Focus: ${formatDuration(entry.focusSeconds)} · Sessions: ${entry.completedSessions} · Active: ${formatDuration(entry.activitySeconds)}`;
-          return (
-            <rect
-              key={entry.day}
-              x={x}
-              y={y}
-              width={cellSize}
-              height={cellSize}
-              rx={2.5}
-              className={`heatmap-cell level-${entry.level}`}
-            >
-              <title>{title}</title>
-            </rect>
-          );
-        })}
-      </svg>
-    </div>
-  );
-};
-
-const PetPreview: React.FC<{ id: PetId; avatarConfig: AvatarConfig }> = ({ id, avatarConfig }) => {
-  return (
-    <PetCharacter
-      petId={id}
-      customPetDataUrl={null}
-      animation="idle"
-      stickerPack="none"
-      avatarConfig={avatarConfig}
-    />
-  );
-};
 
 export const SettingsApp: React.FC = () => {
   const { t, locale } = useTranslation();
@@ -533,25 +353,21 @@ export const SettingsApp: React.FC = () => {
   const [showResetDialog, setShowResetDialog] = useState(false);
   const [keepTodosOnReset, setKeepTodosOnReset] = useState(true);
   const [positionStatus, setPositionStatus] = useState<string | null>(null);
-  const [ruleStatus, setRuleStatus] = useState<string | null>(null);
   const [newApp, setNewApp] = useState('');
   const [fileExtensionDraft, setFileExtensionDraft] = useState('');
   const [fileExcludeGlobDraft, setFileExcludeGlobDraft] = useState('');
   const [avatarPresetSlot, setAvatarPresetSlot] = useState(0);
   const [avatarPresetStatus, setAvatarPresetStatus] = useState<string | null>(null);
-
-  // Custom rule draft
-  const [ruleId, setRuleId] = useState('');
-  const [ruleCategory, setRuleCategory] = useState<RuleCategory>('coding');
-  const [ruleMinutes, setRuleMinutes] = useState(25);
-  const [ruleAnimation, setRuleAnimation] = useState<AnimationState>('happy');
-  const [ruleSay, setRuleSay] = useState('');
-  const [ruleCooldown, setRuleCooldown] = useState(60);
   const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
   const [settingsSearch, setSettingsSearch] = useState('');
   const [pendingSearchTarget, setPendingSearchTarget] = useState<string | null>(null);
   const [compactNav, setCompactNav] = useState(() => window.matchMedia('(max-width: 820px)').matches);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [wellnessStats, setWellnessStats] = useState<WellnessDailyStats>({
+    day: '',
+    breaksTaken: 0,
+    hydrationGlasses: 0,
+  });
 
   useEffect(() => {
     if (!settings) return;
@@ -621,11 +437,11 @@ export const SettingsApp: React.FC = () => {
     void loadInitialData();
     const unsubSettings = window.deskSprout.settings.onChanged((next) => setSettings(next));
     const unsubUpdater = window.deskSprout.updater.onStateChange((next) => setUpdater(next));
-    const unsubTheme = window.deskSprout.theme.onChanged((t) => {
-      setEffectiveTheme(t.effectiveTheme);
-      document.documentElement.setAttribute('data-theme', t.effectiveTheme);
-      document.documentElement.setAttribute('data-glass', String(t.glassyUi));
-      applyAccentTokens(document.documentElement, t.customAccentColor, t.effectiveTheme);
+    const unsubTheme = window.deskSprout.theme.onChanged((tPayload) => {
+      setEffectiveTheme(tPayload.effectiveTheme);
+      document.documentElement.setAttribute('data-theme', tPayload.effectiveTheme);
+      document.documentElement.setAttribute('data-glass', String(tPayload.glassyUi));
+      applyAccentTokens(document.documentElement, tPayload.customAccentColor, tPayload.effectiveTheme);
     });
     const unsubDisplays = window.deskSprout.settings.onDisplaysChanged(setDisplays);
     return () => {
@@ -653,12 +469,6 @@ export const SettingsApp: React.FC = () => {
       active = false;
     };
   }, [summaryDays, locale]);
-
-  const [wellnessStats, setWellnessStats] = useState<WellnessDailyStats>({
-    day: '',
-    breaksTaken: 0,
-    hydrationGlasses: 0,
-  });
 
   useEffect(() => {
     let active = true;
@@ -748,48 +558,6 @@ export const SettingsApp: React.FC = () => {
     }
   };
 
-  const saveAvatarPreset = async () => {
-    if (!settings) return;
-    const avatarPresets = [...settings.avatarPresets];
-    avatarPresets[avatarPresetSlot] = { ...settings.avatarConfig };
-    if (await update({ avatarPresets })) {
-      setAvatarPresetStatus(`Preset ${avatarPresetSlot + 1} saved.`);
-    }
-  };
-
-  const loadAvatarPreset = async () => {
-    const preset = settings?.avatarPresets[avatarPresetSlot];
-    if (preset && await update({ avatarConfig: { ...preset } })) {
-      setAvatarPresetStatus(`Preset ${avatarPresetSlot + 1} loaded.`);
-    }
-  };
-
-  const randomizeAvatar = async () => {
-    if (!settings) return;
-    const skinTone = SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)];
-    const choose = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
-    if (await update({
-      avatarConfig: {
-        ...settings.avatarConfig,
-        skinTone,
-        hairStyle: choose(HAIR_STYLES.map(({ id }) => id)),
-        hairColor: randomAccessibleColor([...HAIR_COLORS, '#000000', '#ffffff'], skinTone),
-        outfitColor: randomAccessibleColor(OUTFIT_COLORS, skinTone),
-        accessory: choose(ACCESSORIES.map(({ id }) => id)),
-        eyeShape: choose(EYE_SHAPES.map(({ id }) => id)),
-        eyeColor: randomAccessibleColor(EYE_COLORS, skinTone),
-        facialHair: choose(FACIAL_HAIR.map(({ id }) => id)),
-        outfitStyle: choose(OUTFIT_STYLES.map(({ id }) => id)),
-        glassesFrame: choose(GLASSES_FRAMES.map(({ id }) => id)),
-        blushIntensity: Math.round(Math.random() * 100) / 100,
-        freckles: Math.random() < 0.35,
-        mole: Math.random() < 0.2,
-      },
-    })) {
-      setAvatarPresetStatus('Randomized with at least 3:1 WCAG contrast against skin.');
-    }
-  };
-
   const handleAddExclusion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!settings) return;
@@ -801,56 +569,6 @@ export const SettingsApp: React.FC = () => {
     }
     if (await update({ excludedApps: [...settings.excludedApps, normalized] })) {
       setNewApp('');
-    }
-  };
-
-  const handleAddRule = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const slug = ruleId
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-    if (!slug || !ruleSay.trim()) {
-      setRuleStatus(t('ui.ruleNameMessageRequired'));
-      return;
-    }
-    const nextRules: ReactionRule[] = [
-      ...rules,
-      {
-        id: slug,
-        when: { category: ruleCategory, minutes: ruleMinutes },
-        then: { animation: ruleAnimation, say: ruleSay.trim() },
-        cooldownMinutes: ruleCooldown,
-      },
-    ];
-    try {
-      const res = await window.deskSprout.rules.save(nextRules);
-      if (res.ok && res.rules) {
-        setRules(res.rules);
-        setRuleId('');
-        setRuleSay('');
-        setRuleStatus(t('ui.ruleSaved'));
-      } else {
-        setRuleStatus(res.errors?.join('; ') ?? t('ui.couldNotSaveRule'));
-      }
-    } catch {
-      setRuleStatus(t('ui.localActionError'));
-    }
-  };
-
-  const handleDeleteRule = async (id: string) => {
-    try {
-      const nextRules = rules.filter((r) => r.id !== id);
-      const res = await window.deskSprout.rules.save(nextRules);
-      if (res.ok && res.rules) {
-        setRules(res.rules);
-        setRuleStatus(t('ui.ruleRemoved'));
-      } else {
-        setRuleStatus(res.errors?.join('; ') ?? t('ui.couldNotSaveRule'));
-      }
-    } catch {
-      setRuleStatus(t('ui.localActionError'));
     }
   };
 
@@ -1014,2395 +732,368 @@ export const SettingsApp: React.FC = () => {
             }
           }}
         >
-      <div className="settings-page-heading">
-        <div>
-          <p className="brand-kicker">{t('ui.settings')}</p>
-          <h2>{t(TAB_LABEL_KEYS[activeTab])}</h2>
-        </div>
-        <span className="page-status">{t('ui.yourSettingsStayLocal')}</span>
-      </div>
-      {localLoadError && (
-        <div className="settings-notice" role="alert">
-          <p>{t('ui.localDataLoadError')}</p>
-          <button type="button" className="pill-btn small" onClick={() => void loadInitialData()} disabled={settingsLoading}>
-            {t('ui.retry')}
-          </button>
-        </div>
-      )}
-      {saveError && (
-        <div className="settings-notice settings-notice-error" role="alert">
-          <p>{t('ui.settingsSaveError')}</p>
-          <button
-            type="button"
-            className="pill-btn small"
-            disabled={!pendingSettingsPatch}
-            onClick={() => pendingSettingsPatch && void update(pendingSettingsPatch)}
-          >
-            {t('ui.retry')}
-          </button>
-        </div>
-      )}
-      <section className="card" id="settings-themes" hidden={activeTab !== 'appearance'}>
-        <h2>{t('ui.themesGlassy')}</h2>
-        <div className="theme-grid" role="group" aria-label={t('ui.themesGlassy')}>
-          {THEME_OPTIONS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={settings.theme === option.id}
-              className={`theme-chip ${settings.theme === option.id ? 'active' : ''}`}
-              onClick={() => void update({ theme: option.id })}
-            >
-              <span className="theme-swatch" style={{ background: option.swatch }} />
-              <span>{option.labelKey ? t(option.labelKey) : option.label}</span>
-            </button>
-          ))}
-        </div>
-        <div className="row" style={{ marginTop: 12 }}>
-          <div>
-            <strong>Custom theme accent</strong>
-            <p className="muted">Derives hover, tint, and text ink locally or restores the selected theme's default.</p>
-            {accentDerivation && (
-              <div className="accent-derived-preview" aria-live="polite">
-                <span className="accent-sample">Accent</span>
-                <span className="accent-sample is-hover">Hover</span>
-                <span className="accent-sample is-tint">Tint</span>
-                <span className="muted">Surface contrast: {accentDerivation.surfaceContrast.toFixed(1)}:1</span>
-              </div>
-            )}
-            {accentDerivation?.contrastWarning && (
-              <p className="contrast-warning" role="status" aria-live="polite">
-                {accentDerivation.contrastWarning}
-              </p>
-            )}
+          <div className="settings-page-heading">
+            <div>
+              <p className="brand-kicker">{t('ui.settings')}</p>
+              <h2>{t(TAB_LABEL_KEYS[activeTab])}</h2>
+            </div>
+            <span className="page-status">{t('ui.yourSettingsStayLocal')}</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input
-              type="color"
-              aria-label="Custom theme accent"
-              value={settings.customAccentColor ?? '#10b981'}
-              onChange={(event) => void update({ customAccentColor: event.target.value })}
-            />
-            {settings.customAccentColor && (
-              <button type="button" className="pill-btn small" onClick={() => void update({ customAccentColor: null })}>
-                Reset
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="row" style={{ marginTop: 12 }}>
-          <div>
-            <strong>Glassy UI</strong>
-            <p className="muted">{t('ui.glassyDescription')}</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.glassyUi}
-              onChange={(e) => void update({ glassyUi: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-        <div className="row" style={{ marginTop: 12 }}>
-          <div>
-            <strong>Local appearance packs</strong>
-            <p className="muted">Export or import a validated JSON pack with your theme and sticker settings.</p>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                try {
-                  const result = await window.deskSprout.appearancePack.export();
-                  setAppearancePackStatus(result.ok ? `Saved to ${result.path}` : result.error ?? 'Export canceled.');
-                } catch {
-                  setAppearancePackStatus(translate(locale, 'ui.localActionError'));
-                }
-              }}
-            >
-              Export JSON
-            </button>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                try {
-                  const result = await window.deskSprout.appearancePack.import();
-                  setAppearancePackStatus(result.ok ? 'Appearance pack imported.' : result.error ?? 'Import canceled.');
-                } catch {
-                  setAppearancePackStatus(translate(locale, 'ui.localActionError'));
-                }
-              }}
-            >
-              Import JSON
-            </button>
-          </div>
-        </div>
-        {appearancePackStatus && <p className="muted" role="status" aria-live="polite">{appearancePackStatus}</p>}
-      </section>
 
-      <section className="card" id="settings-density" hidden={activeTab !== 'appearance'}>
-        <div className="card-head-row">
-          <div>
-            <h2>{t('ui.settingsDensity')}</h2>
-            <p className="muted">{t('ui.densityDescription')}</p>
-          </div>
-          <select
-            className="text-input density-control"
-            aria-label={t('ui.settingsDensity')}
-            value={settings.settingsDensity}
-            onChange={(event) => void update({ settingsDensity: event.target.value as AppSettings['settingsDensity'] })}
-          >
-            <option value="comfortable">{t('ui.densityComfortable')}</option>
-            <option value="compact">{t('ui.densityCompact')}</option>
-          </select>
-        </div>
-        <div className="row" style={{ marginTop: 12 }}>
-          <div>
-            <strong>UI font size</strong>
-            <p className="muted">Scale interface text across Settings, Island, and Pet speech bubbles.</p>
-          </div>
-          <div className="font-scale-group" role="group" aria-label="UI font size">
-            {UI_FONT_SCALES.map((scale: UiFontScale) => (
-              <button
-                key={scale}
-                type="button"
-                aria-pressed={settings.uiFontScale === scale}
-                className={`pill-btn small ${settings.uiFontScale === scale ? 'active' : ''}`}
-                onClick={() => void update({ uiFontScale: scale })}
-              >
-                {scale}%
+          {localLoadError && (
+            <div className="settings-notice" role="alert">
+              <p>{t('ui.localDataLoadError')}</p>
+              <button type="button" className="pill-btn small" onClick={() => void loadInitialData()} disabled={settingsLoading}>
+                {t('ui.retry')}
               </button>
-            ))}
-          </div>
-        </div>
-        <div className="row" style={{ marginTop: 12 }}>
-          <div>
-            <strong>Reduced motion override</strong>
-            <p className="muted">Stop UI, pet, and seasonal FX animations independently of your OS setting.</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              aria-label="Reduced motion override"
-              checked={settings.reducedMotion}
-              onChange={(event) => void update({ reducedMotion: event.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-      </section>
+            </div>
+          )}
 
-      <section className="card" id="settings-pet" hidden={activeTab !== 'appearance'}>
-        <h2>{t('ui.customPetsStickers')}</h2>
-        <div className="pet-grid">
-          {PET_OPTIONS.map((pet) => (
-            <button
-              key={pet.id}
-              type="button"
-              className={`pet-option ${settings.selectedPet === pet.id ? 'active' : ''}`}
-              onClick={() => void update({ selectedPet: pet.id })}
-            >
-              <span className="pet-thumb">
-                <PetPreview id={pet.id} avatarConfig={settings.avatarConfig} />
-              </span>
-              <span>{t(pet.labelKey)}</span>
-            </button>
-          ))}
-          <button
-            type="button"
-            className={`pet-option ${settings.selectedPet === 'custom' ? 'active' : ''}`}
-            onClick={async () => {
-              try {
-                const res = await window.deskSprout.pet.importCustomPet('file');
-                if (res.ok && res.dataUrl) {
-                  setCustomPetDataUrl(res.dataUrl);
-                  setCustomPetDataUrls(res.dataUrls ?? { idle: res.dataUrl });
-                  setCustomPetPreviewState('idle');
-                  setImportStatus(t('ui.customPetImported'));
-                } else if (res.error) {
-                  setImportStatus(res.error);
-                }
-              } catch {
-                setImportStatus(translate(locale, 'ui.localActionError'));
-              }
-            }}
-          >
-            <span className={`pet-thumb ${customPetDataUrl ? '' : 'upload-thumb'}`}>
-              {customPetDataUrl
-                ? <img src={customPetDataUrl} alt="" className="custom-pet-thumbnail" />
-                : <UploadIcon size={24} />}
-            </span>
-            <span>{customPetDataUrl ? 'Replace custom pet' : 'Import SVG/PNG'}</span>
-          </button>
-          <button
-            type="button"
-            className="pet-option"
-            onClick={async () => {
-              try {
-                const res = await window.deskSprout.pet.importCustomPet('folder');
-                if (res.ok && res.dataUrl) {
-                  setCustomPetDataUrl(res.dataUrl);
-                  setCustomPetDataUrls(res.dataUrls ?? { idle: res.dataUrl });
-                  setCustomPetPreviewState('idle');
-                  setImportStatus('Imported state-mapped pet folder. Missing states use idle.');
-                } else if (res.error) {
-                  setImportStatus(res.error);
-                }
-              } catch {
-                setImportStatus(translate(locale, 'ui.localActionError'));
-              }
-            }}
-          >
-            <span className="pet-thumb upload-thumb"><UploadIcon size={24} /></span>
-            <span>Import state folder</span>
-          </button>
-        </div>
-        <div className="pet-gallery-heading">
-          <div>
-            <strong>Pet Preview Gallery</strong>
-            <p className="muted">See every built-in pet in the same animated expression.</p>
-          </div>
-          <label className="pet-gallery-state">
-            <span>Expression</span>
-            <select
-              className="text-input"
-              aria-label="Pet gallery expression"
-              value={petGalleryState}
-              onChange={(event) => setPetGalleryState(event.target.value as AnimationState)}
-            >
-              {PET_GALLERY_STATES.map((state) => (
-                <option key={state} value={state}>{state.replace('-', ' ')}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="pet-gallery" aria-label="Animated built-in pet previews">
-          {PET_OPTIONS.map((pet) => (
-            <div className="pet-gallery-item" key={pet.id}>
-              <div className="pet-gallery-character">
-                <PetCharacter
-                  petId={pet.id}
-                  customPetDataUrl={null}
-                  animation={petGalleryState}
-                  stickerPack="none"
-                  avatarConfig={settings.avatarConfig}
-                  reducedMotion={settings.reducedMotion}
-                />
-              </div>
-              <span>{t(pet.labelKey)}</span>
-            </div>
-          ))}
-        </div>
-        {importStatus && <p className="muted" role="status" aria-live="polite" style={{ marginTop: 8 }}>{importStatus}</p>}
-        {customPetDataUrl && (
-          <div className="custom-pet-preview-panel">
-            <div className="custom-pet-preview-heading">
-              <div>
-                <strong>{t('ui.customPetPreview')}</strong>
-                <p className="muted">{t('ui.customPetPreviewDescription')}</p>
-              </div>
-              <div className={`custom-pet-state-preview state-${customPetPreviewState}`}>
-                <img
-                  src={customPetDataUrls[customPetPreviewState] ?? customPetDataUrls.idle ?? customPetDataUrl}
-                  alt={`${customPetPreviewState} custom pet preview`}
-                />
-              </div>
-            </div>
-            <div className="custom-pet-state-list" aria-label={t('ui.previewState')}>
-              {CUSTOM_PET_PREVIEW_STATES.map((state) => (
-                <button
-                  key={state}
-                  type="button"
-                  className={`pill-btn small ${customPetPreviewState === state ? 'active' : ''}`}
-                  aria-pressed={customPetPreviewState === state}
-                  onClick={() => setCustomPetPreviewState(state)}
-                >
-                  {state.replace('-', ' ')}
-                </button>
-              ))}
-            </div>
-            <div className="custom-pet-preview-actions">
+          {saveError && (
+            <div className="settings-notice settings-notice-error" role="alert">
+              <p>{t('ui.settingsSaveError')}</p>
               <button
                 type="button"
                 className="pill-btn small"
-                onClick={() => void update({ selectedPet: 'custom' })}
+                disabled={!pendingSettingsPatch}
+                onClick={() => pendingSettingsPatch && void update(pendingSettingsPatch)}
               >
-                {t('ui.activateCustomPet')}
-              </button>
-              <button
-                type="button"
-                className="pill-btn small"
-                onClick={async () => {
-                  try {
-                    await window.deskSprout.pet.clearCustomPet();
-                    setCustomPetDataUrl(null);
-                    setCustomPetDataUrls({});
-                    setImportStatus(t('ui.customPetRemoved'));
-                  } catch {
-                    setImportStatus(translate(locale, 'ui.localActionError'));
-                  }
-                }}
-              >
-                {t('ui.removeCustomPet')}
+                {t('ui.retry')}
               </button>
             </div>
-          </div>
-        )}
-        {(settings.selectedPet === 'male' || settings.selectedPet === 'female') && (
-          <div className="avatar-customizer">
-            <div className="avatar-live-preview">
-              <HumanAvatarSvg
-                animation="wave"
-                variant={settings.selectedPet}
-                config={settings.avatarConfig}
+          )}
+
+          <GeneralTab
+            active={activeTab === 'general'}
+            settings={settings}
+            updater={updater}
+            update={update}
+            setUpdater={setUpdater}
+            t={t}
+          />
+
+          <AppearanceTab
+            active={activeTab === 'appearance'}
+            settings={settings}
+            displays={displays}
+            accentDerivation={accentDerivation}
+            appearancePackStatus={appearancePackStatus}
+            setAppearancePackStatus={setAppearancePackStatus}
+            importStatus={importStatus}
+            setImportStatus={setImportStatus}
+            customPetDataUrl={customPetDataUrl}
+            setCustomPetDataUrl={setCustomPetDataUrl}
+            customPetDataUrls={customPetDataUrls}
+            setCustomPetDataUrls={setCustomPetDataUrls}
+            customPetPreviewState={customPetPreviewState}
+            setCustomPetPreviewState={setCustomPetPreviewState}
+            petGalleryState={petGalleryState}
+            setPetGalleryState={setPetGalleryState}
+            positionStatus={positionStatus}
+            setPositionStatus={setPositionStatus}
+            avatarPresetSlot={avatarPresetSlot}
+            setAvatarPresetSlot={setAvatarPresetSlot}
+            avatarPresetStatus={avatarPresetStatus}
+            setAvatarPresetStatus={setAvatarPresetStatus}
+            update={update}
+            t={t}
+          />
+
+          <IslandTab
+            active={activeTab === 'island'}
+            settings={settings}
+            displays={displays}
+            defaultFolders={defaultFolders}
+            fileExtensionDraft={fileExtensionDraft}
+            setFileExtensionDraft={setFileExtensionDraft}
+            fileExcludeGlobDraft={fileExcludeGlobDraft}
+            setFileExcludeGlobDraft={setFileExcludeGlobDraft}
+            update={update}
+            t={t}
+          />
+
+          <SettingsCard id="settings-sound" hidden={activeTab !== 'sound'}>
+            <h2>Sound &amp; Ambient Audio</h2>
+            <p className="muted" style={{ marginTop: -4 }}>
+              100% offline procedural Web Audio synthesis — zero bundled MP3s or network calls.
+            </p>
+            <SettingRow title="Ambient soundscape" description="Choose a synthesized background soundscape.">
+              <select
+                className="text-input"
+                aria-label="Ambient soundscape"
+                style={{ width: 170 }}
+                value={settings.ambientSound}
+                onChange={(e) => void update({ ambientSound: e.target.value as AmbientSound })}
+              >
+                {AMBIENT_SOUNDS.map((sound) => (
+                  <option key={sound} value={sound}>{AMBIENT_SOUND_LABELS[sound]}</option>
+                ))}
+              </select>
+            </SettingRow>
+            <SettingRow title="Mute ambient sound" description="Quickly silence ambient audio without clearing your soundscape.">
+              <ToggleSwitch
+                checked={settings.ambientMuted}
+                onChange={(checked) => void update({ ambientMuted: checked })}
               />
-            </div>
-            <div className="avatar-controls">
-              <div className="avatar-row">
-                <span className="group-label">{t('ui.skin')}</span>
-                <div className="swatch-row">
-                  {SKIN_TONES.map((tone) => (
-                    <button
-                      key={tone}
-                      type="button"
-                      className={`color-dot ${settings.avatarConfig.skinTone === tone ? 'active' : ''}`}
-                      style={{ background: tone }}
-                      aria-label={`Skin tone ${tone}`}
-                      onClick={() =>
-                        void update({ avatarConfig: { ...settings.avatarConfig, skinTone: tone } })
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-              <div className="avatar-row">
-                <span className="group-label">{t('ui.hair')}</span>
-                <select
-                  className="text-input"
-                  style={{ width: 'auto' }}
-                  value={settings.avatarConfig.hairStyle}
-                  onChange={(e) =>
-                    void update({
-                      avatarConfig: {
-                        ...settings.avatarConfig,
-                        hairStyle: e.target.value as AvatarConfig['hairStyle'],
-                      },
-                    })
-                  }
-                >
-                  {HAIR_STYLES.map((hs) => (
-                    <option key={hs.id} value={hs.id}>{t(hs.labelKey)}</option>
-                  ))}
-                </select>
-                <div className="swatch-row">
-                  {HAIR_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      className={`color-dot ${settings.avatarConfig.hairColor === color ? 'active' : ''}`}
-                      style={{ background: color }}
-                      aria-label={`Hair color ${color}`}
-                      onClick={() =>
-                        void update({ avatarConfig: { ...settings.avatarConfig, hairColor: color } })
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-              <div className="avatar-row">
-                <span className="group-label">{t('ui.outfit')}</span>
-                <div className="swatch-row">
-                  {OUTFIT_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      className={`color-dot ${settings.avatarConfig.outfitColor === color ? 'active' : ''}`}
-                      style={{ background: color }}
-                      aria-label={`Outfit color ${color}`}
-                      onClick={() =>
-                        void update({ avatarConfig: { ...settings.avatarConfig, outfitColor: color } })
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-              <div className="avatar-row">
-                <span className="group-label">{t('ui.gear')}</span>
-                <select
-                  className="text-input"
-                  style={{ width: 'auto' }}
-                  value={settings.avatarConfig.accessory}
-                  onChange={(e) =>
-                    void update({
-                      avatarConfig: {
-                        ...settings.avatarConfig,
-                        accessory: e.target.value as AvatarConfig['accessory'],
-                      },
-                    })
-                  }
-                >
-                  {ACCESSORIES.map((acc) => (
-                    <option key={acc.id} value={acc.id}>{acc.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="avatar-row">
-                <span className="group-label">Outfit style</span>
-                <select
-                  className="text-input"
-                  style={{ width: 'auto' }}
-                  aria-label="Outfit style"
-                  value={settings.avatarConfig.outfitStyle}
-                  onChange={(e) => void update({
-                    avatarConfig: { ...settings.avatarConfig, outfitStyle: e.target.value as AvatarConfig['outfitStyle'] },
-                  })}
-                >
-                  {OUTFIT_STYLES.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
-                </select>
-              </div>
-              <div className="avatar-row">
-                <span className="group-label">Eyes</span>
-                <select
-                  className="text-input"
-                  style={{ width: 'auto' }}
-                  aria-label="Eye shape"
-                  value={settings.avatarConfig.eyeShape}
-                  onChange={(e) => void update({
-                    avatarConfig: { ...settings.avatarConfig, eyeShape: e.target.value as AvatarConfig['eyeShape'] },
-                  })}
-                >
-                  {EYE_SHAPES.map((shape) => <option key={shape.id} value={shape.id}>{shape.label}</option>)}
-                </select>
-                <div className="swatch-row">
-                  {EYE_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      className={`color-dot ${settings.avatarConfig.eyeColor === color ? 'active' : ''}`}
-                      style={{ background: color }}
-                      aria-label={`Eye color ${color}`}
-                      onClick={() => void update({ avatarConfig: { ...settings.avatarConfig, eyeColor: color } })}
-                    />
-                  ))}
-                </div>
-              </div>
-              <div className="avatar-row">
-                <span className="group-label">Facial hair</span>
-                <select
-                  className="text-input"
-                  style={{ width: 'auto' }}
-                  aria-label="Facial hair"
-                  value={settings.avatarConfig.facialHair}
-                  onChange={(e) => void update({
-                    avatarConfig: { ...settings.avatarConfig, facialHair: e.target.value as AvatarConfig['facialHair'] },
-                  })}
-                >
-                  {FACIAL_HAIR.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
-                </select>
-              </div>
-              <div className="avatar-row">
-                <span className="group-label">Glasses</span>
-                <select
-                  className="text-input"
-                  style={{ width: 'auto' }}
-                  aria-label="Glasses frame"
-                  value={settings.avatarConfig.glassesFrame}
-                  onChange={(e) => void update({
-                    avatarConfig: { ...settings.avatarConfig, glassesFrame: e.target.value as AvatarConfig['glassesFrame'] },
-                  })}
-                >
-                  {GLASSES_FRAMES.map((frame) => <option key={frame.id} value={frame.id}>{frame.label}</option>)}
-                </select>
-              </div>
-              <div className="avatar-row">
-                <label className="group-label" htmlFor="avatar-blush">Cheek blush</label>
-                <input
-                  id="avatar-blush"
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.05"
-                  value={settings.avatarConfig.blushIntensity}
-                  aria-label="Cheek blush intensity"
-                  onChange={(e) => void update({
-                    avatarConfig: { ...settings.avatarConfig, blushIntensity: Number(e.target.value) },
-                  })}
-                />
-                <span className="muted">{Math.round(settings.avatarConfig.blushIntensity * 100)}%</span>
-              </div>
-              <div className="avatar-row">
-                <label className="check-row">
-                  <input
-                    type="checkbox"
-                    checked={settings.avatarConfig.freckles}
-                    onChange={(e) => void update({
-                      avatarConfig: { ...settings.avatarConfig, freckles: e.target.checked },
-                    })}
-                  />
-                  Freckles
-                </label>
-                <label className="check-row">
-                  <input
-                    type="checkbox"
-                    checked={settings.avatarConfig.mole}
-                    onChange={(e) => void update({
-                      avatarConfig: { ...settings.avatarConfig, mole: e.target.checked },
-                    })}
-                  />
-                  Mole
-                </label>
-              </div>
-              <div className="avatar-row">
-                <label className="group-label" htmlFor="avatar-preset-slot">Preset slot</label>
-                <select
-                  id="avatar-preset-slot"
-                  className="text-input"
-                  style={{ width: 'auto' }}
-                  value={avatarPresetSlot}
-                  onChange={(e) => {
-                    setAvatarPresetSlot(Number(e.target.value));
-                    setAvatarPresetStatus(null);
-                  }}
-                >
-                  {Array.from({ length: AVATAR_PRESET_SLOTS }, (_, slot) => (
-                    <option key={slot} value={slot}>
-                      {settings.avatarPresets[slot] ? `Slot ${slot + 1} (saved)` : `Slot ${slot + 1} (empty)`}
-                    </option>
-                  ))}
-                </select>
-                <button type="button" className="pill-btn small" onClick={() => void saveAvatarPreset()}>
-                  Save
-                </button>
-                <button
-                  type="button"
-                  className="pill-btn small"
-                  disabled={!settings.avatarPresets[avatarPresetSlot]}
-                  onClick={() => void loadAvatarPreset()}
-                >
-                  Load
-                </button>
-                <button type="button" className="pill-btn small" onClick={() => void randomizeAvatar()}>
-                  Randomize Avatar
-                </button>
-              </div>
-              <div className="avatar-row">
-                <span className="muted" aria-live="polite">
-                  {avatarPresetStatus ?? 'Random colors keep at least 3:1 WCAG contrast against skin.'}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-        <div className="row">
-          <div>
-            <strong>{t('ui.petDisplay')}</strong>
-            <p className="muted">{t('ui.petDisplayDescription')}</p>
-          </div>
-          <select
-            className="text-input"
-            style={{ width: 'auto' }}
-            value={settings.petDisplayId}
-            onChange={(e) => void update({ petDisplayId: e.target.value })}
-          >
-            <option value="primary">{t('ui.primaryDisplay')}</option>
-            {settings.petDisplayId !== 'primary' && !displays.some((display) => display.id === settings.petDisplayId) && (
-              <option value={settings.petDisplayId}>{t('ui.disconnectedDisplay')}</option>
-            )}
-            {displays.filter((display) => !display.isPrimary).map((display) => (
-              <option key={display.id} value={display.id}>
-                {display.label} ({Math.round(display.scaleFactor * 100)}%)
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.resetPetPosition')}</strong>
-            <p className="muted">{t('ui.resetPositionDescription')}</p>
-          </div>
-          <div className="chips">
-            {displays.map((display) => (
-              <button
-                key={display.id}
-                type="button"
-                className="pill-btn small"
-                onClick={async () => {
-                  try {
-                    await window.deskSprout.pet.resetPosition(display.id);
-                    setPositionStatus(null);
-                  } catch {
-                    setPositionStatus(t('ui.localActionError'));
-                  }
-                }}
-              >
-                {t('ui.resetPositionForDisplay', {
-                  display: display.isPrimary ? t('ui.primaryDisplay') : display.label,
-                })}
-              </button>
-            ))}
-          </div>
-          {positionStatus && <p className="muted" role="status" aria-live="polite">{positionStatus}</p>}
-        </div>
-
-        <div className="row" style={{ marginTop: 12 }}>
-          <div>
-            <strong>{t('ui.stickerPack')}</strong>
-            <p className="muted">{t('ui.stickerDescription')}</p>
-          </div>
-          <select
-            className="text-input"
-            style={{ width: 'auto' }}
-            value={settings.stickerPack}
-            onChange={(e) => void update({ stickerPack: e.target.value as StickerPack })}
-          >
-            {STICKER_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="row" style={{ marginTop: 12 }}>
-          <div>
-            <strong>Sticker position</strong>
-            <p className="muted">Choose where the reaction sticker appears around your pet.</p>
-          </div>
-          <select
-            className="text-input"
-            style={{ width: 'auto' }}
-            value={settings.stickerPosition}
-            onChange={(event) => void update({ stickerPosition: event.target.value as StickerPosition })}
-          >
-            {STICKER_POSITION_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>{option.label}</option>
-            ))}
-          </select>
-        </div>
-        <div className="row" style={{ marginTop: 12 }}>
-          <span>
-            <strong>Sticker size</strong>
-            <small className="muted">Current size: {settings.stickerSize}px</small>
-          </span>
-          <input
-            type="range"
-            min="16"
-            max="48"
-            step="1"
-            value={settings.stickerSize}
-            onChange={(event) => void update({ stickerSize: Number(event.target.value) })}
-          />
-        </div>
-
-        <div className="row" style={{ marginTop: 12 }}>
-          <div>
-            <strong>Cozy accessories</strong>
-            <p className="muted">Equip tiny local SVG accessories on every pet.</p>
-          </div>
-          <div className="cozy-setting-options">
-            {COZY_ACCESSORY_OPTIONS.map((option) => {
-              const equipped = settings.cozyAccessories.includes(option.id);
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={`pill-btn small ${equipped ? 'active' : ''}`}
-                  aria-pressed={equipped}
-                  onClick={() => {
-                    const next = equipped
-                      ? settings.cozyAccessories.filter((id) => id !== option.id)
-                      : [...settings.cozyAccessories, option.id];
-                    void update({ cozyAccessories: next });
-                  }}
-                >
-                  {t(option.labelKey)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="row" style={{ marginTop: 12, alignItems: 'flex-start' }}>
-          <div>
-            <strong>Accessory colors</strong>
-            <p className="muted">Set a local hex tint for each SVG accessory.</p>
-          </div>
-          <div className="cozy-color-options">
-            {COZY_ACCESSORY_OPTIONS.map((option) => (
-              <label key={option.id} className="cozy-color-control">
-                <span>{t(option.labelKey)}</span>
-                <input
-                  type="color"
-                  value={settings.cozyAccessoryColors[option.id] ?? COZY_TINT_DEFAULTS[option.id]}
-                  onChange={(event) => void update({
-                    cozyAccessoryColors: {
-                      ...settings.cozyAccessoryColors,
-                      [option.id]: event.target.value,
-                    },
-                  })}
-                />
-              </label>
-            ))}
-          </div>
-        </div>
-
-        <div className="row" style={{ marginTop: 12 }}>
-          <div>
-            <strong>Seasonal mood</strong>
-            <p className="muted">Add a cozy visual mood; no online assets or tracking.</p>
-          </div>
-          <select
-            className="text-input"
-            style={{ width: 'auto' }}
-            value={settings.seasonalMood}
-            onChange={(e) => void update({ seasonalMood: e.target.value as SeasonalMood })}
-          >
-            {SEASONAL_MOOD_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>{t(option.labelKey)}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.petSize', { scale: settings.petScale.toFixed(1) })}</strong>
-            <p className="muted">{t('ui.scaleDescription')}</p>
-          </div>
-          <input
-            type="range"
-            min="0.7"
-            max="1.6"
-            step="0.1"
-            value={settings.petScale}
-            onChange={(e) => void update({ petScale: parseFloat(e.target.value) })}
-          />
-        </div>
-
-        <div className="row">
-          <label htmlFor="pet-opacity">
-            <strong>{t('ui.petOpacity', { value: settings.petOpacity })}</strong>
-          </label>
-          <input
-            id="pet-opacity"
-            type="range"
-            min="30"
-            max="100"
-            step="1"
-            value={settings.petOpacity}
-            onChange={(event) => void update({ petOpacity: Number(event.target.value) })}
-          />
-        </div>
-
-        <div className="row">
-          <label htmlFor="pet-hover-opacity">
-            <strong>{t('ui.petHoverOpacity', { value: settings.petHoverOpacity })}</strong>
-          </label>
-          <input
-            id="pet-hover-opacity"
-            type="range"
-            min="30"
-            max="100"
-            step="1"
-            value={settings.petHoverOpacity}
-            onChange={(event) => void update({ petHoverOpacity: Number(event.target.value) })}
-          />
-        </div>
-
-        <div className="row">
-          <strong>{t('ui.lockPosition')}</strong>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.petPositionLocked}
-              onChange={(event) => void update({ petPositionLocked: event.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.ghostMode')}</strong>
-            <p className="muted">{t('ui.ghostModeDescription')}</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.petGhostMode}
-              onChange={(event) => void update({ petGhostMode: event.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <strong>{t('ui.snapToEdge')}</strong>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.petSnapToEdge}
-              onChange={(event) => void update({ petSnapToEdge: event.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.hideOnFullscreen')}</strong>
-            <p className="muted">{t('ui.hideOnFullscreenDescription')}</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.hideOnFullscreen}
-              onChange={(event) => void update({ hideOnFullscreen: event.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.idleRoaming')}</strong>
-            <p className="muted">{t('ui.idleRoamingDescription')}</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.idleRoamingEnabled}
-              onChange={(event) => void update({ idleRoamingEnabled: event.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-        {settings.idleRoamingEnabled && (
-          <>
-            <div className="row">
-              <label htmlFor="idle-roaming-speed">
-                <strong>{t('ui.roamingSpeed', { value: settings.idleRoamingSpeed })}</strong>
-              </label>
+            </SettingRow>
+            <SettingRow title={`Ambient Volume (${settings.ambientVolume}%)`} description="Independent volume level for procedural soundscapes.">
               <input
-                id="idle-roaming-speed"
-                type="range"
-                min="5"
-                max="60"
-                step="1"
-                value={settings.idleRoamingSpeed}
-                onChange={(event) => void update({ idleRoamingSpeed: Number(event.target.value) })}
-              />
-            </div>
-            <div className="row">
-              <label htmlFor="idle-roaming-left">
-                <strong>{t('ui.roamingLeftBound', { value: settings.idleRoamingBounds.left })}</strong>
-              </label>
-              <input
-                id="idle-roaming-left"
                 type="range"
                 min="0"
-                max={Math.max(0, settings.idleRoamingBounds.right - 10)}
-                step="1"
-                value={settings.idleRoamingBounds.left}
-                onChange={(event) => void update({
-                  idleRoamingBounds: {
-                    left: Number(event.target.value),
-                    right: settings.idleRoamingBounds.right,
-                  },
-                })}
-              />
-            </div>
-            <div className="row">
-              <label htmlFor="idle-roaming-right">
-                <strong>{t('ui.roamingRightBound', { value: settings.idleRoamingBounds.right })}</strong>
-              </label>
-              <input
-                id="idle-roaming-right"
-                type="range"
-                min={Math.min(100, settings.idleRoamingBounds.left + 10)}
                 max="100"
                 step="1"
-                value={settings.idleRoamingBounds.right}
-                onChange={(event) => void update({
-                  idleRoamingBounds: {
-                    left: settings.idleRoamingBounds.left,
-                    right: Number(event.target.value),
-                  },
-                })}
+                aria-label="Ambient Volume"
+                value={settings.ambientVolume}
+                onChange={(e) => void update({ ambientVolume: Number(e.target.value) })}
               />
-            </div>
-          </>
-        )}
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.muteSpeech')}</strong>
-            <p className="muted">{t('ui.muteDescription')}</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.muted}
-              onChange={(e) => void update({ muted: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <label htmlFor="speech-bubble-duration">
-              <strong>Speech bubble duration ({settings.speechBubbleDurationSeconds}s)</strong>
-            </label>
-            <p className="muted">How long reaction speech bubbles stay visible (3s–15s).</p>
-          </div>
-          <input
-            id="speech-bubble-duration"
-            type="range"
-            min="3"
-            max="15"
-            step="1"
-            value={settings.speechBubbleDurationSeconds}
-            onChange={(event) => void update({ speechBubbleDurationSeconds: Number(event.target.value) })}
-          />
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Speech bubble high contrast</strong>
-            <p className="muted">Boost bubble background, border, and text weight for readability.</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              aria-label="Speech bubble high contrast"
-              checked={settings.speechBubbleHighContrast}
-              onChange={(event) => void update({ speechBubbleHighContrast: event.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Music-bop reaction</strong>
-            <p className="muted">Let your pet bop while local Windows media playback is active. Off by default.</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.musicBopEnabled}
-              onChange={(e) => void update({ musicBopEnabled: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.hideUntilReminder')}</strong>
-            <p className="muted">{t('ui.hideReminderDescription')}</p>
-          </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={() => void window.deskSprout.pet.triggerWalkPreview()}
-            >
-              {t('ui.previewWalkIn')}
-            </button>
-            <label className="switch">
+            </SettingRow>
+            <SettingRow title="Sleep / Stop timer" description="Automatically fade out ambient audio after a set duration or follow the Focus timer.">
+              <select
+                className="text-input"
+                aria-label="Sleep or stop timer"
+                style={{ width: 170 }}
+                value={settings.ambientSleepTimer}
+                onChange={(e) => void update({ ambientSleepTimer: e.target.value as AmbientSleepTimer })}
+              >
+                {AMBIENT_SLEEP_TIMERS.map((timer) => (
+                  <option key={timer} value={timer}>{SLEEP_TIMER_LABELS[timer]}</option>
+                ))}
+              </select>
+            </SettingRow>
+            <SettingRow title="Auto-fade during idle or pause" description="Gently fade out ambient audio when tracking is paused or you step away.">
+              <ToggleSwitch
+                checked={settings.ambientAutoFadeIdle}
+                onChange={(checked) => void update({ ambientAutoFadeIdle: checked })}
+              />
+            </SettingRow>
+            <SettingRow title="Auto-fade when system media plays" description="Gently fade out ambient audio while music or video plays on Windows.">
+              <ToggleSwitch
+                checked={settings.ambientAutoFadeMedia}
+                onChange={(checked) => void update({ ambientAutoFadeMedia: checked })}
+              />
+            </SettingRow>
+            <SettingRow title={`Chime Volume (${settings.chimeVolume}%)`} description="Independent volume level for gentle Pomodoro and Todo chimes.">
               <input
-                type="checkbox"
-                checked={settings.hideUntilReminder}
-                onChange={(e) => void update({ hideUntilReminder: e.target.checked })}
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                aria-label="Chime Volume"
+                value={settings.chimeVolume}
+                onChange={(e) => void update({ chimeVolume: Number(e.target.value) })}
               />
-              <span className="slider" />
-            </label>
-          </div>
-        </div>
-      </section>
-
-      <section className="card" id="settings-island" hidden={activeTab !== 'island'}>
-        <h2>{t('ui.floatingIsland')}</h2>
-        <div className="row">
-          <div>
-            <strong>Show top quick-access island</strong>
-            <p className="muted">{t('ui.islandDescription')}</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.islandEnabled}
-              onChange={(e) => void update({ islandEnabled: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Island position</strong>
-            <p className="muted">{t('ui.islandPositionDescription')}</p>
-          </div>
-          <select
-            className="text-input"
-            style={{ width: 'auto' }}
-            value={settings.islandPosition}
-            onChange={(e) => void update({ islandPosition: e.target.value as IslandPosition })}
-          >
-            {ISLAND_POS_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {t(opt.labelKey)}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.islandDisplay')}</strong>
-            <p className="muted">{t('ui.islandDisplayDescription')}</p>
-          </div>
-          <select
-            className="text-input"
-            style={{ width: 'auto' }}
-            value={settings.islandDisplayId}
-            onChange={(e) => void update({ islandDisplayId: e.target.value })}
-          >
-            <option value="primary">{t('ui.primaryDisplay')}</option>
-            {settings.islandDisplayId !== 'primary' && !displays.some((display) => display.id === settings.islandDisplayId) && (
-              <option value={settings.islandDisplayId}>{t('ui.disconnectedDisplay')}</option>
-            )}
-            {displays.filter((display) => !display.isPrimary).map((display) => (
-              <option key={display.id} value={display.id}>
-                {display.label} ({Math.round(display.scaleFactor * 100)}%)
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Auto-minimize delay ({(settings.islandAutoMinimizeMs / 1000).toFixed(1)}s)</strong>
-            <p className="muted">{t('ui.autoMinimizeDescription')}</p>
-          </div>
-          <input
-            type="range"
-            min="500"
-            max="5000"
-            step="250"
-            value={settings.islandAutoMinimizeMs}
-            onChange={(e) => void update({ islandAutoMinimizeMs: Number(e.target.value) })}
-          />
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.islandPinned')}</strong>
-            <p className="muted">{t('ui.islandPinnedDescription')}</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.islandPinnedExpanded}
-              onChange={(e) => void update({ islandPinnedExpanded: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.hoverExpandDelay', { seconds: (settings.islandHoverExpandMs / 1000).toFixed(1) })}</strong>
-            <p className="muted">{t('ui.hoverExpandDescription')}</p>
-          </div>
-          <input
-            type="range"
-            min="0"
-            max="2000"
-            step="100"
-            value={settings.islandHoverExpandMs}
-            onChange={(e) => void update({ islandHoverExpandMs: Number(e.target.value) })}
-          />
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.islandCompactMode')}</strong>
-            <p className="muted">{t('ui.islandCompactModeDescription')}</p>
-          </div>
-          <select
-            className="text-input"
-            style={{ width: 'auto' }}
-            value={settings.islandCompactMode}
-            onChange={(e) => void update({ islandCompactMode: e.target.value as AppSettings['islandCompactMode'] })}
-          >
-            <option value="clock-pomodoro">{t('ui.compactClockPomodoro')}</option>
-            <option value="media-marquee">{t('ui.compactMediaMarquee')}</option>
-            <option value="pet-status">{t('ui.compactPetStatus')}</option>
-            <option value="minimal">{t('ui.compactMinimal')}</option>
-          </select>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>{t('ui.pomodoroDurations')}</strong>
-            <p className="muted">{t('ui.pomodoroDescription')}</p>
-          </div>
-          <div className="pomodoro-duration-inputs">
-            <input
-              type="number"
-              className="number-input"
-              min={5}
-              max={120}
-              value={settings.focusMinutes}
-              onChange={(e) => void update({ focusMinutes: Number(e.target.value) })}
-              title={t('ui.focusMinutes')}
-              aria-label={t('ui.focusMinutes')}
-            />
-            <input
-              type="number"
-              className="number-input"
-              min={1}
-              max={60}
-              value={settings.focusBreakMinutes}
-              onChange={(e) => void update({ focusBreakMinutes: Number(e.target.value) })}
-              title={t('ui.shortBreakMinutes')}
-              aria-label={t('ui.shortBreakMinutes')}
-            />
-            <input
-              type="number"
-              className="number-input"
-              min={1}
-              max={60}
-              value={settings.longBreakMinutes}
-              onChange={(e) => void update({ longBreakMinutes: Number(e.target.value) })}
-              title={t('ui.longBreakMinutes')}
-              aria-label={t('ui.longBreakMinutes')}
-            />
-          </div>
-        </div>
-        <div className="chip-group">
-          <span className="group-label">{t('ui.quickPresets')}</span>
-          <div className="chips">
-            {[
-              { label: '25 / 5', focusMinutes: 25, focusBreakMinutes: 5, longBreakMinutes: 15 },
-              { label: '50 / 10', focusMinutes: 50, focusBreakMinutes: 10, longBreakMinutes: 20 },
-              { label: '90 / 15', focusMinutes: 90, focusBreakMinutes: 15, longBreakMinutes: 30 },
-            ].map((preset) => (
-              <button
-                type="button"
-                key={preset.label}
-                className="pill-btn small"
-                onClick={() =>
-                  void update({
-                    focusMinutes: preset.focusMinutes,
-                    focusBreakMinutes: preset.focusBreakMinutes,
-                    longBreakMinutes: preset.longBreakMinutes,
-                  })
-                }
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="row">
-          <div>
-            <strong>{t('ui.autoStartNextPhase')}</strong>
-            <p className="muted">{t('ui.autoStartNextPhaseDescription')}</p>
-          </div>
-          <input
-            type="checkbox"
-            checked={settings.autoStartNextPhase}
-            onChange={(e) => void update({ autoStartNextPhase: e.target.checked })}
-            aria-label={t('ui.autoStartNextPhase')}
-          />
-        </div>
-
-        <div className="chip-group">
-          <div className="card-head-row">
-            <span className="group-label">{t('ui.searchFolders')}</span>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                const picked = await window.deskSprout.search.pickFolder();
-                if (!picked || settings.searchFolders.includes(picked)) return;
-                await update({ searchFolders: [...settings.searchFolders, picked] });
-              }}
-            >
-              {t('ui.addFolder')}
-            </button>
-          </div>
-          <div className="chips">
-            {(settings.searchFolders.length > 0 ? settings.searchFolders : defaultFolders).map((folder) => (
-              <span key={folder} className="chip">
-                {folder}
-                {settings.searchFolders.length > 0 && (
-                  <button
-                    type="button"
-                    className="chip-remove"
-                    onClick={() =>
-                      void update({
-                        searchFolders: settings.searchFolders.filter((f) => f !== folder),
-                      })
-                    }
-                  >
-                    &times;
-                  </button>
-                )}
-              </span>
-            ))}
-          </div>
-        </div>
-        <div className="chip-group">
-          <label className="group-label" htmlFor="file-search-extensions">{t('ui.fileSearchExtensions')}</label>
-          <input
-            id="file-search-extensions"
-            className="text-input"
-            value={fileExtensionDraft}
-            placeholder={t('ui.fileSearchExtensionsPlaceholder')}
-            onChange={(e) => setFileExtensionDraft(e.target.value)}
-            onBlur={() => void update({
-              fileSearchExtensions: fileExtensionDraft.split(',').map((extension) => extension.trim()).filter(Boolean),
-            })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-          <p className="muted">{t('ui.fileSearchExtensionsHint')}</p>
-        </div>
-        <div className="chip-group">
-          <label className="group-label" htmlFor="file-search-excludes">{t('ui.fileSearchExcludeGlobs')}</label>
-          <input
-            id="file-search-excludes"
-            className="text-input"
-            value={fileExcludeGlobDraft}
-            placeholder={t('ui.fileSearchExcludePlaceholder')}
-            onChange={(e) => setFileExcludeGlobDraft(e.target.value)}
-            onBlur={() => void update({
-              fileSearchExcludeGlobs: fileExcludeGlobDraft.split(',').map((glob) => glob.trim()).filter(Boolean),
-            })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-        </div>
-        <div className="row">
-          <div>
-            <strong>{t('ui.fileSearchDepth', { depth: settings.fileSearchMaxDepth })}</strong>
-            <p className="muted">{t('ui.fileSearchDepthDescription')}</p>
-          </div>
-          <input
-            type="range"
-            min="1"
-            max="10"
-            step="1"
-            value={settings.fileSearchMaxDepth}
-            onChange={(e) => void update({ fileSearchMaxDepth: Number(e.target.value) })}
-          />
-        </div>
-      </section>
-
-      <section className="card" id="settings-sound" hidden={activeTab !== 'sound'}>
-        <h2>Sound &amp; Ambient Audio</h2>
-        <p className="muted" style={{ marginTop: -4 }}>
-          100% offline procedural Web Audio synthesis — zero bundled MP3s or network calls.
-        </p>
-
-        <div className="row">
-          <div>
-            <strong>Ambient soundscape</strong>
-            <p className="muted">Choose a synthesized background soundscape.</p>
-          </div>
-          <select
-            className="text-input"
-            aria-label="Ambient soundscape"
-            style={{ width: 170 }}
-            value={settings.ambientSound}
-            onChange={(e) => void update({ ambientSound: e.target.value as AmbientSound })}
-          >
-            {AMBIENT_SOUNDS.map((sound) => (
-              <option key={sound} value={sound}>
-                {AMBIENT_SOUND_LABELS[sound]}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Mute ambient sound</strong>
-            <p className="muted">Quickly silence ambient audio without clearing your soundscape.</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.ambientMuted}
-              onChange={(e) => void update({ ambientMuted: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Ambient Volume ({settings.ambientVolume}%)</strong>
-            <p className="muted">Independent volume level for procedural soundscapes.</p>
-          </div>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            step="1"
-            aria-label="Ambient Volume"
-            value={settings.ambientVolume}
-            onChange={(e) => void update({ ambientVolume: Number(e.target.value) })}
-          />
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Sleep / Stop timer</strong>
-            <p className="muted">Automatically fade out ambient audio after a set duration or follow the Focus timer.</p>
-          </div>
-          <select
-            className="text-input"
-            aria-label="Sleep or stop timer"
-            style={{ width: 170 }}
-            value={settings.ambientSleepTimer}
-            onChange={(e) => void update({ ambientSleepTimer: e.target.value as AmbientSleepTimer })}
-          >
-            {AMBIENT_SLEEP_TIMERS.map((timer) => (
-              <option key={timer} value={timer}>
-                {SLEEP_TIMER_LABELS[timer]}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Auto-fade during idle or pause</strong>
-            <p className="muted">Gently fade out ambient audio when tracking is paused or you step away.</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.ambientAutoFadeIdle}
-              onChange={(e) => void update({ ambientAutoFadeIdle: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Auto-fade when system media plays</strong>
-            <p className="muted">Gently fade out ambient audio while music or video plays on Windows.</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.ambientAutoFadeMedia}
-              onChange={(e) => void update({ ambientAutoFadeMedia: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Chime Volume ({settings.chimeVolume}%)</strong>
-            <p className="muted">Independent volume level for gentle Pomodoro and Todo chimes.</p>
-          </div>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            step="1"
-            aria-label="Chime Volume"
-            value={settings.chimeVolume}
-            onChange={(e) => void update({ chimeVolume: Number(e.target.value) })}
-          />
-        </div>
-
-        <div className="chip-group">
-          <span className="group-label">Chime style</span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
-            {CHIME_STYLES.map((style) => {
-              const selected = settings.chimeStyle === style;
-              return (
-                <div
-                  key={style}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                  }}
-                >
-                  <button
-                    type="button"
-                    className={`pill-btn ${selected ? 'active' : ''}`}
-                    style={{ flex: 1, textAlign: 'left' }}
-                    aria-pressed={selected}
-                    onClick={() => void update({ chimeStyle: style as ChimeStyle })}
-                  >
-                    {CHIME_STYLE_LABELS[style]}
-                  </button>
-                  <button
-                    type="button"
-                    className="pill-btn small"
-                    disabled={style === 'silent' || settings.chimeVolume <= 0}
-                    onClick={() => previewChime(style, settings.chimeVolume)}
-                    aria-label={`Preview ${CHIME_STYLE_LABELS[style]} chime`}
-                  >
-                    Preview
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Pomodoro chimes</strong>
-            <p className="muted">Play gentle cues on focus start, break start, and session complete.</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.chimePomodoroEnabled}
-              onChange={(e) => void update({ chimePomodoroEnabled: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Todo reminder chimes</strong>
-            <p className="muted">Play a gentle cue when a scheduled todo reminder appears.</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.chimeTodoEnabled}
-              onChange={(e) => void update({ chimeTodoEnabled: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-      </section>
-
-      <section className="card" id="settings-wellness" hidden={activeTab !== 'wellness'}>
-        <h2>Wellness &amp; Break Reminders</h2>
-        <p className="muted" style={{ marginTop: -4 }}>
-          Tracked locally in SQLite on this device — zero external sync.
-        </p>
-
-        <div className="row" style={{ alignItems: 'center' }}>
-          <WellnessGoalRing
-            stats={wellnessStats}
-            breaksGoal={settings.dailyBreaksGoal}
-            hydrationGoal={settings.dailyHydrationGoal}
-            size={62}
-          />
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={() => void window.deskSprout.wellness.logBreak().then(setWellnessStats)}
-            >
-              +1 Break
-            </button>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={() => void window.deskSprout.wellness.logHydration().then(setWellnessStats)}
-            >
-              +1 Water
-            </button>
-          </div>
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Daily breaks goal</strong>
-            <p className="muted">Target breaks to take each day.</p>
-          </div>
-          <input
-            type="number"
-            className="text-input"
-            aria-label="Daily breaks goal"
-            style={{ width: 80 }}
-            min={1}
-            max={30}
-            value={settings.dailyBreaksGoal}
-            onChange={(e) => void update({ dailyBreaksGoal: Number(e.target.value) })}
-          />
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Daily hydration goal (glasses)</strong>
-            <p className="muted">Target glasses of water each day.</p>
-          </div>
-          <input
-            type="number"
-            className="text-input"
-            aria-label="Daily hydration goal"
-            style={{ width: 80 }}
-            min={1}
-            max={30}
-            value={settings.dailyHydrationGoal}
-            onChange={(e) => void update({ dailyHydrationGoal: Number(e.target.value) })}
-          />
-        </div>
-
-        <div className="row">
-          <div>
-            <strong>Breathing companion</strong>
-            <p className="muted">Animated SVG ring shown inside break bubbles.</p>
-          </div>
-          <select
-            className="text-input"
-            aria-label="Breathing companion pattern"
-            style={{ width: 175 }}
-            value={settings.breathingPattern}
-            onChange={(e) => void update({ breathingPattern: e.target.value as BreathingPattern })}
-          >
-            {BREATHING_PATTERNS.map((pattern) => (
-              <option key={pattern} value={pattern}>
-                {pattern === 'box'
-                  ? 'Box Breathing (4-4-4-4)'
-                  : pattern === '4-7-8'
-                    ? '4-7-8 Breathing'
-                    : 'Off'}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="chip-group">
-          <span className="group-label">Reminder presets</span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 6 }}>
-            {(WELLNESS_PRESET_KEYS as readonly WellnessPresetKey[]).map((key) => {
-              const preset = settings.wellnessPresets?.[key] ?? DEFAULT_WELLNESS_PRESETS[key];
-              const meta: Record<WellnessPresetKey, { title: string; desc: string }> = {
-                eyeRest: { title: '20-20-20 Eye Rest', desc: 'Look 20 ft away for 20s to relax eyes.' },
-                hydration: { title: 'Hydration', desc: 'Gentle sip-of-water reminder.' },
-                posture: { title: 'Posture', desc: 'Unclench shoulders and sit tall.' },
-                deskStretch: { title: 'Desk Stretch', desc: 'Illustrated neck, shoulder & wrist stretches.' },
-              };
-              return (
-                <div key={key} className="row" style={{ padding: '6px 0' }}>
-                  <div>
-                    <strong>{meta[key].title}</strong>
-                    <p className="muted">{meta[key].desc}</p>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <input
-                      type="number"
-                      className="text-input"
-                      aria-label={`${meta[key].title} interval minutes`}
-                      style={{ width: 72 }}
-                      min={5}
-                      max={240}
-                      value={preset.intervalMinutes}
-                      onChange={(e) =>
-                        void update({
-                          wellnessPresets: {
-                            ...settings.wellnessPresets,
-                            [key]: { ...preset, intervalMinutes: Number(e.target.value) },
-                          },
-                        })
-                      }
-                    />
-                    <span className="muted" style={{ fontSize: 12 }}>min</span>
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        checked={preset.enabled}
-                        onChange={(e) =>
-                          void update({
-                            wellnessPresets: {
-                              ...settings.wellnessPresets,
-                              [key]: { ...preset, enabled: e.target.checked },
-                            },
-                          })
-                        }
-                      />
-                      <span className="slider" />
-                    </label>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      <section className="card" id="settings-general" hidden={activeTab !== 'general'}>
-        <h2>{t('ui.startupHotkeys')}</h2>
-        <div className="row">
-          <div>
-            <strong>Launch on Windows startup</strong>
-            <p className="muted">{t('ui.startupDescription')}</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.launchAtStartup}
-              onChange={(e) => void update({ launchAtStartup: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-        <div className="row">
-          <div>
-            <strong>Enable global hotkeys</strong>
-            <p className="muted">
-              Register customizable desktop shortcuts for DeskSprout actions.
-            </p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.hotkeysEnabled}
-              onChange={(e) => void update({ hotkeysEnabled: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-        <div className="row">
-          <div>
-            <strong>Right-click pet context menu</strong>
-            <p className="muted">
-              Show quick actions (Quick Todo, Focus Timer, Switch Pet, Mute, Hide, Settings) when right-clicking the pet.
-            </p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.petContextMenuEnabled}
-              onChange={(e) => void update({ petContextMenuEnabled: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-        <HotkeysPanel
-          hotkeysEnabled={settings.hotkeysEnabled}
-          hotkeys={settings.hotkeys}
-          onUpdateHotkeys={async (next) => {
-            await update({ hotkeys: next });
-          }}
-        />
-      </section>
-
-      <section className="card" id="settings-privacy" hidden={activeTab !== 'privacy'}>
-        <h2>{t('ui.privacyTracking')}</h2>
-        <div className="row">
-          <div>
-            <strong>{t('ui.trackingConsent')}</strong>
-            <p className="muted">{t('ui.localOnlyTracking')}</p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.trackingConsent}
-              onChange={(e) =>
-                void update({
-                  trackingConsent: e.target.checked,
-                  consentPromptDismissed: true,
-                  trackingPaused: !e.target.checked ? true : settings.trackingPaused,
-                })
-              }
-            />
-            <span className="slider" />
-          </label>
-        </div>
-        <div className="row">
-          <div>
-            <strong>{t('ui.pauseReactions')}</strong>
-            <p className="muted">{t('ui.pauseDescription')}</p>
-          </div>
-          <button
-            type="button"
-            className={`pill-btn ${settings.trackingPaused ? 'active' : ''}`}
-            onClick={() => void window.deskSprout.tracking.togglePause()}
-          >
-            {settings.trackingPaused ? t('ui.resume') : t('ui.pause')}
-          </button>
-        </div>
-        <div className="row">
-          <div>
-            <strong>{t('ui.adaptivePolling')}</strong>
-            <p className="muted">{t('ui.adaptivePollingDescription')}</p>
-          </div>
-          <select
-            className="text-input density-control"
-            aria-label={t('ui.adaptivePolling')}
-            value={settings.adaptivePollingIntervalSeconds}
-            onChange={(event) => void update({ adaptivePollingIntervalSeconds: Number(event.target.value) })}
-          >
-            {Array.from({ length: 13 }, (_, index) => index + 3).map((seconds) => (
-              <option key={seconds} value={seconds}>{seconds} s</option>
-            ))}
-          </select>
-        </div>
-      </section>
-
-      <section className="card" id="settings-rules" hidden={activeTab !== 'rules'}>
-        <RulesPanel
-          rules={rules}
-          onSaveRules={async (nextRules) => {
-            const res = await window.deskSprout.rules.save(nextRules);
-            if (res.ok && res.rules) setRules(res.rules);
-            return res;
-          }}
-        />
-      </section>
-
-      <section className="card" id="settings-exclusions" hidden={activeTab !== 'privacy'}>
-        <h2>{t('ui.excludedApps')}</h2>
-        <form className="inline-form" onSubmit={(e) => void handleAddExclusion(e)}>
-          <input
-            type="text"
-            className="text-input"
-            placeholder={t('ui.addAppPlaceholder')}
-            value={newApp}
-            onChange={(e) => setNewApp(e.target.value)}
-            maxLength={100}
-          />
-          <button type="submit" className="pill-btn">{t('ui.add')}</button>
-        </form>
-        <div className="chip-group">
-          <span className="group-label">{t('ui.yourExclusions')}</span>
-          {settings.excludedApps.length === 0 ? (
-            <p className="muted">{t('ui.noExclusions')}</p>
-          ) : (
-            <div className="chips">
-              {settings.excludedApps.map((appName) => (
-                <span key={appName} className="chip">
-                  {appName}
-                  <button
-                    type="button"
-                    className="chip-remove"
-                    onClick={() =>
-                      void update({ excludedApps: settings.excludedApps.filter((i) => i !== appName) })
-                    }
-                  >
-                    &times;
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="chip-group">
-          <span className="group-label">{t('ui.protectedDefaults')}</span>
-          <div className="chips">
-            {defaultExclusions.map((appName) => (
-              <span key={appName} className="chip protected">{appName}</span>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="card" id="settings-activity" hidden={activeTab !== 'activity'}>
-        <div className="card-head-row">
-          <h2>{t('ui.localActivitySummary')}</h2>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            {SUMMARY_RANGE_OPTIONS.map((range) => (
-              <button
-                key={range}
-                type="button"
-                className={`pill-btn small ${summaryDays === range ? 'active' : ''}`}
-                aria-pressed={summaryDays === range}
-                onClick={() => setSummaryDays(range)}
-              >
-                {range}d
-              </button>
-            ))}
-            <button type="button" className="pill-btn small" onClick={() => void refreshSummary()}>
-              {t('ui.refresh')}
-            </button>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                try {
-                  const res = await window.deskSprout.data.exportJson();
-                  if (res.ok && res.path) setDataStatus(`Exported JSON to ${res.path}`);
-                } catch {
-                  setDataStatus(t('ui.localActionError'));
-                }
-              }}
-            >
-              {t('ui.exportJson')}
-            </button>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                try {
-                  const res = await window.deskSprout.data.exportCsv();
-                  if (res.ok && res.path) setDataStatus(`Exported CSV to ${res.path}`);
-                } catch {
-                  setDataStatus(t('ui.localActionError'));
-                }
-              }}
-            >
-              Export CSV
-            </button>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                if (!window.confirm(t('ui.clearHistoryConfirm'))) return;
-                try {
-                  const cleared = await window.deskSprout.data.clearHistory();
-                  if (!cleared) {
-                    setDataStatus(t('ui.localActionError'));
-                    return;
-                  }
-                  setSummaries([]);
-                  if (await refreshSummary()) setDataStatus(t('ui.activityHistoryCleared'));
-                } catch {
-                  setDataStatus(t('ui.localActionError'));
-                }
-              }}
-            >
-              {t('ui.clearHistory')}
-            </button>
-          </div>
-        </div>
-        {dataStatus && <p className="muted" role="status" aria-live="polite" style={{ marginTop: 6 }}>{dataStatus}</p>}
-        <div className="row" style={{ marginTop: 12 }}>
-          <div>
-            <strong>Full profile backup</strong>
-            <p className="muted">Export or import settings, custom rules, and todos as one validated JSON file.</p>
-          </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                try {
-                  const res = await window.deskSprout.data.exportProfile();
-                  if (res.ok && res.path) setDataStatus(`Exported full profile to ${res.path}`);
-                  else if (res.error) setDataStatus(res.error);
-                } catch {
-                  setDataStatus(t('ui.localActionError'));
-                }
-              }}
-            >
-              Export Profile
-            </button>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                try {
-                  const res = await window.deskSprout.data.importProfile();
-                  if (res.ok) {
-                    const updatedRules = await window.deskSprout.rules.list();
-                    setRules(updatedRules);
-                    setDataStatus(
-                      `Imported profile (${res.counts?.rules ?? 0} rules, ${res.counts?.todos ?? 0} todos).`
-                    );
-                  } else if (!res.canceled && res.error) {
-                    setDataStatus(res.error);
-                  }
-                } catch {
-                  setDataStatus(t('ui.localActionError'));
-                }
-              }}
-            >
-              Import Profile
-            </button>
-          </div>
-        </div>
-        <div className="row">
-          <div>
-            <strong>Granular data clearing</strong>
-            <p className="muted">Clear specific local records without affecting everything else. Automatic rolling backups keep the last 3 copies in userData/backups.</p>
-          </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                if (!window.confirm('Clear activity summary history only?')) return;
-                try {
-                  await window.deskSprout.data.clearHistoryOnly();
-                  if (await refreshSummary()) setDataStatus('Activity summary history cleared.');
-                } catch {
-                  setDataStatus(t('ui.localActionError'));
-                }
-              }}
-            >
-              Clear Activity
-            </button>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                if (!window.confirm('Clear all Pomodoro session logs?')) return;
-                try {
-                  await window.deskSprout.data.clearPomodoroLogs();
-                  if (await refreshSummary()) setDataStatus('Pomodoro logs cleared.');
-                } catch {
-                  setDataStatus(t('ui.localActionError'));
-                }
-              }}
-            >
-              Clear Pomodoro Logs
-            </button>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                if (!window.confirm('Remove all completed todos?')) return;
-                try {
-                  const removed = await window.deskSprout.todos.clearCompleted();
-                  setDataStatus(`Cleared ${removed} completed todo${removed === 1 ? '' : 's'}.`);
-                } catch {
-                  setDataStatus(t('ui.localActionError'));
-                }
-              }}
-            >
-              Clear Completed Todos
-            </button>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => {
-                if (!window.confirm('Reset all reaction cooldown timers?')) return;
-                try {
-                  await window.deskSprout.data.resetCooldowns();
-                  setDataStatus('Reaction cooldowns reset.');
-                } catch {
-                  setDataStatus(t('ui.localActionError'));
-                }
-              }}
-            >
-              Reset Cooldowns
-            </button>
-          </div>
-        </div>
-        <div className="row">
-          <div>
-            <strong>Reset settings to defaults</strong>
-            <p className="muted">Restore default settings and bundled rules. A rolling backup is saved first.</p>
-          </div>
-          <button
-            type="button"
-            className="pill-btn small"
-            onClick={() => {
-              setKeepTodosOnReset(true);
-              setShowResetDialog(true);
-            }}
-          >
-            Reset Settings to Defaults
-          </button>
-        </div>
-        {showResetDialog && (
-          <div
-            className="settings-notice"
-            role="alertdialog"
-            aria-modal="false"
-            aria-labelledby="reset-settings-title"
-            aria-describedby="reset-settings-desc"
-            style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}
-          >
-            <div>
-              <strong id="reset-settings-title">Reset all settings to defaults?</strong>
-              <p id="reset-settings-desc" className="muted">
-                This restores default preferences and reaction rules. Your existing settings are backed up automatically.
-              </p>
-            </div>
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={keepTodosOnReset}
-                onChange={(event) => setKeepTodosOnReset(event.target.checked)}
-              />
-              Keep my todos
-            </label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                className="pill-btn small active"
-                onClick={async () => {
-                  try {
-                    const fresh = await window.deskSprout.data.resetSettings(keepTodosOnReset);
-                    setSettings(fresh);
-                    setRules(await window.deskSprout.rules.list());
-                    setShowResetDialog(false);
-                    setDataStatus(
-                      keepTodosOnReset
-                        ? 'Settings reset to defaults (todos kept).'
-                        : 'Settings reset to defaults and todos cleared.'
-                    );
-                  } catch {
-                    setDataStatus(t('ui.localActionError'));
-                  }
-                }}
-              >
-                Confirm Reset
-              </button>
-              <button
-                type="button"
-                className="pill-btn small"
-                onClick={() => setShowResetDialog(false)}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-        <div className="row">
-          <div>
-            <strong>{t('ui.dailyFocusGoal')}</strong>
-            <p className="muted">{t('ui.dailyFocusGoalDescription')}</p>
-          </div>
-          <input
-            type="number"
-            className="number-input"
-            min={30}
-            max={720}
-            value={settings.dailyFocusGoalMinutes}
-            onChange={(e) => void update({ dailyFocusGoalMinutes: Number(e.target.value) })}
-            aria-label={t('ui.dailyFocusGoal')}
-          />
-        </div>
-        <div className="row">
-          <div>
-            <strong>Auto-prune old data</strong>
-            <p className="muted">
-              Automatically remove local aggregated summaries older than the selected window on startup and when saved.
-            </p>
-          </div>
-          <select
-            className="text-input retention-select"
-            aria-label="Auto-prune old data retention"
-            value={settings.dataRetentionDays}
-            onChange={async (event) => {
-              const nextRetention = Number(event.target.value) as DataRetentionDays;
-              if (await update({ dataRetentionDays: nextRetention })) {
-                if (nextRetention > 0) {
-                  await refreshSummary();
-                  setDataStatus(`Retention set to keep ${nextRetention} days. Older local summaries pruned.`);
-                } else {
-                  setDataStatus('Retention set to keep local summaries forever.');
-                }
-              }
-            }}
-          >
-            {DATA_RETENTION_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>{RETENTION_LABELS[opt]}</option>
-            ))}
-          </select>
-        </div>
-
-        {/* Weekly Comparison Card */}
-        <div className="insights-panel">
-          <div className="insights-card">
-            <div className="insights-card-head">
-              <h3>Weekly comparison</h3>
-              <span className="muted">This 7d vs prior 7d</span>
-            </div>
-            <div className="weekly-grid">
-              {(() => {
-                const thisWeek = insights?.weeklyComparison.thisWeek ?? { focusSeconds: 0, completedSessions: 0, breaksTaken: 0 };
-                const lastWeek = insights?.weeklyComparison.lastWeek ?? { focusSeconds: 0, completedSessions: 0, breaksTaken: 0 };
-                const metrics = [
-                  {
-                    label: 'Focus time',
-                    current: formatDuration(thisWeek.focusSeconds),
-                    previous: formatDuration(lastWeek.focusSeconds),
-                    delta: computeDeltaLabel(thisWeek.focusSeconds, lastWeek.focusSeconds),
-                  },
-                  {
-                    label: 'Sessions',
-                    current: String(thisWeek.completedSessions),
-                    previous: String(lastWeek.completedSessions),
-                    delta: computeDeltaLabel(thisWeek.completedSessions, lastWeek.completedSessions),
-                  },
-                  {
-                    label: 'Breaks taken',
-                    current: String(thisWeek.breaksTaken),
-                    previous: String(lastWeek.breaksTaken),
-                    delta: computeDeltaLabel(thisWeek.breaksTaken, lastWeek.breaksTaken),
-                  },
-                ];
-                return metrics.map((m) => (
-                  <div key={m.label} className="weekly-metric">
-                    <div className="weekly-metric-top">
-                      <span className="muted">{m.label}</span>
-                      <span className={`delta-pill is-${m.delta.tone}`}>{m.delta.text}</span>
+            </SettingRow>
+            <div className="chip-group">
+              <span className="group-label">Chime style</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+                {CHIME_STYLES.map((style) => {
+                  const selected = settings.chimeStyle === style;
+                  return (
+                    <div key={style} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                      <button
+                        type="button"
+                        className={`pill-btn ${selected ? 'active' : ''}`}
+                        style={{ flex: 1, textAlign: 'left' }}
+                        aria-pressed={selected}
+                        onClick={() => void update({ chimeStyle: style as ChimeStyle })}
+                      >
+                        {CHIME_STYLE_LABELS[style]}
+                      </button>
+                      <button
+                        type="button"
+                        className="pill-btn small"
+                        disabled={style === 'silent' || settings.chimeVolume <= 0}
+                        onClick={() => previewChime(style, settings.chimeVolume)}
+                        aria-label={`Preview ${CHIME_STYLE_LABELS[style]} chime`}
+                      >
+                        Preview
+                      </button>
                     </div>
-                    <strong className="weekly-metric-val">{m.current}</strong>
-                    <span className="muted weekly-metric-prev">Prev: {m.previous}</span>
-                  </div>
-                ));
-              })()}
-            </div>
-          </div>
-
-          {/* Daily Focus Streak & Milestone Badges */}
-          <div className="insights-card">
-            <div className="insights-card-head">
-              <h3>Focus streaks & milestones</h3>
-              <span className="muted">Local aggregated days only</span>
-            </div>
-            <div className="streak-stats-row">
-              <div className="streak-stat">
-                <span className="muted">Current streak</span>
-                <strong>{insights?.streaks.currentStreak ?? 0}d</strong>
-              </div>
-              <div className="streak-stat">
-                <span className="muted">Longest streak</span>
-                <strong>{insights?.streaks.longestStreak ?? 0}d</strong>
-              </div>
-              <div className="streak-stat">
-                <span className="muted">Active days</span>
-                <strong>{insights?.streaks.totalActiveDays ?? 0}</strong>
+                  );
+                })}
               </div>
             </div>
-            <div className="milestone-badges" role="list" aria-label="Streak milestones">
-              {STREAK_MILESTONES.map((milestone) => {
-                const longest = insights?.streaks.longestStreak ?? 0;
-                const unlocked = longest >= milestone.days;
-                return (
-                  <div
-                    key={milestone.days}
-                    role="listitem"
-                    className={`milestone-badge ${unlocked ? 'is-unlocked' : 'is-locked'}`}
-                    title={`${milestone.label} (${milestone.desc}) — ${unlocked ? 'Unlocked' : `${milestone.days - longest}d to go`}`}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">{milestone.icon}</svg>
-                    <span className="milestone-label">{milestone.label}</span>
-                    <small className="muted">{milestone.days}d</small>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+            <SettingRow title="Pomodoro chimes" description="Play gentle cues on focus start, break start, and session complete.">
+              <ToggleSwitch
+                checked={settings.chimePomodoroEnabled}
+                onChange={(checked) => void update({ chimePomodoroEnabled: checked })}
+              />
+            </SettingRow>
+            <SettingRow title="Todo reminder chimes" description="Play a gentle cue when a scheduled todo reminder appears.">
+              <ToggleSwitch
+                checked={settings.chimeTodoEnabled}
+                onChange={(checked) => void update({ chimeTodoEnabled: checked })}
+              />
+            </SettingRow>
+          </SettingsCard>
 
-        {/* Inline SVG 30-day & 90-day Focus Heatmap */}
-        <div className="insights-card heatmap-card">
-          <div className="insights-card-head">
-            <div>
-              <h3>Focus heatmap</h3>
-              <p className="muted">Computed 100% locally from Pomodoro sessions and non-idle category totals.</p>
-            </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <button
-                type="button"
-                className={`pill-btn small ${heatmapRange === 30 ? 'active' : ''}`}
-                aria-pressed={heatmapRange === 30}
-                onClick={() => setHeatmapRange(30)}
-              >
-                30d
-              </button>
-              <button
-                type="button"
-                className={`pill-btn small ${heatmapRange === 90 ? 'active' : ''}`}
-                aria-pressed={heatmapRange === 90}
-                onClick={() => setHeatmapRange(90)}
-              >
-                90d
-              </button>
-            </div>
-          </div>
-          <FocusHeatmapSvg
-            days={(heatmapRange === 30 ? insights?.heatmap30 : insights?.heatmap90) ?? []}
-            locale={locale}
-          />
-          <div className="heatmap-legend" aria-hidden="true">
-            <span className="muted">Less</span>
-            <span className="heatmap-legend-box level-0" />
-            <span className="heatmap-legend-box level-1" />
-            <span className="heatmap-legend-box level-2" />
-            <span className="heatmap-legend-box level-3" />
-            <span className="heatmap-legend-box level-4" />
-            <span className="muted">More</span>
-          </div>
-        </div>
-        <div className="summary-legend" style={{ marginTop: 8 }}>
-          {ACTIVITY_CATEGORIES.map((category) => (
-            <span key={category}>
-              <i className={`dot ${category}`} /> {CATEGORY_LABELS[category]}
-            </span>
-          ))}
-        </div>
-        {summaries.length === 0 ? (
-          <p className="empty-state">{t('ui.noActivityData')}</p>
-        ) : (
-          <div className="summary-list">
-            {summaries.map((row) => {
-              const total = ACTIVITY_CATEGORIES.reduce((sum, cat) => sum + (row[cat] ?? 0), 0);
-              const focusProgress = Math.min(100, (row.focusSeconds / (settings.dailyFocusGoalMinutes * 60)) * 100);
-              const breakdown = ACTIVITY_CATEGORIES
-                .filter((cat) => (row[cat] ?? 0) > 0)
-                .map((cat) => `${CATEGORY_LABELS[cat]}: ${formatDuration(row[cat])}`)
-                .join(' · ');
-              const tooltip = `${formatDayLabel(row.day, locale)} · ${t('ui.focusGoalTooltip', {
-                focus: formatDuration(row.focusSeconds),
-                goal: settings.dailyFocusGoalMinutes,
-                sessions: row.completedSessions,
-              })} · ${t('ui.activityTooltip', { duration: formatDuration(total) })}${breakdown ? ` (${breakdown})` : ''}`;
-              return (
-                <div key={row.day} className="summary-row" title={tooltip}>
-                  <span className="summary-day">{formatDayLabel(row.day, locale)}</span>
-                  <div className="bar-track">
-                    {ACTIVITY_CATEGORIES.map((cat) =>
-                      row[cat] > 0 ? (
-                        <div
-                          key={cat}
-                          className={`bar-seg ${cat}`}
-                          style={{ width: `${(row[cat] / maxTotalSeconds) * 100}%` }}
-                        />
-                      ) : null
-                    )}
-                  </div>
-                  <span className="summary-total">{formatDuration(total)}</span>
-                  <div
-                    className="summary-focus-goal"
-                    role="progressbar"
-                    aria-label={tooltip}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={Math.round(focusProgress)}
-                  >
-                    <div className="summary-focus-goal-value" style={{ width: `${focusProgress}%` }} />
-                  </div>
-                  <span className="summary-focus-label">
-                    {formatDuration(row.focusSeconds)} / {settings.dailyFocusGoalMinutes}m ·{' '}
-                    {t('ui.sessionsCount', { count: row.completedSessions })}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        <CategoriesPanel
-          reactionCategories={settings.reactionCategories}
-          onUpdateReactionCategories={async (next) => {
-            await update({ reactionCategories: next });
-          }}
-        />
-      </section>
-
-      <section className="card" id="settings-updates" hidden={activeTab !== 'general'}>
-        <h2>{t('ui.updatesTitle')}</h2>
-        <div className="row">
-          <div>
-            <strong>{t('ui.autoUpdates')}</strong>
-            <p className="muted">
-              {t('ui.currentVersion', { version: updater?.currentVersion ?? '1.2.1' })}{' '}
-              {updater?.status === 'dev'
-                ? t('ui.disabledDevMode')
-                : updater?.status === 'downloaded'
-                  ? `v${updater.latestVersion} ready`
-                  : updater?.status === 'downloading'
-                    ? `Downloading (${updater.progress ?? 0}%)`
-                    : updater?.status === 'up-to-date'
-                      ? t('ui.upToDate')
-                      : updater?.status === 'checking'
-                        ? t('ui.checking')
-                        : updater?.status === 'error'
-                          ? updater.error ?? t('ui.error')
-                          : t('ui.idle')}
+          <SettingsCard id="settings-wellness" hidden={activeTab !== 'wellness'}>
+            <h2>Wellness &amp; Break Reminders</h2>
+            <p className="muted" style={{ marginTop: -4 }}>
+              Tracked locally in SQLite on this device — zero external sync.
             </p>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={settings.autoUpdateEnabled}
-              onChange={(e) => void update({ autoUpdateEnabled: e.target.checked })}
-            />
-            <span className="slider" />
-          </label>
-        </div>
-        <div className="row">
-          <span className="muted">{t('ui.source')} github.com/ambalavanan-m/desksprout</span>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              type="button"
-              className="pill-btn small"
-              onClick={async () => setUpdater(await window.deskSprout.updater.checkNow())}
-            >
-              {t('ui.checkNow')}
-            </button>
-            {updater?.status === 'downloaded' && (
-              <button
-                type="button"
-                className="pill-btn active small"
-                onClick={() => void window.deskSprout.updater.installNow()}
-              >
-                Restart to Update
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section className="card" id="settings-about" hidden={activeTab !== 'about'}>
-        <h2>{t('ui.aboutContributors')}</h2>
-        <div className="resource-diagnostics">
-          <h3>{t('ui.resourceDiagnostics')}</h3>
-          {resourceDiagnosticsError ? (
-            <p className="muted">{t('ui.diagnosticsUnavailable')}</p>
-          ) : resourceDiagnostics ? (
-            <div className="diagnostics-grid">
-              <div><span className="muted">{t('ui.activePollingInterval')}</span><strong>{Math.round(resourceDiagnostics.activePollingIntervalMs / 1000)} s</strong></div>
-              <div><span className="muted">{t('ui.databaseSize')}</span><strong>{formatBytes(resourceDiagnostics.databaseSizeBytes)}</strong></div>
-              <div><span className="muted">{t('ui.fileSearchCache')}</span><strong>{resourceDiagnostics.fileSearchCacheEntries.toLocaleString(locale)}</strong></div>
-              <div><span className="muted">{t('ui.appMemory')}</span><strong>{formatBytes(resourceDiagnostics.appMemoryBytes)}</strong></div>
-            </div>
-          ) : (
-            <p className="muted">{t('ui.loadingSettings')}</p>
-          )}
-        </div>
-        <div className="contributors-list">
-          {contributors.length === 0 ? (
-            <p className="muted">{t('ui.contributorsEmpty')}</p>
-          ) : (
-            contributors.map((person) => (
-              <div key={`${person.name}-${person.role}`} className="contributor-item">
-                <strong>{person.name}</strong>
-                <span className="contributor-role">{person.role}</span>
-                {person.note && <p className="muted">{person.note}</p>}
+            <div className="row" style={{ alignItems: 'center' }}>
+              <WellnessGoalRing
+                stats={wellnessStats}
+                breaksGoal={settings.dailyBreaksGoal}
+                hydrationGoal={settings.dailyHydrationGoal}
+                size={62}
+              />
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="pill-btn small" onClick={() => void window.deskSprout.wellness.logBreak().then(setWellnessStats)}>
+                  +1 Break
+                </button>
+                <button type="button" className="pill-btn small" onClick={() => void window.deskSprout.wellness.logHydration().then(setWellnessStats)}>
+                  +1 Water
+                </button>
               </div>
-            ))
-          )}
-        </div>
-        <div className="row community-row">
-          <div>
-            <strong>{t('ui.communityDiscord')}</strong>
-            <p className="muted"><span className="link-url">{COMMUNITY_LINKS.discord}</span></p>
-          </div>
-          <button
-            type="button"
-            className="pill-btn"
-            onClick={() => void window.deskSprout.links.openExternal('discord')}
-          >
-            {t('ui.joinDiscord')}
-          </button>
-        </div>
-      </section>
+            </div>
+            <SettingRow title="Daily breaks goal" description="Target breaks to take each day.">
+              <input
+                type="number"
+                className="text-input"
+                aria-label="Daily breaks goal"
+                style={{ width: 80 }}
+                min={1}
+                max={30}
+                value={settings.dailyBreaksGoal}
+                onChange={(e) => void update({ dailyBreaksGoal: Number(e.target.value) })}
+              />
+            </SettingRow>
+            <SettingRow title="Daily hydration goal (glasses)" description="Target glasses of water each day.">
+              <input
+                type="number"
+                className="text-input"
+                aria-label="Daily hydration goal"
+                style={{ width: 80 }}
+                min={1}
+                max={30}
+                value={settings.dailyHydrationGoal}
+                onChange={(e) => void update({ dailyHydrationGoal: Number(e.target.value) })}
+              />
+            </SettingRow>
+            <SettingRow title="Breathing companion" description="Animated SVG ring shown inside break bubbles.">
+              <select
+                className="text-input"
+                aria-label="Breathing companion pattern"
+                style={{ width: 175 }}
+                value={settings.breathingPattern}
+                onChange={(e) => void update({ breathingPattern: e.target.value as BreathingPattern })}
+              >
+                {BREATHING_PATTERNS.map((pattern) => (
+                  <option key={pattern} value={pattern}>
+                    {pattern === 'box'
+                      ? 'Box Breathing (4-4-4-4)'
+                      : pattern === '4-7-8'
+                        ? '4-7-8 Breathing'
+                        : 'Off'}
+                  </option>
+                ))}
+              </select>
+            </SettingRow>
+            <div className="chip-group">
+              <span className="group-label">Reminder presets</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 6 }}>
+                {(WELLNESS_PRESET_KEYS as readonly WellnessPresetKey[]).map((key) => {
+                  const preset = settings.wellnessPresets?.[key] ?? DEFAULT_WELLNESS_PRESETS[key];
+                  const meta: Record<WellnessPresetKey, { title: string; desc: string }> = {
+                    eyeRest: { title: '20-20-20 Eye Rest', desc: 'Look 20 ft away for 20s to relax eyes.' },
+                    hydration: { title: 'Hydration', desc: 'Gentle sip-of-water reminder.' },
+                    posture: { title: 'Posture', desc: 'Unclench shoulders and sit tall.' },
+                    deskStretch: { title: 'Desk Stretch', desc: 'Illustrated neck, shoulder & wrist stretches.' },
+                  };
+                  return (
+                    <div key={key} className="row" style={{ padding: '6px 0' }}>
+                      <div>
+                        <strong>{meta[key].title}</strong>
+                        <p className="muted">{meta[key].desc}</p>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <input
+                          type="number"
+                          className="text-input"
+                          aria-label={`${meta[key].title} interval minutes`}
+                          style={{ width: 72 }}
+                          min={5}
+                          max={240}
+                          value={preset.intervalMinutes}
+                          onChange={(e) =>
+                            void update({
+                              wellnessPresets: {
+                                ...settings.wellnessPresets,
+                                [key]: { ...preset, intervalMinutes: Number(e.target.value) },
+                              },
+                            })
+                          }
+                        />
+                        <span className="muted" style={{ fontSize: 12 }}>min</span>
+                        <ToggleSwitch
+                          checked={preset.enabled}
+                          onChange={(checked) =>
+                            void update({
+                              wellnessPresets: {
+                                ...settings.wellnessPresets,
+                                [key]: { ...preset, enabled: checked },
+                              },
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </SettingsCard>
 
-      <p className="footer-note">{t('ui.footer')}</p>
+          <PrivacyTab
+            active={activeTab === 'privacy'}
+            settings={settings}
+            defaultExclusions={defaultExclusions}
+            newApp={newApp}
+            setNewApp={setNewApp}
+            handleAddExclusion={handleAddExclusion}
+            update={update}
+            t={t}
+          />
+
+          <RulesTab active={activeTab === 'rules'} rules={rules} setRules={setRules} />
+
+          <ActivityTab
+            active={activeTab === 'activity'}
+            settings={settings}
+            locale={locale}
+            summaries={summaries}
+            setSummaries={setSummaries}
+            summaryDays={summaryDays}
+            setSummaryDays={setSummaryDays}
+            heatmapRange={heatmapRange}
+            setHeatmapRange={setHeatmapRange}
+            insights={insights}
+            maxTotalSeconds={maxTotalSeconds}
+            dataStatus={dataStatus}
+            setDataStatus={setDataStatus}
+            showResetDialog={showResetDialog}
+            setShowResetDialog={setShowResetDialog}
+            keepTodosOnReset={keepTodosOnReset}
+            setKeepTodosOnReset={setKeepTodosOnReset}
+            refreshSummary={refreshSummary}
+            update={update}
+            setSettings={setSettings}
+            setRules={setRules}
+            t={t}
+          />
+
+          <AboutTab
+            active={activeTab === 'about'}
+            contributors={contributors}
+            resourceDiagnostics={resourceDiagnostics}
+            resourceDiagnosticsError={resourceDiagnosticsError}
+            locale={locale}
+            t={t}
+          />
+
+          <p className="footer-note">{t('ui.footer')}</p>
         </main>
       </div>
     </div>

@@ -4,6 +4,8 @@ import { UpdaterState } from '../shared/types';
 export interface AppUpdaterOptions {
   onStateChange: (state: UpdaterState) => void;
   isEnabled: () => boolean;
+  /** Optional injected updater for unit tests. */
+  updater?: AutoUpdaterLike;
 }
 
 /**
@@ -11,7 +13,7 @@ export interface AppUpdaterOptions {
  * Only checks version metadata from GitHub Releases; never transmits user activity,
  * file lists, todos, or telemetry. Safe no-op during development.
  */
-interface AutoUpdaterLike {
+export interface AutoUpdaterLike {
   autoDownload: boolean;
   autoInstallOnAppQuit: boolean;
   checkForUpdates: () => Promise<unknown>;
@@ -22,6 +24,7 @@ interface AutoUpdaterLike {
 export class AppUpdater {
   private readonly onStateChange: (state: UpdaterState) => void;
   private readonly isEnabled: () => boolean;
+  private readonly injectedUpdater?: AutoUpdaterLike;
   private state: UpdaterState;
   private updaterInstance: AutoUpdaterLike | null = null;
   private initialized = false;
@@ -29,6 +32,7 @@ export class AppUpdater {
   constructor(options: AppUpdaterOptions) {
     this.onStateChange = options.onStateChange;
     this.isEnabled = options.isEnabled;
+    this.injectedUpdater = options.updater;
     this.state = {
       status: app.isPackaged ? 'idle' : 'dev',
       currentVersion: app.getVersion(),
@@ -52,11 +56,10 @@ export class AppUpdater {
       return false;
     }
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const mod = require('electron-updater') as {
-        autoUpdater?: AutoUpdaterLike;
-      };
-      const au = mod.autoUpdater ?? null;
+      const au =
+        this.injectedUpdater ??
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        ((require('electron-updater') as { autoUpdater?: AutoUpdaterLike }).autoUpdater ?? null);
       if (!au) return false;
       au.autoDownload = true;
       au.autoInstallOnAppQuit = true;
