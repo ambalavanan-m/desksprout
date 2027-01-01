@@ -614,6 +614,7 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
       hydration: { ...DEFAULT_WELLNESS_PRESETS.hydration },
       posture: { ...DEFAULT_WELLNESS_PRESETS.posture },
       deskStretch: { ...DEFAULT_WELLNESS_PRESETS.deskStretch },
+      welcomeBack: { ...DEFAULT_WELLNESS_PRESETS.welcomeBack },
     };
     for (const key of WELLNESS_PRESET_KEYS) {
       const rawEntry = patch.wellnessPresets[key];
