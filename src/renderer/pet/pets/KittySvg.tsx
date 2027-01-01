@@ -37,9 +37,9 @@ export const KittySvg: React.FC<PetSvgProps> = ({ animation }) => {
           strokeLinecap="round"
         />
         {/* Ears */}
-        <path d="M40 62 L44 30 L64 48 Z" fill="#fdba74" stroke="#c2410c" strokeWidth="2.5" strokeLinejoin="round" />
+        <path className="kitty-ear-left" d="M40 62 L44 30 L64 48 Z" fill="#fdba74" stroke="#c2410c" strokeWidth="2.5" strokeLinejoin="round" />
         <path d="M46 54 L48 39 L58 49 Z" fill="#fda4af" />
-        <path d="M100 62 L96 30 L76 48 Z" fill="#fdba74" stroke="#c2410c" strokeWidth="2.5" strokeLinejoin="round" />
+        <path className="kitty-ear-right" d="M100 62 L96 30 L76 48 Z" fill="#fdba74" stroke="#c2410c" strokeWidth="2.5" strokeLinejoin="round" />
         <path d="M94 54 L92 39 L82 49 Z" fill="#fda4af" />
         {/* Head/Body */}
         <ellipse cx="70" cy="84" rx="35" ry="33" fill="url(#kittyBody)" stroke="#b45309" strokeWidth="2.5" />
@@ -64,7 +64,7 @@ export const KittySvg: React.FC<PetSvgProps> = ({ animation }) => {
         </g>
         {/* Nose & whiskers */}
         <polygon points="67,80 73,80 70,84" fill="#fb7185" />
-        {isHappy ? (
+        {animation === 'yawn' ? null : isHappy ? (
           <path d="M62 86 Q70 94 78 86" stroke="#451a03" strokeWidth="2.2" fill="none" strokeLinecap="round" />
         ) : (
           <path d="M65 86 Q70 90 75 86" stroke="#451a03" strokeWidth="2" fill="none" strokeLinecap="round" />
