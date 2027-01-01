@@ -1,4 +1,5 @@
 import React from 'react';
+import { isExpression } from '../ExpressionSvg';
 import { AnimationState } from '../../../shared/types';
 
 interface PetSvgProps {
@@ -68,7 +69,7 @@ export const RobotSvg: React.FC<PetSvgProps> = ({ animation }) => {
           )}
         </g>
         {/* Mouth: small tired yawn on low battery, smile line otherwise */}
-        {animation === 'yawn' ? null : isLowBattery ? (
+        {animation === 'yawn' || isExpression(animation) ? null : isLowBattery ? (
           <ellipse cx="70" cy="86" rx="3.2" ry="4" fill="#082f49" stroke="#38bdf8" strokeWidth="1.8" />
         ) : (
           <path d="M60 85 Q70 90 80 85" stroke="#38bdf8" strokeWidth="2.4" fill="none" strokeLinecap="round" />

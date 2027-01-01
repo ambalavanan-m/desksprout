@@ -146,6 +146,7 @@ export const WELLNESS_PRESET_KEYS = [
   'hydration',
   'posture',
   'deskStretch',
+  'welcomeBack',
 ] as const;
 
 export type WellnessPresetKey = (typeof WELLNESS_PRESET_KEYS)[number];
@@ -162,6 +163,8 @@ export const DEFAULT_WELLNESS_PRESETS: WellnessPresets = {
   hydration: { enabled: true, intervalMinutes: 60 },
   posture: { enabled: true, intervalMinutes: 45 },
   deskStretch: { enabled: true, intervalMinutes: 50 },
+  // intervalMinutes = shortest time away before a welcome-back fires
+  welcomeBack: { enabled: true, intervalMinutes: 5 },
 };
 
 export interface WellnessDailyStats {
@@ -632,6 +635,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     hydration: { ...DEFAULT_WELLNESS_PRESETS.hydration },
     posture: { ...DEFAULT_WELLNESS_PRESETS.posture },
     deskStretch: { ...DEFAULT_WELLNESS_PRESETS.deskStretch },
+    welcomeBack: { ...DEFAULT_WELLNESS_PRESETS.welcomeBack },
   },
   dailyBreaksGoal: 6,
   dailyHydrationGoal: 8,

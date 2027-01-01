@@ -35,11 +35,12 @@ describe('RuleEngine', () => {
 
     expect(engine.evaluate(obs('coding', t0))).toBeNull();
     expect(engine.evaluate(obs('coding', t0 + 25 * MIN))?.ruleId).toBe('eye-rest-reminder');
-    // Going idle resets both coding and active timers; returning fires welcome-back.
+    // Going idle resets both coding and active timers; returning after a
+    // real break (>= welcome-back minutes away) fires welcome-back.
     expect(engine.evaluate(obs('idle', t0 + 26 * MIN))).toBeNull();
-    expect(engine.evaluate(obs('coding', t0 + 27 * MIN))?.ruleId).toBe('welcome-back');
-    expect(engine.evaluate(obs('coding', t0 + 56 * MIN))?.ruleId).toBe('eye-rest-reminder');
-    expect(engine.evaluate(obs('coding', t0 + 57 * MIN))?.ruleId).toBe('deep-focus');
+    expect(engine.evaluate(obs('coding', t0 + 32 * MIN))?.ruleId).toBe('welcome-back');
+    expect(engine.evaluate(obs('coding', t0 + 52 * MIN))?.ruleId).toBe('eye-rest-reminder');
+    expect(engine.evaluate(obs('coding', t0 + 62 * MIN))?.ruleId).toBe('deep-focus');
   });
 
   it('triggers take-a-break across mixed coding/general active time, but not during idle', () => {
@@ -166,7 +167,7 @@ describe('RuleEngine', () => {
     });
     const t0 = 1_000_000;
     expect(engine.evaluate(obs('idle', t0))).toBeNull();
-    expect(engine.evaluate(obs('coding', t0 + 1000))).toMatchObject({
+    expect(engine.evaluate(obs('coding', t0 + 61_000))).toMatchObject({
       ruleId: 'custom-return',
       say: 'Back again!',
     });

@@ -1,4 +1,5 @@
 import React from 'react';
+import { isExpression } from '../ExpressionSvg';
 import { AnimationState } from '../../../shared/types';
 
 interface PetSvgProps {
@@ -64,7 +65,7 @@ export const KittySvg: React.FC<PetSvgProps> = ({ animation }) => {
         </g>
         {/* Nose & whiskers */}
         <polygon points="67,80 73,80 70,84" fill="#fb7185" />
-        {animation === 'yawn' ? null : isHappy ? (
+        {animation === 'yawn' || isExpression(animation) ? null : isHappy ? (
           <path d="M62 86 Q70 94 78 86" stroke="#451a03" strokeWidth="2.2" fill="none" strokeLinecap="round" />
         ) : (
           <path d="M65 86 Q70 90 75 86" stroke="#451a03" strokeWidth="2" fill="none" strokeLinecap="round" />

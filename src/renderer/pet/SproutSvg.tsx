@@ -1,4 +1,5 @@
 import React from 'react';
+import { isExpression } from './ExpressionSvg';
 import { AnimationState } from '../../shared/types';
 
 interface SproutSvgProps {
@@ -167,7 +168,7 @@ export const SproutSvg: React.FC<SproutSvgProps> = ({ animation }) => {
         )}
 
         {/* Mouth */}
-        {animation === 'yawn' ? null : isLowBattery ? (
+        {animation === 'yawn' || isExpression(animation) ? null : isLowBattery ? (
           /* Small tired yawn */
           <ellipse cx="70" cy="80.5" rx="3" ry="3.8" fill="#2d4c30" />
         ) : isHappy ? (
