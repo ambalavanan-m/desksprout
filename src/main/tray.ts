@@ -36,6 +36,9 @@ export const THEME_MENU_LABELS: Record<ThemeId, string> = {
   'ocean-dusk': 'Ocean Dusk',
   'sunset-blossom': 'Sunset Blossom',
   'midnight-slate': 'Midnight Slate',
+  'nordic-frost': 'Nordic Frost',
+  'solarized-warm': 'Solarized Warm',
+  'high-contrast': 'High Contrast',
 };
 
 export const DOUBLE_CLICK_ACTION_LABELS: Record<TrayDoubleClickAction, string> = {

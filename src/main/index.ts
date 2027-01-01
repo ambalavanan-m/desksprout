@@ -777,6 +777,9 @@ function buildPetState(): PetState {
     effectiveTheme: getEffectiveTheme(),
     customAccentColor: s.customAccentColor,
     glassyUi: s.glassyUi,
+    uiFontScale: s.uiFontScale,
+    speechBubbleDurationSeconds: s.speechBubbleDurationSeconds,
+    speechBubbleHighContrast: s.speechBubbleHighContrast,
     avatarConfig: s.avatarConfig,
     cozyAccessories: s.cozyAccessories,
     cozyAccessoryColors: s.cozyAccessoryColors,
@@ -1306,7 +1309,8 @@ function handleObservation(observation: ActivityObservation): void {
       ? translate(s.locale, reaction.sayKey)
       : reaction.say ?? '';
     const breakKind = resolveBreakKind(reaction.ruleId);
-    const bubbleDuration = breakKind ? 25000 : REACTION_BUBBLE_MS;
+    const reactionDurationMs = s.speechBubbleDurationSeconds * 1000;
+    const bubbleDuration = breakKind ? 25000 : reactionDurationMs;
     if (s.hideUntilReminder || !petVisible) {
       triggerWalkReminder(
         s.muted ? '' : say,
@@ -1330,9 +1334,9 @@ function handleObservation(observation: ActivityObservation): void {
         if (!latest.trackingConsent || latest.trackingPaused) return;
         currentAnimation = steadyAnimation;
         broadcastPetState();
-      }, REACTION_BUBBLE_MS);
+      }, reactionDurationMs);
     } else {
-      showBubble(say, REACTION_BUBBLE_MS, steadyAnimation);
+      showBubble(say, reactionDurationMs, steadyAnimation);
     }
     broadcastPetState();
     return;

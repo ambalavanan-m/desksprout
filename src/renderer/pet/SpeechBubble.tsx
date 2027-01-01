@@ -12,6 +12,7 @@ interface SpeechBubbleProps {
   breakKind?: BreakReminderKind | null;
   breathingPattern?: BreathingPattern;
   reducedMotion?: boolean;
+  highContrast?: boolean;
   onLogBreak?: () => void;
   onLogHydration?: () => void;
   onSnoozeBreak?: () => void;
@@ -32,6 +33,7 @@ export const SpeechBubble: React.FC<SpeechBubbleProps> = ({
   breakKind = null,
   breathingPattern = 'box',
   reducedMotion = false,
+  highContrast = false,
   onLogBreak,
   onLogHydration,
   onSnoozeBreak,
@@ -70,7 +72,7 @@ export const SpeechBubble: React.FC<SpeechBubbleProps> = ({
 
   return (
     <div
-      className={`speech-bubble ${breakKind ? 'is-break-bubble' : ''}`}
+      className={`speech-bubble ${breakKind ? 'is-break-bubble' : ''} ${highContrast ? 'is-high-contrast' : ''}`}
       role="status"
       aria-live="polite"
       onMouseEnter={onMouseEnter}

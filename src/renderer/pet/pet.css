@@ -96,6 +96,12 @@ body,
   transform: translateY(-1px);
 }
 
+.consent-actions button:focus-visible,
+.speech-bubble button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
 .btn-accept {
   background: #7ed675;
   color: #132515;
@@ -115,10 +121,18 @@ body,
   background: rgba(20, 28, 22, 0.92);
   border: 1px solid rgba(134, 214, 124, 0.35);
   color: #eef8ec;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   font-weight: 500;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
   animation: bubble-pop 0.25s ease-out;
+}
+
+.speech-bubble.is-high-contrast {
+  background: #000000;
+  color: #ffffff;
+  border: 2px solid #ffff00;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .speech-bubble.is-break-bubble {

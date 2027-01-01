@@ -37,6 +37,7 @@ body,
   border: 1px solid var(--border);
   color: var(--text);
   overflow: hidden;
+  font-size: calc(100% * var(--ui-font-scale, 1));
   transition: width 0.26s cubic-bezier(0.2, 0.75, 0.25, 1), border-radius 0.26s ease;
 }
 

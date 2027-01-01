@@ -18,6 +18,7 @@ body {
   max-width: 620px;
   margin: 0 auto;
   padding: 24px 20px 32px;
+  font-size: calc(100% * var(--ui-font-scale, 1));
 }
 
 .settings-header {
@@ -591,6 +592,57 @@ body {
   border-radius: 50%;
   border: 1px solid rgba(128, 128, 128, 0.35);
   flex-shrink: 0;
+}
+
+.accent-derived-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.accent-sample {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.accent-sample.is-hover {
+  background: var(--accent-hover, var(--accent-strong));
+}
+
+.accent-sample.is-tint {
+  background: var(--accent-tint, var(--surface-alt));
+  color: var(--accent-strong);
+  border: 1px solid var(--border);
+}
+
+.contrast-warning {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  border: 1px solid var(--warning);
+  color: var(--warning);
+  background: rgba(251, 191, 36, 0.1);
+}
+
+.font-scale-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-shell :focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
 }
 
 .pet-thumb {
