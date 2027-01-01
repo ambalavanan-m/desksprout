@@ -10,12 +10,16 @@ import {
   AppSettings,
   BREATHING_PATTERNS,
   BreathingPattern,
+  ChangelogEntry,
   CHIME_STYLES,
   ChimeStyle,
   Contributor,
   DailySummaryEntry,
   DEFAULT_WELLNESS_PRESETS,
   DisplayOption,
+  ExclusionPresetGroup,
+  PrivacyLiveState,
+  PrivacySelfAudit,
   ReactionRule,
   ResourceDiagnostics,
   ThemeId,
@@ -46,7 +50,7 @@ import { normalizeExclusionInput } from './utils';
 import { GeneralTab } from './tabs/GeneralTab';
 import { AppearanceTab } from './tabs/AppearanceTab';
 import { IslandTab } from './tabs/IslandTab';
-import { PrivacyTab } from './tabs/PrivacyTab';
+import { PrivacyTab, PRIVACY_STATUS_META } from './tabs/PrivacyTab';
 import { RulesTab } from './tabs/RulesTab';
 import { ActivityTab } from './tabs/ActivityTab';
 import { AboutTab } from './tabs/AboutTab';
@@ -156,6 +160,12 @@ export const SettingsApp: React.FC = () => {
   const [saveError, setSaveError] = useState(false);
   const [pendingSettingsPatch, setPendingSettingsPatch] = useState<Partial<AppSettings> | null>(null);
   const [defaultExclusions, setDefaultExclusions] = useState<string[]>([]);
+  const [exclusionPresets, setExclusionPresets] = useState<ExclusionPresetGroup[]>([]);
+  const [privacyStatus, setPrivacyStatus] = useState<PrivacyLiveState>('off');
+  const [privacyAudit, setPrivacyAudit] = useState<PrivacySelfAudit | null>(null);
+  const [changelogEntries, setChangelogEntries] = useState<ChangelogEntry[]>([]);
+  const [appVersion, setAppVersion] = useState<string>('1.2.1');
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [summaries, setSummaries] = useState<DailySummaryEntry[]>([]);
   const [summaryDays, setSummaryDays] = useState<7 | 14 | 30 | 90>(7);
   const [heatmapRange, setHeatmapRange] = useState<30 | 90>(90);
@@ -234,6 +244,19 @@ export const SettingsApp: React.FC = () => {
         applyReducedMotionOverride(document.documentElement, loadedSettings.reducedMotion);
       }),
       window.deskSprout.exclusions.getDefaults().then(setDefaultExclusions),
+      window.deskSprout.exclusions.getPresets().then(setExclusionPresets),
+      window.deskSprout.privacy.getStatus().then(setPrivacyStatus),
+      window.deskSprout.privacy.getSelfAudit().then(setPrivacyAudit),
+      Promise.all([
+        window.deskSprout.changelog.getEntries(),
+        window.deskSprout.changelog.getCurrentVersion(),
+      ]).then(([entries, version]) => {
+        setChangelogEntries(entries);
+        setAppVersion(version);
+        if (entries.length > 0 && loadedSettings.lastSeenVersion !== version) {
+          setWhatsNewOpen(true);
+        }
+      }),
       window.deskSprout.contributors.get().then(setContributors),
       window.deskSprout.search.getDefaultFolders().then(setDefaultFolders),
       window.deskSprout.updater.getState().then(setUpdater),
@@ -268,11 +291,13 @@ export const SettingsApp: React.FC = () => {
       applyAccentTokens(document.documentElement, tPayload.customAccentColor, tPayload.effectiveTheme);
     });
     const unsubDisplays = window.deskSprout.settings.onDisplaysChanged(setDisplays);
+    const unsubPrivacy = window.deskSprout.privacy.onStatusChanged(setPrivacyStatus);
     return () => {
       unsubSettings();
       unsubUpdater();
       unsubTheme();
       unsubDisplays();
+      unsubPrivacy();
     };
   }, [loadInitialData]);
 
@@ -451,6 +476,15 @@ export const SettingsApp: React.FC = () => {
           </div>
         </div>
         <div className="settings-header-actions">
+          <span
+            className={`privacy-status-pill ${PRIVACY_STATUS_META[privacyStatus].tone}`}
+            role="status"
+            aria-live="polite"
+            title="Live local privacy state"
+          >
+            <span className="privacy-status-dot" aria-hidden="true" />
+            {PRIVACY_STATUS_META[privacyStatus].label}
+          </span>
           <span className="privacy-badge"><span aria-hidden="true" />{t('ui.localFirst')}</span>
           <label className="language-picker">
             <span>{t('ui.language')}</span>
@@ -873,7 +907,13 @@ export const SettingsApp: React.FC = () => {
           <PrivacyTab
             active={activeTab === 'privacy'}
             settings={settings}
-            defaultExclusions={defaultExclusions}
+            privacyStatus={privacyStatus}
+            exclusionPresets={exclusionPresets}
+            privacyAudit={privacyAudit}
+            onRefreshAudit={async () => {
+              const audit = await window.deskSprout.privacy.getSelfAudit();
+              setPrivacyAudit(audit);
+            }}
             newApp={newApp}
             setNewApp={setNewApp}
             handleAddExclusion={handleAddExclusion}
@@ -913,6 +953,7 @@ export const SettingsApp: React.FC = () => {
             contributors={contributors}
             resourceDiagnostics={resourceDiagnostics}
             resourceDiagnosticsError={resourceDiagnosticsError}
+            onOpenChangelog={() => setWhatsNewOpen(true)}
             locale={locale}
             t={t}
           />
@@ -920,6 +961,60 @@ export const SettingsApp: React.FC = () => {
           <p className="footer-note">{t('ui.footer')}</p>
         </main>
       </div>
+
+      {whatsNewOpen && changelogEntries.length > 0 && (
+        <div className="modal-backdrop" role="presentation" onClick={() => {
+          setWhatsNewOpen(false);
+          if (settings.lastSeenVersion !== appVersion) {
+            void update({ lastSeenVersion: appVersion });
+          }
+        }}>
+          <div
+            className="modal-card whats-new-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="whats-new-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="card-head-row">
+              <div>
+                <p className="brand-kicker">LOCAL RELEASE NOTES</p>
+                <h2 id="whats-new-title" style={{ margin: 0 }}>What&apos;s New in v{appVersion}</h2>
+              </div>
+              <button
+                type="button"
+                className="pill-btn active small"
+                onClick={() => {
+                  setWhatsNewOpen(false);
+                  if (settings.lastSeenVersion !== appVersion) {
+                    void update({ lastSeenVersion: appVersion });
+                  }
+                }}
+              >
+                Got it
+              </button>
+            </div>
+            <div className="changelog-list">
+              {changelogEntries.map((entry) => (
+                <div key={entry.version} className="changelog-entry">
+                  <div className="changelog-entry-head">
+                    <strong>v{entry.version}</strong>
+                    <span className="muted">{entry.date}</span>
+                  </div>
+                  <ul>
+                    {entry.highlights.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <p className="muted" style={{ marginTop: 8 }}>
+              Read offline from bundled release notes — zero network calls.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -352,6 +352,51 @@ export interface TriggeredReaction {
 
 export type PrivacySkipReason = 'no-consent' | 'paused' | 'excluded' | 'empty';
 
+export const EXCLUSION_GROUP_IDS = [
+  'passwordManagers',
+  'cryptoWallets',
+  'finance',
+  'privateBrowsers',
+  'remoteVpn',
+] as const;
+
+export type ExclusionGroupId = (typeof EXCLUSION_GROUP_IDS)[number];
+
+export const DEFAULT_ENABLED_EXCLUSION_GROUPS: ExclusionGroupId[] = [
+  'passwordManagers',
+  'finance',
+];
+
+export interface ExclusionPresetGroup {
+  id: ExclusionGroupId;
+  label: string;
+  description: string;
+  apps: string[];
+}
+
+export type PrivacyLiveState = 'off' | 'paused' | 'excluded' | 'active';
+
+export interface PrivacyAuditFile {
+  name: string;
+  path: string;
+  exists: boolean;
+  sizeBytes: number;
+}
+
+export interface PrivacySelfAudit {
+  userDataPath: string;
+  files: PrivacyAuditFile[];
+  totalBytes: number;
+  outboundActivityEndpoints: number;
+  updateCheckNote: string;
+}
+
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  highlights: string[];
+}
+
 export interface ActivityObservation {
   category: ActivityCategory;
   processName: string | null;
@@ -621,6 +666,8 @@ export interface AppSettings {
   dailyBreaksGoal: number;
   dailyHydrationGoal: number;
   dataRetentionDays: DataRetentionDays;
+  enabledExclusionGroups: ExclusionGroupId[];
+  lastSeenVersion: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -709,6 +756,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyBreaksGoal: 6,
   dailyHydrationGoal: 8,
   dataRetentionDays: 0,
+  enabledExclusionGroups: [...DEFAULT_ENABLED_EXCLUSION_GROUPS],
+  lastSeenVersion: '',
 };
 
 export interface PetState {
@@ -917,6 +966,17 @@ export interface DeskSproutAPI {
   };
   exclusions: {
     getDefaults: () => Promise<string[]>;
+    getPresets: () => Promise<ExclusionPresetGroup[]>;
+  };
+  privacy: {
+    getStatus: () => Promise<PrivacyLiveState>;
+    onStatusChanged: (cb: (status: PrivacyLiveState) => void) => () => void;
+    listRunningApps: () => Promise<string[]>;
+    getSelfAudit: () => Promise<PrivacySelfAudit>;
+  };
+  changelog: {
+    getEntries: () => Promise<ChangelogEntry[]>;
+    getCurrentVersion: () => Promise<string>;
   };
   diagnostics: {
     getResources: () => Promise<ResourceDiagnostics>;

@@ -4,10 +4,12 @@ import {
   AnimationState,
   AppSettings,
   CategoryOverrides,
+  ChangelogEntry,
   COMMUNITY_LINKS,
   Contributor,
   DailySummaryEntry,
   DisplayOption,
+  ExclusionPresetGroup,
   ExternalLinkKey,
   FileSearchResult,
   HotkeyStatus,
@@ -15,6 +17,8 @@ import {
   MediaState,
   PetState,
   PomodoroState,
+  PrivacyLiveState,
+  PrivacySelfAudit,
   ReactionRule,
   ResourceDiagnostics,
   ThemeId,
@@ -118,6 +122,12 @@ export interface IpcHandlersDeps {
   getQuickClassify: (limit: number) => UncategorizedCountEntry[];
   dismissUncategorized: (processName: string) => boolean;
   getDefaultExclusions: () => string[];
+  getExclusionPresets: () => ExclusionPresetGroup[];
+  getPrivacyStatus: () => PrivacyLiveState;
+  listRunningApps: () => Promise<string[]>;
+  getPrivacySelfAudit: () => PrivacySelfAudit;
+  getChangelogEntries: () => ChangelogEntry[];
+  getAppVersion: () => string;
   getResourceDiagnostics: () => ResourceDiagnostics;
   getWellnessToday: () => WellnessDailyStats;
   logWellnessBreak: () => WellnessDailyStats;
@@ -436,6 +446,15 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   ipcMain.handle('exclusions:getDefaults', () => {
     return deps.getDefaultExclusions();
   });
+
+  ipcMain.handle('exclusions:getPresets', () => deps.getExclusionPresets());
+
+  ipcMain.handle('privacy:getStatus', () => deps.getPrivacyStatus());
+  ipcMain.handle('privacy:listRunningApps', () => deps.listRunningApps());
+  ipcMain.handle('privacy:getSelfAudit', () => deps.getPrivacySelfAudit());
+
+  ipcMain.handle('changelog:getEntries', () => deps.getChangelogEntries());
+  ipcMain.handle('changelog:getCurrentVersion', () => deps.getAppVersion());
 
   ipcMain.handle('diagnostics:getResources', () => deps.getResourceDiagnostics());
 

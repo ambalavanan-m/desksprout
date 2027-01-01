@@ -3,11 +3,13 @@ import {
   ActivityInsights,
   AppSettings,
   CategoryOverrides,
+  ChangelogEntry,
   ChimeEvent,
   Contributor,
   DailySummaryEntry,
   DisplayOption,
   DeskSproutAPI,
+  ExclusionPresetGroup,
   ExternalLinkKey,
   FileSearchResult,
   HotkeyStatus,
@@ -15,6 +17,8 @@ import {
   MediaState,
   PetState,
   PomodoroState,
+  PrivacyLiveState,
+  PrivacySelfAudit,
   ReactionRule,
   ResourceDiagnostics,
   ThemeId,
@@ -314,6 +318,25 @@ const api: DeskSproutAPI = {
     getDefaults: () => {
       return ipcRenderer.invoke('exclusions:getDefaults') as Promise<string[]>;
     },
+    getPresets: () => {
+      return ipcRenderer.invoke('exclusions:getPresets') as Promise<ExclusionPresetGroup[]>;
+    },
+  },
+  privacy: {
+    getStatus: () => ipcRenderer.invoke('privacy:getStatus') as Promise<PrivacyLiveState>,
+    onStatusChanged: (cb: (status: PrivacyLiveState) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, status: PrivacyLiveState) => cb(status);
+      ipcRenderer.on('privacy:statusChanged', listener);
+      return () => {
+        ipcRenderer.removeListener('privacy:statusChanged', listener);
+      };
+    },
+    listRunningApps: () => ipcRenderer.invoke('privacy:listRunningApps') as Promise<string[]>,
+    getSelfAudit: () => ipcRenderer.invoke('privacy:getSelfAudit') as Promise<PrivacySelfAudit>,
+  },
+  changelog: {
+    getEntries: () => ipcRenderer.invoke('changelog:getEntries') as Promise<ChangelogEntry[]>,
+    getCurrentVersion: () => ipcRenderer.invoke('changelog:getCurrentVersion') as Promise<string>,
   },
   contributors: {
     get: () => {
