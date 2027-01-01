@@ -89,7 +89,7 @@ export const COZY_ANCHOR_OFFSETS: Record<Exclude<PetId, 'custom'>, Partial<Recor
 
 const DEFAULT_TINTS: Record<CozyAccessory, string> = {
   beanie: '#f97316',
-  scarf: '#38bdf8',
+  scarf: '#ef4444',
   headphones: '#64748b',
   'coffee-mug': '#f8fafc',
   sunhat: '#fbbf24',
@@ -194,8 +194,19 @@ export const CozyAccessorySvg: React.FC<CozyAccessorySvgProps> = ({
     )}
     {accessories.includes('scarf') && (
       <svg className="cozy-accessory cozy-scarf" viewBox="0 0 140 140" style={{ ...anchorStyle(petId, 'scarf'), ...tintStyle('scarf', accessoryColors) }}>
-        <path d="M43 92q27 12 54 0l-3 11q-24 11-48 0Z" fill="var(--cozy-tint)" stroke="#0369a1" strokeWidth="2" />
-        <path d="M84 101l8 25 12-3-8-25Z" fill="var(--cozy-tint)" stroke="#0369a1" strokeWidth="2" />
+        {/* Hanging tail first so the wrap band overlaps its top edge.
+            Wider and shorter than a ribbon, with a soft drape curve. */}
+        <path d="M82 100q10 2 15 0l4 22q-8 4-17 1Z" fill="var(--cozy-tint)" stroke="rgba(0,0,0,0.28)" strokeWidth="2" strokeLinejoin="round" />
+        {/* Knit stripes on the tail */}
+        <path d="M86 111q7 2 14 0M87 118q7 2 14 0" fill="none" stroke="#fff7ed" strokeWidth="3" strokeLinecap="round" opacity="0.85" />
+        {/* Fringe tassels */}
+        <path d="M87 124l0 5M93 125l0 5M99 124l0 5" fill="none" stroke="var(--cozy-tint)" strokeWidth="2.5" strokeLinecap="round" />
+        {/* Wrap band hugging the neck: thicker, curved with the body,
+            sitting just under the chin instead of low like a collar */}
+        <path d="M41 89q29 13 58 0q2 7 0 13q-29 12-58 0q-2-6 0-13Z" fill="var(--cozy-tint)" stroke="rgba(0,0,0,0.28)" strokeWidth="2" strokeLinejoin="round" />
+        {/* Knit stripes along the band */}
+        <path d="M45 95q25 11 50 0" fill="none" stroke="#fff7ed" strokeWidth="3" strokeLinecap="round" opacity="0.85" />
+        <path d="M46 101q24 10 48 0" fill="none" stroke="rgba(0,0,0,0.16)" strokeWidth="2.4" strokeLinecap="round" />
       </svg>
     )}
     {accessories.includes('headphones') && (
