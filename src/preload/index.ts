@@ -169,7 +169,23 @@ const api: DeskSproutAPI = {
   data: {
     exportJson: () =>
       ipcRenderer.invoke('data:exportJson') as Promise<{ ok: boolean; path?: string }>,
+    exportCsv: () =>
+      ipcRenderer.invoke('data:exportCsv') as Promise<{ ok: boolean; path?: string }>,
+    exportProfile: () =>
+      ipcRenderer.invoke('data:exportProfile') as Promise<{ ok: boolean; path?: string; error?: string }>,
+    importProfile: () =>
+      ipcRenderer.invoke('data:importProfile') as Promise<{
+        ok: boolean;
+        error?: string;
+        canceled?: boolean;
+        counts?: { rules: number; todos: number };
+      }>,
     clearHistory: () => ipcRenderer.invoke('data:clearHistory') as Promise<boolean>,
+    clearHistoryOnly: () => ipcRenderer.invoke('data:clearHistoryOnly') as Promise<boolean>,
+    clearPomodoroLogs: () => ipcRenderer.invoke('data:clearPomodoroLogs') as Promise<boolean>,
+    resetCooldowns: () => ipcRenderer.invoke('data:resetCooldowns') as Promise<boolean>,
+    resetSettings: (keepTodos: boolean) =>
+      ipcRenderer.invoke('data:resetSettings', keepTodos) as Promise<AppSettings>,
   },
   appearancePack: {
     export: () => ipcRenderer.invoke('appearancePack:export') as Promise<{ ok: boolean; path?: string; error?: string }>,

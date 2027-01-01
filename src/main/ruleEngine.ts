@@ -148,6 +148,14 @@ export class RuleEngine {
   }
 
   /**
+   * Clears all persisted/in-memory cooldown timestamps and snoozes.
+   */
+  public clearCooldowns(): void {
+    this.lastTriggeredAt.clear();
+    this.snoozedUntil.clear();
+  }
+
+  /**
    * Snoozes a specific rule so it stays suppressed for `delayMs` and can
    * re-trigger immediately once that snooze expires (even if normally on a longer cooldown).
    */

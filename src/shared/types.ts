@@ -250,6 +250,15 @@ export interface AppearancePack {
   stickerSize: number;
 }
 
+export interface FullProfileExport {
+  formatVersion: 1;
+  exportedAt: string;
+  version: string;
+  settings: AppSettings;
+  rules: ReactionRule[];
+  todos: TodoItem[];
+}
+
 export const THEME_IDS = [
   'system',
   'emerald-dark',
@@ -801,7 +810,14 @@ export interface DeskSproutAPI {
   };
   data: {
     exportJson: () => Promise<{ ok: boolean; path?: string }>;
+    exportCsv: () => Promise<{ ok: boolean; path?: string }>;
+    exportProfile: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+    importProfile: () => Promise<{ ok: boolean; error?: string; canceled?: boolean; counts?: { rules: number; todos: number } }>;
     clearHistory: () => Promise<boolean>;
+    clearHistoryOnly: () => Promise<boolean>;
+    clearPomodoroLogs: () => Promise<boolean>;
+    resetCooldowns: () => Promise<boolean>;
+    resetSettings: (keepTodos: boolean) => Promise<AppSettings>;
   };
   appearancePack: {
     export: () => Promise<{ ok: boolean; path?: string; error?: string }>;

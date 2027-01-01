@@ -12,6 +12,7 @@ import {
   UncategorizedCountEntry,
   WellnessDailyStats,
 } from '../shared/types';
+import { DEFAULT_MAX_BACKUPS, createRollingBackup, writeFileAtomicSync } from './backup';
 
 export interface ActivityDatabaseOptions {
   dbPath: string;
@@ -73,6 +74,7 @@ export class ActivityDatabase {
 
     if (fs.existsSync(this.dbPath)) {
       try {
+        createRollingBackup(this.dbPath, path.join(path.dirname(this.dbPath), 'backups'), DEFAULT_MAX_BACKUPS);
         const buffer = fs.readFileSync(this.dbPath);
         this.db = new this.sql.Database(buffer);
       } catch {
@@ -796,6 +798,90 @@ export class ActivityDatabase {
     return modified;
   }
 
+  public clearActivityHistoryOnly(): void {
+    if (!this.db) return;
+    this.db.run(`DELETE FROM daily_summary`);
+    this.db.run(`DELETE FROM uncategorized_counts`);
+    this.dirty = true;
+    this.flush();
+  }
+
+  public clearPomodoroLogs(): void {
+    if (!this.db) return;
+    this.db.run(`DELETE FROM pomodoro_daily`);
+    this.db.run(`UPDATE pomodoro_cycle SET focus_sessions_since_long_break = 0 WHERE id = 1`);
+    this.dirty = true;
+    this.flush();
+  }
+
+  public resetReactionCooldowns(): void {
+    if (!this.db) return;
+    this.db.run(`DELETE FROM reaction_log`);
+    this.dirty = true;
+    this.flush();
+  }
+
+  public clearAllTodos(): number {
+    if (!this.db) return 0;
+    this.db.run(`DELETE FROM todos`);
+    const removed = this.db.getRowsModified();
+    if (removed > 0) {
+      this.dirty = true;
+      this.flush();
+    }
+    return removed;
+  }
+
+  public replaceTodos(items: TodoItem[]): void {
+    if (!this.db) return;
+    this.db.run(`DELETE FROM todos`);
+    const idMap = new Map<number, number>();
+    const parents = items.filter((item) => item.parentId === null);
+    const children = items.filter((item) => item.parentId !== null);
+
+    const insertOne = (item: TodoItem, parentId: number | null): number => {
+      this.db!.run(
+        `INSERT INTO todos (text, due_at, done, reminded_at, created_at, completed_at, recurrence, priority, tag, parent_id, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          item.text.trim().slice(0, 160),
+          item.dueAt,
+          item.done ? 1 : 0,
+          item.remindedAt,
+          item.createdAt,
+          item.completedAt,
+          item.recurrence,
+          item.priority,
+          this.normalizeTag(item.tag),
+          parentId,
+          item.sortOrder,
+        ]
+      );
+      const stmt = this.db!.prepare(`SELECT last_insert_rowid() AS id`);
+      let newId = 0;
+      if (stmt.step()) {
+        const val = stmt.getAsObject().id;
+        if (typeof val === 'number') newId = val;
+      }
+      stmt.free();
+      return newId;
+    };
+
+    for (const parent of parents) {
+      if (!parent.text.trim()) continue;
+      const newId = insertOne(parent, null);
+      if (parent.id > 0 && newId > 0) idMap.set(parent.id, newId);
+    }
+    for (const child of children) {
+      if (!child.text.trim()) continue;
+      const mappedParent = child.parentId !== null ? (idMap.get(child.parentId) ?? null) : null;
+      insertOne(child, mappedParent);
+    }
+
+    this.dirty = true;
+    this.flush();
+  }
+
   public clearActivityHistory(): void {
     if (!this.db) return;
     this.db.run(`DELETE FROM daily_summary`);
@@ -811,9 +897,8 @@ export class ActivityDatabase {
   public flush(): boolean {
     if (!this.db) return false;
     try {
-      fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
       const data = this.db.export();
-      fs.writeFileSync(this.dbPath, Buffer.from(data));
+      writeFileAtomicSync(this.dbPath, Buffer.from(data));
       this.dirty = false;
       return true;
     } catch {
