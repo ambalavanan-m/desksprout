@@ -167,9 +167,7 @@ export const SproutSvg: React.FC<SproutSvgProps> = ({ animation }) => {
         )}
 
         {/* Mouth */}
-        {animation === 'yawn' ? (
-          <ellipse cx="70" cy="80" rx="4" ry="5" fill="#2d4c30" />
-        ) : isLowBattery ? (
+        {animation === 'yawn' ? null : isLowBattery ? (
           /* Small tired yawn */
           <ellipse cx="70" cy="80.5" rx="3" ry="3.8" fill="#2d4c30" />
         ) : isHappy ? (

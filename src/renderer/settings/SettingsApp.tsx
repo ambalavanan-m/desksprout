@@ -51,6 +51,182 @@ import { RulesTab } from './tabs/RulesTab';
 import { ActivityTab } from './tabs/ActivityTab';
 import { AboutTab } from './tabs/AboutTab';
 
+const PET_OPTIONS: Array<{ id: PetId; labelKey: string }> = [
+  { id: 'sprout', labelKey: 'ui.petSprout' },
+  { id: 'kitty', labelKey: 'ui.petKitty' },
+  { id: 'bunny', labelKey: 'ui.petBunny' },
+  { id: 'robot', labelKey: 'ui.petRobot' },
+  { id: 'male', labelKey: 'ui.petMale' },
+  { id: 'female', labelKey: 'ui.petFemale' },
+  { id: 'fox', labelKey: 'ui.petFox' },
+  { id: 'frog', labelKey: 'ui.petFrog' },
+  { id: 'panda', labelKey: 'ui.petPanda' },
+  { id: 'ghost', labelKey: 'ui.petGhost' },
+  { id: 'owlet', labelKey: 'ui.petOwlet' },
+  { id: 'cactus', labelKey: 'ui.petCactus' },
+];
+
+const PET_GALLERY_STATES: AnimationState[] = [
+  'idle',
+  'celebrate',
+  'focus-flame',
+  'hydrate',
+  'thinking',
+  'music-bop',
+  'meditate',
+];
+
+const SKIN_TONES = ['#f9d8c0', '#f1c29b', '#d9a074', '#b0764f', '#6e472f'];
+const HAIR_COLORS = ['#1f1612', '#4a2e1d', '#8c3b24', '#d4a657', '#94a3b8', '#0d9488'];
+const OUTFIT_COLORS = ['#10b981', '#0ea5e9', '#ec4899', '#8b5cf6', '#f59e0b', '#475569', '#0f172a', '#f8fafc'];
+const EYE_COLORS = ['#1e293b', '#0f172a', '#7c2d12', '#1d4ed8', '#f8fafc'];
+const HAIR_STYLES: Array<{ id: AvatarConfig['hairStyle']; labelKey: string }> = [
+  { id: 'short', labelKey: 'ui.hairShort' },
+  { id: 'quiff', labelKey: 'ui.hairQuiff' },
+  { id: 'curly', labelKey: 'ui.hairCurly' },
+  { id: 'bob', labelKey: 'ui.hairBob' },
+  { id: 'bun', labelKey: 'ui.hairBun' },
+  { id: 'long', labelKey: 'ui.hairLong' },
+  { id: 'ponytail', labelKey: 'ui.hairPonytail' },
+  { id: 'buzz', labelKey: 'ui.hairBuzz' },
+  { id: 'braids', labelKey: 'ui.hairBraids' },
+  { id: 'afro', labelKey: 'ui.hairAfro' },
+];
+const ACCESSORIES: Array<{ id: AvatarConfig['accessory']; label: string }> = [
+  { id: 'none', label: 'None' },
+  { id: 'glasses', label: 'Glasses' },
+  { id: 'headphones', label: 'Headphones' },
+];
+const EYE_SHAPES: Array<{ id: AvatarConfig['eyeShape']; label: string }> = [
+  { id: 'round', label: 'Round' },
+  { id: 'almond', label: 'Almond' },
+  { id: 'wide', label: 'Wide' },
+];
+const FACIAL_HAIR: Array<{ id: AvatarConfig['facialHair']; label: string }> = [
+  { id: 'none', label: 'None' },
+  { id: 'stubble', label: 'Stubble' },
+  { id: 'beard', label: 'Beard' },
+  { id: 'mustache', label: 'Mustache' },
+];
+const OUTFIT_STYLES: Array<{ id: AvatarConfig['outfitStyle']; label: string }> = [
+  { id: 'tee', label: 'T-shirt' },
+  { id: 'hoodie', label: 'Hoodie' },
+  { id: 'sweater', label: 'Sweater' },
+  { id: 'blazer', label: 'Blazer' },
+];
+const GLASSES_FRAMES: Array<{ id: AvatarConfig['glassesFrame']; label: string }> = [
+  { id: 'round', label: 'Round' },
+  { id: 'square', label: 'Square' },
+  { id: 'aviator', label: 'Aviator' },
+];
+
+function relativeLuminance(hex: string): number {
+  const channels = hex.slice(1).match(/.{2}/g)!.map((channel) => parseInt(channel, 16) / 255);
+  const linear = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrastRatio(first: string, second: string): number {
+  const luminances = [relativeLuminance(first), relativeLuminance(second)].sort((a, b) => b - a);
+  return (luminances[0] + 0.05) / (luminances[1] + 0.05);
+}
+
+function randomAccessibleColor(candidates: string[], against: string): string {
+  const accessible = candidates.filter((color) => contrastRatio(color, against) >= 3);
+  return accessible[Math.floor(Math.random() * accessible.length)];
+}
+
+const STICKER_OPTIONS: Array<{ id: StickerPack; label: string }> = [
+  { id: 'botanical', label: 'Botanical' },
+  { id: 'cozy', label: 'Cozy' },
+  { id: 'sparkle', label: 'Sparkle' },
+  { id: 'retro-pixel', label: 'Retro Pixel' },
+  { id: 'weather', label: 'Weather' },
+  { id: 'minimal-mono', label: 'Minimal Mono' },
+  { id: 'none', label: 'Off' },
+];
+const STICKER_POSITION_OPTIONS: Array<{ id: StickerPosition; label: string }> = [
+  { id: 'top-right', label: 'Top-right' },
+  { id: 'top-left', label: 'Top-left' },
+  { id: 'floating-above', label: 'Floating above' },
+];
+
+const COZY_ACCESSORY_OPTIONS: Array<{ id: CozyAccessory; labelKey: string }> = [
+  { id: 'beanie', labelKey: 'ui.accessoryBeanie' },
+  { id: 'scarf', labelKey: 'ui.accessoryScarf' },
+  { id: 'headphones', labelKey: 'ui.accessoryHeadphones' },
+  { id: 'coffee-mug', labelKey: 'ui.accessoryCoffeeMug' },
+  { id: 'sunhat', labelKey: 'ui.accessorySunhat' },
+  { id: 'wizard-hat', labelKey: 'ui.accessoryWizardHat' },
+  { id: 'bow-tie', labelKey: 'ui.accessoryBowTie' },
+  { id: 'leaf-crown', labelKey: 'ui.accessoryLeafCrown' },
+  { id: 'winter-earmuffs', labelKey: 'ui.accessoryWinterEarmuffs' },
+  { id: 'bandana', labelKey: 'ui.accessoryBandana' },
+];
+
+const SEASONAL_MOOD_OPTIONS: Array<{ id: SeasonalMood; labelKey: string }> = [
+  { id: 'off', labelKey: 'ui.moodOff' },
+  { id: 'rainy-window', labelKey: 'ui.moodRainyWindow' },
+  { id: 'hot-cocoa', labelKey: 'ui.moodHotCocoa' },
+  { id: 'lamp-glow', labelKey: 'ui.moodLampGlow' },
+  { id: 'snowflake', labelKey: 'ui.moodSnowflakes' },
+  { id: 'autumn-leaves', labelKey: 'ui.moodAutumnLeaves' },
+  { id: 'cherry-blossoms', labelKey: 'ui.moodCherryBlossoms' },
+  { id: 'fireflies', labelKey: 'ui.moodFireflies' },
+  { id: 'rainbow-mist', labelKey: 'ui.moodRainbowMist' },
+];
+
+const COZY_TINT_DEFAULTS: Record<CozyAccessory, string> = {
+  beanie: '#f97316',
+  scarf: '#ef4444',
+  headphones: '#64748b',
+  'coffee-mug': '#f8fafc',
+  sunhat: '#fbbf24',
+  'wizard-hat': '#8b5cf6',
+  'bow-tie': '#ef4444',
+  'leaf-crown': '#22c55e',
+  'winter-earmuffs': '#60a5fa',
+  bandana: '#f43f5e',
+};
+
+const CUSTOM_PET_PREVIEW_STATES: AnimationState[] = [
+  'idle',
+  'coding',
+  'glasses',
+  'sleepy',
+  'yawn',
+  'stretch',
+  'wave',
+  'happy',
+  'half-awake',
+  'proud',
+  'cozy-smile',
+  'squint',
+  'shy',
+  'blanket-tuck',
+  'reading',
+  'mug-sip',
+  'tail-flick',
+];
+
+const THEME_OPTIONS: Array<{ id: ThemeId; labelKey?: string; label?: string; swatch: string }> = [
+  { id: 'system', labelKey: 'ui.themeSystem', swatch: 'linear-gradient(135deg, #10b981 50%, #f3f7f4 50%)' },
+  { id: 'emerald-dark', labelKey: 'ui.themeEmeraldDark', swatch: '#10b981' },
+  { id: 'daylight-light', labelKey: 'ui.themeDaylightLight', swatch: '#f3f7f4' },
+  { id: 'ocean-dusk', labelKey: 'ui.themeOceanDusk', swatch: '#0ea5e9' },
+  { id: 'sunset-blossom', labelKey: 'ui.themeSunsetBlossom', swatch: '#ec4899' },
+  { id: 'midnight-slate', labelKey: 'ui.themeMidnightSlate', swatch: '#8b5cf6' },
+  { id: 'nordic-frost', label: 'Nordic Frost', swatch: '#5e81ac' },
+  { id: 'solarized-warm', label: 'Solarized Warm', swatch: '#b58900' },
+  { id: 'high-contrast', label: 'High Contrast', swatch: '#ffff00' },
+];
+
+const ISLAND_POS_OPTIONS: Array<{ id: IslandPosition; labelKey: string }> = [
+  { id: 'top-left', labelKey: 'ui.islandTopLeft' },
+  { id: 'top-center', labelKey: 'ui.islandTopCenter' },
+  { id: 'top-right', labelKey: 'ui.islandTopRight' },
+];
+
 type SettingsTabId =
   | 'general'
   | 'appearance'

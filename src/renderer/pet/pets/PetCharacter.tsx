@@ -20,6 +20,7 @@ import { OwletSvg } from './OwletSvg';
 import { PandaSvg } from './PandaSvg';
 import { RobotSvg } from './RobotSvg';
 import { CozyAccessorySvg } from '../CozyAccessorySvg';
+import { IdleAnimationSvg } from '../IdleAnimationSvg';
 import { CozyAccessory, SeasonalMood } from '../../../shared/types';
 
 interface PetCharacterProps {
@@ -101,6 +102,7 @@ export const PetCharacter: React.FC<PetCharacterProps> = ({
         animation={animation}
         reducedMotion={reducedMotion}
       />
+      <IdleAnimationSvg petId={petId} animation={animation} reducedMotion={reducedMotion} />
     </div>
   );
 };
