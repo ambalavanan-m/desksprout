@@ -16,6 +16,7 @@ import {
   DisplayOption,
   ExternalLinkKey,
   FileSearchResult,
+  FullProfileExport,
   HOTKEY_ACTIONS,
   HotkeyAction,
   HotkeyStatus,
@@ -31,9 +32,10 @@ import {
   UpdaterState,
   WellnessDailyStats,
 } from '../shared/types';
-import { detectHotkeyConflicts, normalizeHotkeyAccelerator, validateAppearancePack, validateRules } from '../shared/validation';
+import { detectHotkeyConflicts, normalizeHotkeyAccelerator, validateAppearancePack, validateFullProfile, validateRules } from '../shared/validation';
 import { translate } from '../shared/i18n';
 import { sanitizeCustomPetSvg } from './customPet';
+import { formatActivitySummaryCsv } from './backup';
 import { ActivityDatabase } from './database';
 import { LocalFileSearch, getDefaultSearchFolders } from './fileSearch';
 import { registerIpcHandlers } from './ipc';
@@ -1940,6 +1942,68 @@ async function initApp(): Promise<void> {
       fs.writeFileSync(res.filePath, JSON.stringify(payload, null, 2), 'utf-8');
       return { ok: true, path: res.filePath };
     },
+    exportDataCsv: async () => {
+      const res = await dialog.showSaveDialog({
+        title: 'Export Activity Summary CSV',
+        defaultPath: 'desksprout-activity-summary.csv',
+        filters: [{ name: 'CSV Files', extensions: ['csv'] }],
+      });
+      if (res.canceled || !res.filePath) return { ok: false };
+      const csv = formatActivitySummaryCsv(activityDb?.getRecentSummaries(90) ?? []);
+      fs.writeFileSync(res.filePath, csv, 'utf-8');
+      return { ok: true, path: res.filePath };
+    },
+    exportProfile: async () => {
+      const res = await dialog.showSaveDialog({
+        title: 'Export Full DeskSprout Profile',
+        defaultPath: 'desksprout-profile.json',
+        filters: [{ name: 'DeskSprout Profile JSON', extensions: ['json'] }],
+      });
+      if (res.canceled || !res.filePath) return { ok: false };
+      try {
+        const profile: FullProfileExport = {
+          formatVersion: 1,
+          exportedAt: new Date().toISOString(),
+          version: app.getVersion(),
+          settings: store.get(),
+          rules: loadActiveRules(),
+          todos: activityDb?.listTodos() ?? [],
+        };
+        fs.writeFileSync(res.filePath, JSON.stringify(profile, null, 2), 'utf-8');
+        return { ok: true, path: res.filePath };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to export profile.' };
+      }
+    },
+    importProfile: async () => {
+      const res = await dialog.showOpenDialog({
+        title: 'Import Full DeskSprout Profile',
+        properties: ['openFile'],
+        filters: [{ name: 'DeskSprout Profile JSON', extensions: ['json'] }],
+      });
+      if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+      try {
+        const stat = fs.statSync(res.filePaths[0]);
+        if (stat.size > 5 * 1024 * 1024) {
+          return { ok: false, error: 'Profile file must be 5 MB or smaller.' };
+        }
+        const parsed: unknown = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf-8'));
+        const validated = validateFullProfile(parsed);
+        if (!validated.valid) {
+          return { ok: false, error: validated.errors.slice(0, 5).join(' ') };
+        }
+        const { settings, rules, todos } = validated.profile;
+        const savedRules = saveCustomRules(rules);
+        if (!savedRules.ok) {
+          return { ok: false, error: savedRules.errors?.join(' ') ?? 'Failed to save imported rules.' };
+        }
+        activityDb?.replaceTodos(todos);
+        updateSettings(settings);
+        return { ok: true, counts: { rules: rules.length, todos: todos.length } };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? `Invalid profile file: ${err.message}` : 'Invalid profile file.' };
+      }
+    },
     exportAppearancePack,
     importAppearancePack,
     clearHistory: () => {
@@ -1947,7 +2011,55 @@ async function initApp(): Promise<void> {
       pomodoroState = { ...pomodoroState, completedSessionsToday: 0 };
       broadcastPomodoroState();
       ruleEngine?.resetSession();
+      ruleEngine?.clearCooldowns();
       return true;
+    },
+    clearHistoryOnly: () => {
+      activityDb?.clearActivityHistoryOnly();
+      return true;
+    },
+    clearPomodoroLogs: () => {
+      activityDb?.clearPomodoroLogs();
+      pomodoroState = { ...pomodoroState, completedSessionsToday: 0 };
+      broadcastPomodoroState();
+      return true;
+    },
+    resetCooldowns: () => {
+      activityDb?.resetReactionCooldowns();
+      ruleEngine?.clearCooldowns();
+      return true;
+    },
+    resetSettings: (keepTodos: boolean) => {
+      const defaults = store.resetToDefaults();
+      const customRulesPath = getCustomRulesPath();
+      if (fs.existsSync(customRulesPath)) {
+        try {
+          fs.unlinkSync(customRulesPath);
+        } catch {
+          // Ignore custom rules removal failure.
+        }
+      }
+      ruleEngine = new RuleEngine({
+        rules: loadActiveRules(),
+        initialCooldowns: activityDb?.getReactionCooldowns() ?? {},
+        getSettings: () => store.get(),
+        isFocusActive: () => pomodoroState.running && pomodoroState.mode === 'focus',
+      });
+      if (!keepTodos) {
+        activityDb?.clearAllTodos();
+      }
+      clearDndExpiryTimer();
+      syncPollingSettings(defaults);
+      syncIdleRoaming(defaults);
+      syncFullscreenAutoHide(defaults);
+      syncIslandWindow();
+      applyStartupSetting();
+      syncGlobalHotkeys();
+      resetPomodoro('focus');
+      broadcastTheme();
+      broadcastPetState();
+      broadcastSettings();
+      return defaults;
     },
     getEffectiveTheme,
     openFile: async (filePath: string) => {

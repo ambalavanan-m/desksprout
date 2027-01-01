@@ -404,6 +404,8 @@ export const SettingsApp: React.FC = () => {
   const [appearancePackStatus, setAppearancePackStatus] = useState<string | null>(null);
   const [petGalleryState, setPetGalleryState] = useState<AnimationState>('idle');
   const [dataStatus, setDataStatus] = useState<string | null>(null);
+  const [showResetDialog, setShowResetDialog] = useState(false);
+  const [keepTodosOnReset, setKeepTodosOnReset] = useState(true);
   const [positionStatus, setPositionStatus] = useState<string | null>(null);
   const [ruleStatus, setRuleStatus] = useState<string | null>(null);
   const [newApp, setNewApp] = useState('');
@@ -2706,13 +2708,27 @@ export const SettingsApp: React.FC = () => {
               onClick={async () => {
                 try {
                   const res = await window.deskSprout.data.exportJson();
-                  if (res.ok && res.path) setDataStatus(`Exported to ${res.path}`);
+                  if (res.ok && res.path) setDataStatus(`Exported JSON to ${res.path}`);
                 } catch {
                   setDataStatus(t('ui.localActionError'));
                 }
               }}
             >
               {t('ui.exportJson')}
+            </button>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={async () => {
+                try {
+                  const res = await window.deskSprout.data.exportCsv();
+                  if (res.ok && res.path) setDataStatus(`Exported CSV to ${res.path}`);
+                } catch {
+                  setDataStatus(t('ui.localActionError'));
+                }
+              }}
+            >
+              Export CSV
             </button>
             <button
               type="button"
@@ -2737,6 +2753,190 @@ export const SettingsApp: React.FC = () => {
           </div>
         </div>
         {dataStatus && <p className="muted" role="status" aria-live="polite" style={{ marginTop: 6 }}>{dataStatus}</p>}
+        <div className="row" style={{ marginTop: 12 }}>
+          <div>
+            <strong>Full profile backup</strong>
+            <p className="muted">Export or import settings, custom rules, and todos as one validated JSON file.</p>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={async () => {
+                try {
+                  const res = await window.deskSprout.data.exportProfile();
+                  if (res.ok && res.path) setDataStatus(`Exported full profile to ${res.path}`);
+                  else if (res.error) setDataStatus(res.error);
+                } catch {
+                  setDataStatus(t('ui.localActionError'));
+                }
+              }}
+            >
+              Export Profile
+            </button>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={async () => {
+                try {
+                  const res = await window.deskSprout.data.importProfile();
+                  if (res.ok) {
+                    const updatedRules = await window.deskSprout.rules.list();
+                    setRules(updatedRules);
+                    setDataStatus(
+                      `Imported profile (${res.counts?.rules ?? 0} rules, ${res.counts?.todos ?? 0} todos).`
+                    );
+                  } else if (!res.canceled && res.error) {
+                    setDataStatus(res.error);
+                  }
+                } catch {
+                  setDataStatus(t('ui.localActionError'));
+                }
+              }}
+            >
+              Import Profile
+            </button>
+          </div>
+        </div>
+        <div className="row">
+          <div>
+            <strong>Granular data clearing</strong>
+            <p className="muted">Clear specific local records without affecting everything else. Automatic rolling backups keep the last 3 copies in userData/backups.</p>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={async () => {
+                if (!window.confirm('Clear activity summary history only?')) return;
+                try {
+                  await window.deskSprout.data.clearHistoryOnly();
+                  if (await refreshSummary()) setDataStatus('Activity summary history cleared.');
+                } catch {
+                  setDataStatus(t('ui.localActionError'));
+                }
+              }}
+            >
+              Clear Activity
+            </button>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={async () => {
+                if (!window.confirm('Clear all Pomodoro session logs?')) return;
+                try {
+                  await window.deskSprout.data.clearPomodoroLogs();
+                  if (await refreshSummary()) setDataStatus('Pomodoro logs cleared.');
+                } catch {
+                  setDataStatus(t('ui.localActionError'));
+                }
+              }}
+            >
+              Clear Pomodoro Logs
+            </button>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={async () => {
+                if (!window.confirm('Remove all completed todos?')) return;
+                try {
+                  const removed = await window.deskSprout.todos.clearCompleted();
+                  setDataStatus(`Cleared ${removed} completed todo${removed === 1 ? '' : 's'}.`);
+                } catch {
+                  setDataStatus(t('ui.localActionError'));
+                }
+              }}
+            >
+              Clear Completed Todos
+            </button>
+            <button
+              type="button"
+              className="pill-btn small"
+              onClick={async () => {
+                if (!window.confirm('Reset all reaction cooldown timers?')) return;
+                try {
+                  await window.deskSprout.data.resetCooldowns();
+                  setDataStatus('Reaction cooldowns reset.');
+                } catch {
+                  setDataStatus(t('ui.localActionError'));
+                }
+              }}
+            >
+              Reset Cooldowns
+            </button>
+          </div>
+        </div>
+        <div className="row">
+          <div>
+            <strong>Reset settings to defaults</strong>
+            <p className="muted">Restore default settings and bundled rules. A rolling backup is saved first.</p>
+          </div>
+          <button
+            type="button"
+            className="pill-btn small"
+            onClick={() => {
+              setKeepTodosOnReset(true);
+              setShowResetDialog(true);
+            }}
+          >
+            Reset Settings to Defaults
+          </button>
+        </div>
+        {showResetDialog && (
+          <div
+            className="settings-notice"
+            role="alertdialog"
+            aria-modal="false"
+            aria-labelledby="reset-settings-title"
+            aria-describedby="reset-settings-desc"
+            style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}
+          >
+            <div>
+              <strong id="reset-settings-title">Reset all settings to defaults?</strong>
+              <p id="reset-settings-desc" className="muted">
+                This restores default preferences and reaction rules. Your existing settings are backed up automatically.
+              </p>
+            </div>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={keepTodosOnReset}
+                onChange={(event) => setKeepTodosOnReset(event.target.checked)}
+              />
+              Keep my todos
+            </label>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="pill-btn small active"
+                onClick={async () => {
+                  try {
+                    const fresh = await window.deskSprout.data.resetSettings(keepTodosOnReset);
+                    setSettings(fresh);
+                    setRules(await window.deskSprout.rules.list());
+                    setShowResetDialog(false);
+                    setDataStatus(
+                      keepTodosOnReset
+                        ? 'Settings reset to defaults (todos kept).'
+                        : 'Settings reset to defaults and todos cleared.'
+                    );
+                  } catch {
+                    setDataStatus(t('ui.localActionError'));
+                  }
+                }}
+              >
+                Confirm Reset
+              </button>
+              <button
+                type="button"
+                className="pill-btn small"
+                onClick={() => setShowResetDialog(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
         <div className="row">
           <div>
             <strong>{t('ui.dailyFocusGoal')}</strong>

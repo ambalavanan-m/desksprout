@@ -92,7 +92,14 @@ export interface IpcHandlersDeps {
   exportRulesJson: () => Promise<{ ok: boolean; path?: string; error?: string }>;
   importRulesJson: () => Promise<{ ok: boolean; rules?: ReactionRule[]; errors?: string[]; canceled?: boolean }>;
   exportDataJson: () => Promise<{ ok: boolean; path?: string }>;
+  exportDataCsv: () => Promise<{ ok: boolean; path?: string }>;
+  exportProfile: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+  importProfile: () => Promise<{ ok: boolean; error?: string; canceled?: boolean; counts?: { rules: number; todos: number } }>;
   clearHistory: () => boolean;
+  clearHistoryOnly: () => boolean;
+  clearPomodoroLogs: () => boolean;
+  resetCooldowns: () => boolean;
+  resetSettings: (keepTodos: boolean) => AppSettings;
   exportAppearancePack: () => Promise<{ ok: boolean; path?: string; error?: string }>;
   importAppearancePack: () => Promise<{ ok: boolean; error?: string }>;
   getEffectiveTheme: () => Exclude<ThemeId, 'system'>;
@@ -353,7 +360,16 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
   ipcMain.handle('rules:importJson', () => deps.importRulesJson());
 
   ipcMain.handle('data:exportJson', () => deps.exportDataJson());
+  ipcMain.handle('data:exportCsv', () => deps.exportDataCsv());
+  ipcMain.handle('data:exportProfile', () => deps.exportProfile());
+  ipcMain.handle('data:importProfile', () => deps.importProfile());
   ipcMain.handle('data:clearHistory', () => deps.clearHistory());
+  ipcMain.handle('data:clearHistoryOnly', () => deps.clearHistoryOnly());
+  ipcMain.handle('data:clearPomodoroLogs', () => deps.clearPomodoroLogs());
+  ipcMain.handle('data:resetCooldowns', () => deps.resetCooldowns());
+  ipcMain.handle('data:resetSettings', (_event, keepTodos: unknown) => {
+    return deps.resetSettings(keepTodos !== false);
+  });
   ipcMain.handle('appearancePack:export', () => deps.exportAppearancePack());
   ipcMain.handle('appearancePack:import', () => deps.importAppearancePack());
 

@@ -9,7 +9,11 @@ import {
   AnimationState,
   AppSettings,
   AppearancePack,
+  FullProfileExport,
   AvatarConfig,
+  TodoItem,
+  TodoPriority,
+  TodoRecurrence,
   AVATAR_EYE_SHAPES,
   AVATAR_FACIAL_HAIR,
   AVATAR_GLASSES_FRAMES,
@@ -1006,4 +1010,108 @@ export function validateRules(raw: unknown): RulesValidationResult {
     return { valid: false, errors };
   }
   return { valid: true, rules };
+}
+
+export type FullProfileValidationResult =
+  | { valid: true; profile: FullProfileExport }
+  | { valid: false; errors: string[] };
+
+const ALLOWED_PROFILE_KEYS = new Set(['formatVersion', 'exportedAt', 'version', 'settings', 'rules', 'todos']);
+const MAX_PROFILE_TODOS = 1000;
+
+export function validateFullProfile(raw: unknown): FullProfileValidationResult {
+  if (!isRecord(raw)) {
+    return { valid: false, errors: ['Profile must be a JSON object.'] };
+  }
+
+  const errors = findUnknownKeys(raw, ALLOWED_PROFILE_KEYS).map((key) => `Unknown profile field "${key}".`);
+
+  if (raw.formatVersion !== 1) {
+    errors.push('formatVersion must be 1.');
+  }
+  if (!isRecord(raw.settings)) {
+    errors.push('settings must be a JSON object.');
+  }
+
+  const rulesResult = validateRules(raw.rules);
+  if (!rulesResult.valid) {
+    errors.push(...rulesResult.errors);
+  }
+
+  const todos: TodoItem[] = [];
+  if (!Array.isArray(raw.todos)) {
+    errors.push('todos must be an array.');
+  } else if (raw.todos.length > MAX_PROFILE_TODOS) {
+    errors.push(`todos must not exceed ${MAX_PROFILE_TODOS} items.`);
+  } else {
+    for (let i = 0; i < raw.todos.length; i += 1) {
+      const entry = raw.todos[i];
+      if (!isRecord(entry)) {
+        errors.push(`todos[${i}] must be an object.`);
+        continue;
+      }
+      const text = typeof entry.text === 'string' ? entry.text.trim() : '';
+      if (!text || text.length > 160) {
+        errors.push(`todos[${i}].text must be a non-empty string up to 160 characters.`);
+        continue;
+      }
+      const id = typeof entry.id === 'number' && Number.isInteger(entry.id) && entry.id >= 0 ? entry.id : i + 1;
+      const dueAt = entry.dueAt === null || entry.dueAt === undefined
+        ? null
+        : (typeof entry.dueAt === 'number' && Number.isFinite(entry.dueAt) ? Math.round(entry.dueAt) : null);
+      const done = typeof entry.done === 'boolean' ? entry.done : false;
+      const remindedAt = entry.remindedAt === null || entry.remindedAt === undefined
+        ? null
+        : (typeof entry.remindedAt === 'number' && Number.isFinite(entry.remindedAt) ? Math.round(entry.remindedAt) : null);
+      const createdAt = typeof entry.createdAt === 'number' && Number.isFinite(entry.createdAt)
+        ? Math.round(entry.createdAt)
+        : Date.now();
+      const completedAt = entry.completedAt === null || entry.completedAt === undefined
+        ? null
+        : (typeof entry.completedAt === 'number' && Number.isFinite(entry.completedAt) ? Math.round(entry.completedAt) : null);
+      const recurrence: TodoRecurrence =
+        entry.recurrence === 'daily' || entry.recurrence === 'weekdays' || entry.recurrence === 'weekly'
+          ? entry.recurrence
+          : 'none';
+      const priority: TodoPriority = entry.priority === 'high' ? 'high' : 'normal';
+      const tag = typeof entry.tag === 'string' ? entry.tag.trim().toLowerCase().replace(/^#+/, '').slice(0, 24) : '';
+      const parentId = entry.parentId === null || entry.parentId === undefined
+        ? null
+        : (typeof entry.parentId === 'number' && Number.isInteger(entry.parentId) && entry.parentId > 0 ? entry.parentId : null);
+      const sortOrder = typeof entry.sortOrder === 'number' && Number.isFinite(entry.sortOrder)
+        ? Math.round(entry.sortOrder)
+        : i + 1;
+
+      todos.push({
+        id,
+        text,
+        dueAt,
+        done,
+        remindedAt,
+        createdAt,
+        completedAt,
+        recurrence,
+        priority,
+        tag,
+        parentId,
+        sortOrder,
+      });
+    }
+  }
+
+  if (errors.length > 0 || !rulesResult.valid) {
+    return { valid: false, errors };
+  }
+
+  return {
+    valid: true,
+    profile: {
+      formatVersion: 1,
+      exportedAt: typeof raw.exportedAt === 'string' ? raw.exportedAt : new Date().toISOString(),
+      version: typeof raw.version === 'string' ? raw.version : '1.0.0',
+      settings: mergeWithDefaults(raw.settings),
+      rules: rulesResult.rules,
+      todos,
+    },
+  };
 }
