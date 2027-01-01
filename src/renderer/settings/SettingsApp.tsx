@@ -179,7 +179,7 @@ const SEASONAL_MOOD_OPTIONS: Array<{ id: SeasonalMood; labelKey: string }> = [
 
 const COZY_TINT_DEFAULTS: Record<CozyAccessory, string> = {
   beanie: '#f97316',
-  scarf: '#38bdf8',
+  scarf: '#ef4444',
   headphones: '#64748b',
   'coffee-mug': '#f8fafc',
   sunhat: '#fbbf24',
