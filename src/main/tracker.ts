@@ -1,6 +1,7 @@
+import { execFile } from 'node:child_process';
 import { powerMonitor } from 'electron';
 import { ActivityObservation, AppSettings, CategoryOverrides } from '../shared/types';
-import { checkPrivacyFilter, matchCategory } from './privacyFilter';
+import { checkPrivacyFilter, getDefaultExcludedApps, matchCategory, normalizeProcessName } from './privacyFilter';
 import { getForegroundProcessName } from './powerShellWorker';
 
 export const DEFAULT_POLL_INTERVAL_MS = 5000;
@@ -9,6 +10,44 @@ export type ActiveProcessProbe = () => Promise<string | null>;
 
 export function probeWindowsForegroundProcess(): Promise<string | null> {
   return getForegroundProcessName();
+}
+
+/**
+ * Lists currently running process names on Windows for the Privacy "Pick Running App" modal.
+ * Strictly reads ProcessName only — never reads window titles, command lines, or paths.
+ */
+export function listRunningProcessNames(): Promise<string[]> {
+  if (process.platform !== 'win32') return Promise.resolve([]);
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Get-Process | Select-Object -ExpandProperty ProcessName | Sort-Object -Unique',
+      ],
+      { timeout: 4000, windowsHide: true, maxBuffer: 256 * 1024 },
+      (error, stdout) => {
+        if (error || typeof stdout !== 'string') {
+          resolve([]);
+          return;
+        }
+        const seen = new Set<string>();
+        const names: string[] = [];
+        for (const line of stdout.split(/\r?\n/)) {
+          const normalized = normalizeProcessName(line);
+          if (!normalized || normalized === 'idle' || normalized === 'system' || seen.has(normalized)) {
+            continue;
+          }
+          seen.add(normalized);
+          names.push(normalized);
+        }
+        names.sort();
+        resolve(names);
+      }
+    );
+  });
 }
 
 export interface ActivityTrackerOptions {
@@ -106,6 +145,7 @@ export class ActivityTracker {
         trackingPaused: settings.trackingPaused,
         processName: rawProcessName,
         userExcludedApps: settings.excludedApps,
+        defaultExcludedApps: getDefaultExcludedApps(undefined, settings.enabledExclusionGroups),
       });
 
       if (!privacyResult.allowed) {

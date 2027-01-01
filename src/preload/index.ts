@@ -1,12 +1,15 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
+  ActivityInsights,
   AppSettings,
   CategoryOverrides,
+  ChangelogEntry,
   ChimeEvent,
   Contributor,
   DailySummaryEntry,
   DisplayOption,
   DeskSproutAPI,
+  ExclusionPresetGroup,
   ExternalLinkKey,
   FileSearchResult,
   HotkeyStatus,
@@ -14,6 +17,8 @@ import {
   MediaState,
   PetState,
   PomodoroState,
+  PrivacyLiveState,
+  PrivacySelfAudit,
   ReactionRule,
   ResourceDiagnostics,
   ThemeId,
@@ -169,7 +174,23 @@ const api: DeskSproutAPI = {
   data: {
     exportJson: () =>
       ipcRenderer.invoke('data:exportJson') as Promise<{ ok: boolean; path?: string }>,
+    exportCsv: () =>
+      ipcRenderer.invoke('data:exportCsv') as Promise<{ ok: boolean; path?: string }>,
+    exportProfile: () =>
+      ipcRenderer.invoke('data:exportProfile') as Promise<{ ok: boolean; path?: string; error?: string }>,
+    importProfile: () =>
+      ipcRenderer.invoke('data:importProfile') as Promise<{
+        ok: boolean;
+        error?: string;
+        canceled?: boolean;
+        counts?: { rules: number; todos: number };
+      }>,
     clearHistory: () => ipcRenderer.invoke('data:clearHistory') as Promise<boolean>,
+    clearHistoryOnly: () => ipcRenderer.invoke('data:clearHistoryOnly') as Promise<boolean>,
+    clearPomodoroLogs: () => ipcRenderer.invoke('data:clearPomodoroLogs') as Promise<boolean>,
+    resetCooldowns: () => ipcRenderer.invoke('data:resetCooldowns') as Promise<boolean>,
+    resetSettings: (keepTodos: boolean) =>
+      ipcRenderer.invoke('data:resetSettings', keepTodos) as Promise<AppSettings>,
   },
   appearancePack: {
     export: () => ipcRenderer.invoke('appearancePack:export') as Promise<{ ok: boolean; path?: string; error?: string }>,
@@ -280,6 +301,9 @@ const api: DeskSproutAPI = {
     getRecent: (days?: number) => {
       return ipcRenderer.invoke('summary:getRecent', days) as Promise<DailySummaryEntry[]>;
     },
+    getInsights: () => {
+      return ipcRenderer.invoke('summary:getInsights') as Promise<ActivityInsights>;
+    },
   },
   categories: {
     getOverrides: () => ipcRenderer.invoke('categories:getOverrides') as Promise<CategoryOverrides>,
@@ -294,6 +318,25 @@ const api: DeskSproutAPI = {
     getDefaults: () => {
       return ipcRenderer.invoke('exclusions:getDefaults') as Promise<string[]>;
     },
+    getPresets: () => {
+      return ipcRenderer.invoke('exclusions:getPresets') as Promise<ExclusionPresetGroup[]>;
+    },
+  },
+  privacy: {
+    getStatus: () => ipcRenderer.invoke('privacy:getStatus') as Promise<PrivacyLiveState>,
+    onStatusChanged: (cb: (status: PrivacyLiveState) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, status: PrivacyLiveState) => cb(status);
+      ipcRenderer.on('privacy:statusChanged', listener);
+      return () => {
+        ipcRenderer.removeListener('privacy:statusChanged', listener);
+      };
+    },
+    listRunningApps: () => ipcRenderer.invoke('privacy:listRunningApps') as Promise<string[]>,
+    getSelfAudit: () => ipcRenderer.invoke('privacy:getSelfAudit') as Promise<PrivacySelfAudit>,
+  },
+  changelog: {
+    getEntries: () => ipcRenderer.invoke('changelog:getEntries') as Promise<ChangelogEntry[]>,
+    getCurrentVersion: () => ipcRenderer.invoke('changelog:getCurrentVersion') as Promise<string>,
   },
   contributors: {
     get: () => {

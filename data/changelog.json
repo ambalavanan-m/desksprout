@@ -1,0 +1,29 @@
+[
+  {
+    "version": "1.2.1",
+    "date": "2027-01-01",
+    "highlights": [
+      "Expandable Exclusion Presets across Password Managers, Crypto Wallets, Banking/Finance, Private Browsers, and Remote Desktop/VPN.",
+      "Pick Running App modal in Privacy Settings to exclude apps by active process name only (no window titles read).",
+      "Live Privacy Transparency Indicator pill, Privacy Self-Audit panel, and 3-step interactive First-Run Welcome Card.",
+      "Inline SVG 30-day & 90-day Focus Heatmap, Weekly Comparison card, Focus Streak milestones, 7d/14d/30d/90d range picker, and Auto-Prune retention setting.",
+      "Modular Settings tabs, expanded unit test suite, and local offline What's New dialog."
+    ]
+  },
+  {
+    "version": "1.1.0",
+    "date": "2026-12-28",
+    "highlights": [
+      "Responsive Settings redesign with Tailwind CSS v4 and Compact / Comfortable spacing density.",
+      "Independent optional-data loading and confirmation before clearing activity history."
+    ]
+  },
+  {
+    "version": "0.2.1",
+    "date": "2026-12-24",
+    "highlights": [
+      "Floating Island quick-access bar with Pomodoro focus timer, local file search, and Windows media controls.",
+      "Expanded SVG pet roster, cozy accessories, curated themes, and SQLite-backed Todo tracker."
+    ]
+  }
+]

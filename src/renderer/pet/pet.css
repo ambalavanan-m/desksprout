@@ -96,6 +96,94 @@ body,
   transform: translateY(-1px);
 }
 
+.consent-actions button:focus-visible,
+.welcome-pet-btn:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.welcome-card {
+  width: 224px;
+}
+
+.welcome-steps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.welcome-step-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: width 140ms ease, background 140ms ease;
+}
+
+.welcome-step-dot.active {
+  width: 18px;
+  background: var(--accent-strong);
+}
+
+.welcome-step-dot.done {
+  background: var(--accent);
+}
+
+.welcome-pet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 8px 0 10px;
+}
+
+.welcome-pet-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 5px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.welcome-pet-btn.active {
+  border-color: var(--accent-strong);
+  background: rgba(16, 185, 129, 0.18);
+  color: var(--accent-strong);
+}
+
+.welcome-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 8px 0 10px;
+}
+
+.welcome-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.welcome-shortcut-row kbd {
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+}
+.speech-bubble button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
 .btn-accept {
   background: #7ed675;
   color: #132515;
@@ -115,10 +203,18 @@ body,
   background: rgba(20, 28, 22, 0.92);
   border: 1px solid rgba(134, 214, 124, 0.35);
   color: #eef8ec;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   font-weight: 500;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
   animation: bubble-pop 0.25s ease-out;
+}
+
+.speech-bubble.is-high-contrast {
+  background: #000000;
+  color: #ffffff;
+  border: 2px solid #ffff00;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .speech-bubble.is-break-bubble {
@@ -960,7 +1056,13 @@ body,
 }
 
 .state-reading .sprout-character {
-  animation: reading-nod 3.6s ease-in-out infinite;
+  /* Reading is quiet: no nod, no page turn — just a barely-there
+     breathing sway. The book and paws (idle overlay) stay still. */
+  animation: reading-sway 4.6s ease-in-out infinite;
+}
+@keyframes reading-sway {
+  0%, 100% { transform: rotate(-0.35deg) translateY(0) scaleY(1); }
+  50% { transform: rotate(0.35deg) translateY(-0.7px) scaleY(1.006); }
 }
 
 .state-mug-sip .sprout-character,
@@ -970,6 +1072,213 @@ body,
 
 .state-blanket-tuck .sprout-character {
   animation: blanket-tuck 4.2s ease-in-out infinite;
+}
+
+/* Idle states stay quiet: half the author's sway/nod/sink amplitude,
+   scoped to these states so sleepy & co. keep their original motion. */
+.state-yawn .sprout-character:not(.custom-pet-img),
+.state-mug-sip .sprout-character:not(.custom-pet-img),
+.state-tail-flick .sprout-character:not(.custom-pet-img) {
+  animation: idle-sway 5s ease-in-out infinite;
+}
+@keyframes idle-sway {
+  0%, 100% { transform: rotate(-1deg); }
+  50% { transform: rotate(1deg); }
+}
+.state-blanket-tuck .sprout-character:not(.custom-pet-img) {
+  animation: idle-blanket-sink 4.2s ease-in-out infinite;
+}
+@keyframes idle-blanket-sink {
+  50% { transform: translateY(1.5px) scaleY(0.98); }
+}
+
+
+/* Idle-animation prop overlays (IdleAnimationSvg) */
+.idle-animation-fx {
+  position: absolute;
+  inset: 0;
+  width: 140px;
+  height: 140px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.idle-animation-fx .idle-yawn-mouth,
+.idle-animation-fx .idle-yawn-puff,
+.idle-animation-fx .idle-blanket,
+.idle-animation-fx .idle-mug,
+.idle-animation-fx .idle-mug-steam,
+.idle-animation-fx .idle-tail-wag,
+.idle-animation-fx .idle-ear-tick {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.idle-yawn-mouth {
+  animation: idle-yawn-open 3.2s ease-in-out infinite;
+}
+
+@keyframes idle-yawn-open {
+  0%, 100% { transform: scale(0.6, 0.45); }
+  40%, 70% { transform: scale(1, 1.05); }
+}
+
+.idle-yawn-puff {
+  animation: idle-yawn-drift 3.2s ease-in-out infinite;
+}
+
+.idle-yawn-puff.puff-b { animation-delay: 0.25s; }
+.idle-yawn-puff.puff-c { animation-delay: 0.5s; }
+
+@keyframes idle-yawn-drift {
+  0%, 35% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+  60% { opacity: 0.5; }
+  100% { transform: translate(6px, -7px) scale(1.1); opacity: 0; }
+}
+
+.idle-blanket {
+  animation: idle-blanket-tuck 4.2s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+
+@keyframes idle-blanket-tuck {
+  0%, 100% { transform: translateY(3px); }
+  50% { transform: translateY(1px) scale(1.01, 1.025); }
+}
+
+.idle-mug {
+  animation: idle-mug-sip 3.2s ease-in-out infinite;
+}
+
+@keyframes idle-mug-sip {
+  0%, 100% { transform: translate(4px, 5px) rotate(2deg); }
+  40%, 65% { transform: translate(-3px, -3px) rotate(-14deg); }
+}
+
+.idle-mug-steam {
+  animation: steam-rise 2s ease-in-out infinite;
+}
+
+.idle-tail-wag {
+  animation: idle-tail-flick 1.1s ease-in-out infinite;
+  transform-origin: 0% 100%;
+}
+
+@keyframes idle-tail-flick {
+  0%, 100% { transform: rotate(0deg); opacity: 0.2; }
+  30% { transform: rotate(-4deg); opacity: 0.65; }
+  60% { transform: rotate(3deg); opacity: 0.5; }
+}
+
+.idle-ear-tick {
+  animation: idle-ear-twitch 1.1s ease-in-out infinite;
+}
+
+@keyframes idle-ear-twitch {
+  0%, 70%, 100% { opacity: 0; transform: translateY(2px); }
+  25%, 45% { opacity: 0.6; transform: translateY(0); }
+}
+
+
+/* Idle props come with their own pair of paws (holding the book/mug,
+   resting on the blanket), so hide the pet's
+   resting paws/arms in those states — otherwise the pet grows a
+   second pair of hands. Yawn and tail-flick draw no paws, so the
+   resting pair stays. Robot has no resting arms (its side rects are
+   ears), so it needs no rule here. */
+.pet-kind-kitty.state-reading .sprout-arm-left,
+.pet-kind-kitty.state-reading .sprout-arm-right,
+.pet-kind-kitty.state-mug-sip .sprout-arm-left,
+.pet-kind-kitty.state-mug-sip .sprout-arm-right,
+.pet-kind-kitty.state-blanket-tuck .sprout-arm-left,
+.pet-kind-kitty.state-blanket-tuck .sprout-arm-right,
+.pet-kind-sprout.state-reading .sprout-arm-left,
+.pet-kind-sprout.state-reading .sprout-arm-right,
+.pet-kind-sprout.state-mug-sip .sprout-arm-left,
+.pet-kind-sprout.state-mug-sip .sprout-arm-right,
+.pet-kind-sprout.state-blanket-tuck .sprout-arm-left,
+.pet-kind-sprout.state-blanket-tuck .sprout-arm-right {
+  opacity: 0;
+}
+
+/* Yawning is not sleeping yet: breath puffs instead of Zzz */
+.state-yawn .sprout-zzz { display: none; }
+
+/* Sprout's leaves droop while yawning */
+.state-yawn .leaf-left {
+  transform: rotate(-7deg);
+  transform-origin: 70px 30px;
+}
+.state-yawn .leaf-right {
+  transform: rotate(7deg);
+  transform-origin: 71px 28px;
+}
+
+/* Kitty's ear really tilts during tail/ear flick */
+.state-tail-flick .kitty-ear-left {
+  animation: idle-ear-tilt 1.1s ease-in-out infinite;
+  transform-origin: 52px 56px;
+}
+@keyframes idle-ear-tilt {
+  0%, 70%, 100% { transform: rotate(0deg); }
+  25%, 45% { transform: rotate(-4deg); }
+}
+
+/* Reading: eyes rest on the page, no scanning — just a natural blink. */
+.state-reading .sprout-eyes {
+  animation: reading-blink 3.8s ease-in-out infinite;
+  transform: translateY(1px) scaleY(0.92);
+}
+@keyframes reading-blink {
+  0%, 64%, 72%, 100% { transform: translateY(1px) scaleY(0.92); }
+  68% { transform: translateY(1px) scaleY(0.07); }
+}
+
+/* Leaves settle; the scarf follows the body's tiny reading sway
+   (same timing/origin) so it doesn't drift against the neck. */
+.state-reading .sprout-leaves {
+  animation: none;
+}
+.state-reading .cozy-scarf {
+  animation: reading-scarf-sway 4.6s ease-in-out infinite;
+  transform-origin: 70px 120px;
+}
+@keyframes reading-scarf-sway {
+  0%, 100% {
+    transform: translate(var(--cozy-x, 0), var(--cozy-y, 0))
+      scale(var(--cozy-scale, 1)) rotate(-0.35deg);
+  }
+  50% {
+    transform: translate(var(--cozy-x, 0), calc(var(--cozy-y, 0) - 0.7px))
+      scale(var(--cozy-scale, 1)) rotate(0.35deg);
+  }
+}
+
+/* Scarf breathes a little faster with the yawn */
+.state-yawn .cozy-scarf {
+  animation-duration: 2.4s;
+}
+
+/* Blanket tuck: the scarf's hanging tail is tucked behind the blanket
+   (the blanket overlay sits above the cozy layer), so lift the scarf a
+   touch — just the neck band peeks out above the blanket edge instead
+   of the tail standing on the blanket like a red box. */
+.state-blanket-tuck .cozy-scarf {
+  animation: blanket-scarf-tuck 3.2s ease-in-out infinite;
+}
+@keyframes blanket-scarf-tuck {
+  0%, 100% {
+    transform: translate(var(--cozy-x, 0), calc(var(--cozy-y, 0) - 5px))
+      scale(var(--cozy-scale, 1));
+  }
+  50% {
+    transform: translate(calc(var(--cozy-x, 0) + 2px), calc(var(--cozy-y, 0) - 5px))
+      scale(var(--cozy-scale, 1)) rotate(1deg);
+  }
+}
+
+.idle-animation-fx.idle-reduced-motion * {
+  animation: none !important;
 }
 
 @keyframes proud-puff {
@@ -982,10 +1291,6 @@ body,
 
 @keyframes shy-peek {
   50% { transform: translateX(2px) rotate(2deg); }
-}
-
-@keyframes reading-nod {
-  50% { transform: rotate(2deg) translateY(2px); }
 }
 
 @keyframes blanket-tuck {

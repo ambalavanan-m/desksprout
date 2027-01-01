@@ -1,5 +1,5 @@
 {
-  "description": "Default sensitive apps excluded from DeskSprout local observation. Process names are matched case-insensitively with or without a .exe suffix.",
+  "description": "Default sensitive app exclusion presets for DeskSprout local observation. Process names are matched case-insensitively with or without a .exe suffix.",
   "passwordManagers": [
     "1password",
     "authy",
@@ -16,16 +16,50 @@
     "protonpass",
     "roboform"
   ],
-  "finance": [
+  "cryptoWallets": [
+    "atomic",
+    "coinbasewallet",
     "electrum",
     "exodus",
+    "ledger live",
+    "metamask",
+    "phantom",
+    "trezor-suite",
+    "trustwallet",
+    "wasabi"
+  ],
+  "finance": [
+    "bankofamerica",
+    "chase",
+    "fidelity",
     "gnucash",
     "homebank",
     "kmymoney",
     "ledger",
-    "ledger live",
     "moneymanagerex",
     "quicken",
-    "trezor-suite"
+    "vanguard"
+  ],
+  "privateBrowsers": [
+    "brave",
+    "duckduckgo",
+    "librewolf",
+    "mullvadbrowser",
+    "tor",
+    "torbrowser",
+    "waterfox"
+  ],
+  "remoteVpn": [
+    "anydesk",
+    "mstsc",
+    "mullvad",
+    "nordvpn",
+    "openvpn",
+    "parsec",
+    "protonvpn",
+    "rustdesk",
+    "tailscale",
+    "teamviewer",
+    "wireguard"
   ]
 }

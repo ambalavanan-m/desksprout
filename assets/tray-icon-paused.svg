@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgPaused" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#64748b"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+    <linearGradient id="leafMuted" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded slate squircle (paused state) -->
+  <rect x="12" y="12" width="232" height="232" rx="64" fill="url(#bgPaused)"/>
+  <rect x="14" y="14" width="228" height="228" rx="62" fill="none" stroke="#e2e8f0" stroke-opacity="0.28" stroke-width="4"/>
+
+  <!-- Geometric stem -->
+  <path d="M128 194 L128 118" stroke="#e2e8f0" stroke-width="18" stroke-linecap="round"/>
+
+  <!-- Left geometric leaf -->
+  <path d="M126 138 C76 138 56 106 60 68 C98 66 128 90 126 138 Z" fill="url(#leafMuted)"/>
+
+  <!-- Right geometric leaf -->
+  <path d="M130 126 C180 126 200 94 196 56 C158 54 128 78 130 126 Z" fill="#f8fafc"/>
+
+  <!-- Ground/seed base dot -->
+  <rect x="92" y="186" width="72" height="16" rx="8" fill="#cbd5e1" fill-opacity="0.9"/>
+
+  <!-- Pause indicator badge (bottom-right) -->
+  <circle cx="196" cy="196" r="52" fill="#0f172a" stroke="#f8fafc" stroke-width="10"/>
+  <rect x="176" y="172" width="14" height="48" rx="5" fill="#fbbf24"/>
+  <rect x="202" y="172" width="14" height="48" rx="5" fill="#fbbf24"/>
+</svg>

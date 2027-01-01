@@ -10,12 +10,14 @@ import {
   AppSettings,
   BreakReminderKind,
   CategoryOverrides,
+  ChangelogEntry,
   ChimeEvent,
   COMMUNITY_LINKS,
   Contributor,
   DisplayOption,
   ExternalLinkKey,
   FileSearchResult,
+  FullProfileExport,
   HOTKEY_ACTIONS,
   HotkeyAction,
   HotkeyStatus,
@@ -25,30 +27,35 @@ import {
   PetId,
   PetState,
   PomodoroState,
+  PrivacyAuditFile,
+  PrivacyLiveState,
+  PrivacySelfAudit,
   ReactionRule,
   ResourceDiagnostics,
   ThemeId,
   UpdaterState,
   WellnessDailyStats,
 } from '../shared/types';
-import { detectHotkeyConflicts, normalizeHotkeyAccelerator, validateAppearancePack, validateRules } from '../shared/validation';
+import { detectHotkeyConflicts, normalizeHotkeyAccelerator, validateAppearancePack, validateFullProfile, validateRules } from '../shared/validation';
 import { translate } from '../shared/i18n';
 import { sanitizeCustomPetSvg } from './customPet';
+import { formatActivitySummaryCsv } from './backup';
 import { ActivityDatabase } from './database';
 import { LocalFileSearch, getDefaultSearchFolders } from './fileSearch';
 import { registerIpcHandlers } from './ipc';
 import { EMPTY_MEDIA_STATE, MediaTracker } from './mediaTracker';
 import {
   getDefaultExcludedApps,
+  getExclusionPresets,
   isExplicitlyCategorized,
   loadUserCategoryOverrides,
   saveUserCategoryOverrides,
 } from './privacyFilter';
 import { RuleEngine } from './ruleEngine';
 import { SettingsStore } from './store';
-import { ActivityTracker, DEFAULT_POLL_INTERVAL_MS } from './tracker';
+import { ActivityTracker, DEFAULT_POLL_INTERVAL_MS, listRunningProcessNames } from './tracker';
 import { getForegroundWindowFullscreen, stopPowerShellWorker } from './powerShellWorker';
-import { AppTray } from './tray';
+import { AppTray, PET_MENU_LABELS, TrayState, isDndActive } from './tray';
 import { AppUpdater } from './updater';
 import { createIslandWindow, setIslandExpandedBounds } from './windows/islandWindow';
 import {
@@ -122,6 +129,7 @@ let lastObservationAt: number | null = null;
 let briefExpressionTimer: NodeJS.Timeout | null = null;
 let bubbleTimer: NodeJS.Timeout | null = null;
 let dbFlushTimer: NodeJS.Timeout | null = null;
+let dndExpiryTimer: NodeJS.Timeout | null = null;
 
 function getUserCategoriesPath(): string {
   return path.join(app.getPath('userData'), 'categories.json');
@@ -190,6 +198,91 @@ function normalizeCustomPetDataUrl(value: unknown): string | null {
   return result.ok
     ? `data:image/svg+xml;base64,${Buffer.from(result.svg, 'utf8').toString('base64')}`
     : null;
+}
+
+let privacyLiveState: PrivacyLiveState = 'off';
+
+function computeBasePrivacyState(settings: AppSettings): PrivacyLiveState {
+  if (!settings.trackingConsent) return 'off';
+  if (settings.trackingPaused) return 'paused';
+  return 'active';
+}
+
+function setPrivacyLiveState(next: PrivacyLiveState): void {
+  if (privacyLiveState === next) return;
+  privacyLiveState = next;
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.webContents.send('privacy:statusChanged', next);
+  }
+}
+
+function loadChangelog(): ChangelogEntry[] {
+  const candidates = [
+    path.join(process.resourcesPath ?? '', 'data', 'changelog.json'),
+    path.resolve(__dirname, '../../data/changelog.json'),
+    path.resolve(process.cwd(), 'data/changelog.json'),
+  ];
+  for (const filePath of candidates) {
+    try {
+      if (!filePath || !fs.existsSync(filePath)) continue;
+      const parsed: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+      if (!Array.isArray(parsed)) continue;
+      return parsed.filter(
+        (item): item is ChangelogEntry =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof (item as { version?: unknown }).version === 'string' &&
+          typeof (item as { date?: unknown }).date === 'string' &&
+          Array.isArray((item as { highlights?: unknown }).highlights)
+      );
+    } catch {
+      // Try next candidate.
+    }
+  }
+  return [];
+}
+
+function getDirectorySizeBytes(dirPath: string): number {
+  let total = 0;
+  try {
+    if (!fs.existsSync(dirPath)) return 0;
+    for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+      const full = path.join(dirPath, entry.name);
+      if (entry.isFile()) {
+        total += fs.statSync(full).size;
+      }
+    }
+  } catch {
+    return 0;
+  }
+  return total;
+}
+
+function buildPrivacySelfAudit(): PrivacySelfAudit {
+  const userDataPath = app.getPath('userData');
+  const candidates = [
+    { name: 'settings.json', filePath: path.join(userDataPath, 'settings.json'), isDir: false },
+    { name: 'desksprout.db', filePath: path.join(userDataPath, 'desksprout.db'), isDir: false },
+    { name: 'categories.json', filePath: path.join(userDataPath, 'categories.json'), isDir: false },
+    { name: 'custom-rules.json', filePath: path.join(userDataPath, 'custom-rules.json'), isDir: false },
+    { name: 'backups/', filePath: path.join(userDataPath, 'backups'), isDir: true },
+  ];
+  const files: PrivacyAuditFile[] = candidates.map((item) => {
+    const exists = fs.existsSync(item.filePath);
+    const sizeBytes = exists
+      ? item.isDir
+        ? getDirectorySizeBytes(item.filePath)
+        : fs.statSync(item.filePath).size
+      : 0;
+    return { name: item.name, path: item.filePath, exists, sizeBytes };
+  });
+  return {
+    userDataPath,
+    files,
+    totalBytes: files.reduce((sum, f) => sum + f.sizeBytes, 0),
+    outboundActivityEndpoints: 0,
+    updateCheckNote: 'Optional version-only GitHub Releases check (toggleable in General).',
+  };
 }
 
 function loadContributors(): Contributor[] {
@@ -295,21 +388,6 @@ function triggerPetWave(): void {
   broadcastPetState();
 }
 
-const PET_MENU_LABELS: Record<Exclude<PetId, 'custom'>, string> = {
-  sprout: 'Sprout',
-  kitty: 'Kitty',
-  bunny: 'Bunny',
-  robot: 'Robot',
-  male: 'Male Avatar',
-  female: 'Female Avatar',
-  fox: 'Fox',
-  frog: 'Frog',
-  panda: 'Panda',
-  ghost: 'Ghost',
-  owlet: 'Owlet',
-  cactus: 'Cactus',
-};
-
 function showPetContextMenu(): void {
   if (!store.get().petContextMenuEnabled || !petWindow || petWindow.isDestroyed()) return;
   const s = store.get();
@@ -373,16 +451,128 @@ function broadcastHotkeyStatus(): void {
   }
 }
 
+function isDndNow(): boolean {
+  return Boolean(store && isDndActive(store.get().dndUntil));
+}
+
+function buildTrayState(): TrayState {
+  const s = store.get();
+  return {
+    paused: s.trackingPaused,
+    visible: petVisible,
+    ghostMode: s.petGhostMode,
+    locale: s.locale,
+    pomodoroRunning: pomodoroState.running,
+    focusActive: pomodoroState.running && pomodoroState.mode === 'focus',
+    muted: s.muted,
+    selectedPet: s.selectedPet,
+    hasCustomPet: Boolean(customPetDataUrl),
+    theme: s.theme,
+    dndUntil: isDndActive(s.dndUntil) ? s.dndUntil : null,
+    doubleClickAction: s.trayDoubleClickAction,
+  };
+}
+
+function syncTrayMenu(): void {
+  if (!appTray || !store) return;
+  appTray.updateMenu(buildTrayState());
+}
+
+function clearDndExpiryTimer(): void {
+  if (dndExpiryTimer) {
+    clearTimeout(dndExpiryTimer);
+    dndExpiryTimer = null;
+  }
+}
+
+function scheduleDndExpiry(): void {
+  clearDndExpiryTimer();
+  const dndUntil = store.get().dndUntil;
+  if (dndUntil === null) return;
+  const remaining = dndUntil - Date.now();
+  if (remaining <= 0) {
+    store.update({ dndUntil: null });
+    syncTrayMenu();
+    return;
+  }
+  const delay = Math.min(remaining, 2_147_483_647);
+  dndExpiryTimer = setTimeout(() => {
+    dndExpiryTimer = null;
+    if (isDndActive(store.get().dndUntil)) {
+      scheduleDndExpiry();
+    } else {
+      store.update({ dndUntil: null });
+      broadcastSettings();
+      broadcastPetState();
+    }
+  }, delay);
+}
+
+function setDnd(dndUntil: number | null): void {
+  updateSettings({ dndUntil });
+}
+
+function openIsland(): void {
+  if (!store.get().islandEnabled) {
+    updateSettings({ islandEnabled: true });
+  }
+  if (islandWindow && !islandWindow.isDestroyed()) {
+    islandWindow.show();
+    islandWindow.focus();
+  }
+}
+
+function startFocus25m(): void {
+  if (pomodoroTimer) {
+    clearInterval(pomodoroTimer);
+    pomodoroTimer = null;
+  }
+  const totalSeconds = 25 * 60;
+  pomodoroState = {
+    mode: 'focus',
+    running: false,
+    remainingSeconds: totalSeconds,
+    totalSeconds,
+    completedSessionsToday: pomodoroState.completedSessionsToday,
+  };
+  startPausePomodoro();
+}
+
+function resetPetToDefaultPosition(): void {
+  const s = store.get();
+  const display = resolveDisplay(s.petDisplayId);
+  const position = getDefaultPetPosition(display);
+  const savedDisplayId = display.id === screen.getPrimaryDisplay().id ? 'primary' : String(display.id);
+  store.update({ petPosition: position, petDisplayId: savedDisplayId });
+  const win = ensurePetWindow();
+  win.setPosition(position.x, position.y, false);
+  syncIdleRoaming(store.get());
+  broadcastSettings();
+}
+
+function handleTrayDoubleClick(): void {
+  switch (store.get().trayDoubleClickAction) {
+    case 'open-settings':
+      openSettings();
+      break;
+    case 'toggle-focus':
+      startPausePomodoro();
+      break;
+    case 'open-island':
+      openIsland();
+      break;
+    case 'toggle-pet':
+    default:
+      if (petVisible) hidePet();
+      else showPet();
+      break;
+  }
+}
+
 function executeHotkeyAction(action: HotkeyAction): void {
   switch (action) {
     case 'openIsland':
-      if (!store.get().islandEnabled) {
-        updateSettings({ islandEnabled: true });
-      }
-      if (islandWindow && !islandWindow.isDestroyed()) {
-        islandWindow.show();
-        islandWindow.focus();
-      }
+      openIsland();
       break;
     case 'togglePet':
       if (petVisible) hidePet();
@@ -447,6 +637,7 @@ function syncGlobalHotkeys(): void {
 
 function emitChime(event: ChimeEvent): void {
   const s = store.get();
+  if (isDndNow()) return;
   if (s.chimeStyle === 'silent' || s.chimeVolume <= 0) return;
   const isPomodoroEvent =
     event === 'pomodoro-start' || event === 'pomodoro-break' || event === 'pomodoro-complete';
@@ -473,10 +664,7 @@ function broadcastPomodoroState(): void {
     lastBroadcastPomoMode = pomodoroState.mode;
     petWindow.webContents.send('pet:stateChanged', buildPetState());
   }
-  if (appTray && store) {
-    const settings = store.get();
-    appTray.updateMenu(settings.trackingPaused, petVisible, settings.petGhostMode, settings.locale, pomodoroState.running);
-  }
+  syncTrayMenu();
 }
 
 function resetPomodoro(mode?: 'focus' | 'break' | 'longBreak'): PomodoroState {
@@ -681,6 +869,9 @@ function buildPetState(): PetState {
     effectiveTheme: getEffectiveTheme(),
     customAccentColor: s.customAccentColor,
     glassyUi: s.glassyUi,
+    uiFontScale: s.uiFontScale,
+    speechBubbleDurationSeconds: s.speechBubbleDurationSeconds,
+    speechBubbleHighContrast: s.speechBubbleHighContrast,
     avatarConfig: s.avatarConfig,
     cozyAccessories: s.cozyAccessories,
     cozyAccessoryColors: s.cozyAccessoryColors,
@@ -717,7 +908,7 @@ function broadcastPetState(): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('pet:stateChanged', state);
   }
-  appTray?.updateMenu(state.trackingPaused, petVisible, state.ghostMode, store.get().locale, pomodoroState.running);
+  syncTrayMenu();
 }
 
 function broadcastSettings(): void {
@@ -727,7 +918,7 @@ function broadcastSettings(): void {
       win.webContents.send('settings:changed', settings);
     }
   }
-  appTray?.updateMenu(settings.trackingPaused, petVisible, settings.petGhostMode, settings.locale, pomodoroState.running);
+  syncTrayMenu();
 }
 
 function getDisplayOptions(): DisplayOption[] {
@@ -1024,6 +1215,7 @@ function triggerWalkReminder(
   breakKind: BreakReminderKind | null = null,
   breakRuleId: string | null = null
 ): void {
+  if (isDndNow()) return;
   const win = ensurePetWindow();
   stopWalkAnimation();
 
@@ -1128,6 +1320,10 @@ function clearTodoCheckTimer(): void {
 
 function showBubble(text: string | null, durationMs: number, settleAnimation?: PetState['animation']): void {
   clearBubbleTimer();
+  if (isDndNow()) {
+    currentBubbleText = null;
+    return;
+  }
   currentBubbleText = text;
   if (!text) return;
   bubbleTimer = setTimeout(() => {
@@ -1154,7 +1350,7 @@ function animationForCategory(category: ActivityCategory): PetState['animation']
 }
 
 function checkDueTodos(): void {
-  if (!activityDb || walkPhase !== 'none') return;
+  if (!activityDb || walkPhase !== 'none' || isDndNow()) return;
   const due = activityDb.getDueTodos(Date.now());
   if (due.length === 0) return;
   const next = due[0];
@@ -1164,6 +1360,7 @@ function checkDueTodos(): void {
 }
 
 function handleObservation(observation: ActivityObservation): void {
+  setPrivacyLiveState(computeBasePrivacyState(store.get()));
   const s = store.get();
   if (!s.trackingConsent || s.trackingPaused) return;
 
@@ -1188,7 +1385,7 @@ function handleObservation(observation: ActivityObservation): void {
   lastCategory = observation.category;
   const steadyAnimation = animationForCategory(observation.category);
 
-  if (s.reactionCategories[observation.category] === false) {
+  if (s.reactionCategories[observation.category] === false || isDndNow()) {
     if (prevCategory !== observation.category || currentAnimation !== steadyAnimation) {
       clearBriefExpressionTimer();
       currentAnimation = steadyAnimation;
@@ -1205,7 +1402,8 @@ function handleObservation(observation: ActivityObservation): void {
       ? translate(s.locale, reaction.sayKey)
       : reaction.say ?? '';
     const breakKind = resolveBreakKind(reaction.ruleId);
-    const bubbleDuration = breakKind ? 25000 : REACTION_BUBBLE_MS;
+    const reactionDurationMs = s.speechBubbleDurationSeconds * 1000;
+    const bubbleDuration = breakKind ? 25000 : reactionDurationMs;
     if (s.hideUntilReminder || !petVisible) {
       triggerWalkReminder(
         s.muted ? '' : say,
@@ -1229,9 +1427,9 @@ function handleObservation(observation: ActivityObservation): void {
         if (!latest.trackingConsent || latest.trackingPaused) return;
         currentAnimation = steadyAnimation;
         broadcastPetState();
-      }, REACTION_BUBBLE_MS);
+      }, reactionDurationMs);
     } else {
-      showBubble(say, REACTION_BUBBLE_MS, steadyAnimation);
+      showBubble(say, reactionDurationMs, steadyAnimation);
     }
     broadcastPetState();
     return;
@@ -1263,6 +1461,7 @@ function handleObservation(observation: ActivityObservation): void {
 }
 
 function handleExcludedApp(): void {
+  setPrivacyLiveState(store.get().trackingConsent && !store.get().trackingPaused ? 'excluded' : computeBasePrivacyState(store.get()));
   clearBriefExpressionTimer();
   lastObservationAt = null;
   ruleEngine?.resetSession();
@@ -1308,6 +1507,7 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
     };
   }
   const updated = store.update(settingsPatch);
+  setPrivacyLiveState(computeBasePrivacyState(updated));
   syncPollingSettings(updated);
   if (patch.petGhostMode !== undefined && patch.petGhostMode !== prev.petGhostMode) {
     petDragging = false;
@@ -1341,6 +1541,20 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
     clearBubbleTimer();
     currentBubbleText = null;
   }
+  if (patch.dndUntil !== undefined) {
+    if (isDndActive(updated.dndUntil)) {
+      clearBubbleTimer();
+      currentBubbleText = null;
+      if (walkPhase !== 'none') {
+        stopWalkAnimation();
+        if (updated.hideUntilReminder && petWindow && !petWindow.isDestroyed()) {
+          petWindow.hide();
+          petVisible = false;
+        }
+      }
+    }
+    scheduleDndExpiry();
+  }
   if (patch.searchFolders !== undefined) {
     fileSearch?.invalidate();
   }
@@ -1372,6 +1586,13 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   }
   if (patch.theme !== undefined || patch.customAccentColor !== undefined || patch.glassyUi !== undefined) {
     broadcastTheme();
+  }
+  if (
+    patch.dataRetentionDays !== undefined &&
+    patch.dataRetentionDays > 0 &&
+    patch.dataRetentionDays !== prev.dataRetentionDays
+  ) {
+    activityDb?.pruneOldData(patch.dataRetentionDays);
   }
   if (patch.launchAtStartup !== undefined && patch.launchAtStartup !== prev.launchAtStartup) {
     applyStartupSetting();
@@ -1529,6 +1750,10 @@ async function initApp(): Promise<void> {
   const databasePath = path.join(app.getPath('userData'), 'desksprout.db');
   activityDb = new ActivityDatabase({ dbPath: databasePath });
   await activityDb.init();
+  const startupRetentionDays = store.get().dataRetentionDays;
+  if (startupRetentionDays > 0) {
+    activityDb.pruneOldData(startupRetentionDays);
+  }
   pomodoroState = {
     ...pomodoroState,
     completedSessionsToday: activityDb.getTodayPomodoroSessions(),
@@ -1821,6 +2046,68 @@ async function initApp(): Promise<void> {
       fs.writeFileSync(res.filePath, JSON.stringify(payload, null, 2), 'utf-8');
       return { ok: true, path: res.filePath };
     },
+    exportDataCsv: async () => {
+      const res = await dialog.showSaveDialog({
+        title: 'Export Activity Summary CSV',
+        defaultPath: 'desksprout-activity-summary.csv',
+        filters: [{ name: 'CSV Files', extensions: ['csv'] }],
+      });
+      if (res.canceled || !res.filePath) return { ok: false };
+      const csv = formatActivitySummaryCsv(activityDb?.getRecentSummaries(90) ?? []);
+      fs.writeFileSync(res.filePath, csv, 'utf-8');
+      return { ok: true, path: res.filePath };
+    },
+    exportProfile: async () => {
+      const res = await dialog.showSaveDialog({
+        title: 'Export Full DeskSprout Profile',
+        defaultPath: 'desksprout-profile.json',
+        filters: [{ name: 'DeskSprout Profile JSON', extensions: ['json'] }],
+      });
+      if (res.canceled || !res.filePath) return { ok: false };
+      try {
+        const profile: FullProfileExport = {
+          formatVersion: 1,
+          exportedAt: new Date().toISOString(),
+          version: app.getVersion(),
+          settings: store.get(),
+          rules: loadActiveRules(),
+          todos: activityDb?.listTodos() ?? [],
+        };
+        fs.writeFileSync(res.filePath, JSON.stringify(profile, null, 2), 'utf-8');
+        return { ok: true, path: res.filePath };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to export profile.' };
+      }
+    },
+    importProfile: async () => {
+      const res = await dialog.showOpenDialog({
+        title: 'Import Full DeskSprout Profile',
+        properties: ['openFile'],
+        filters: [{ name: 'DeskSprout Profile JSON', extensions: ['json'] }],
+      });
+      if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+      try {
+        const stat = fs.statSync(res.filePaths[0]);
+        if (stat.size > 5 * 1024 * 1024) {
+          return { ok: false, error: 'Profile file must be 5 MB or smaller.' };
+        }
+        const parsed: unknown = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf-8'));
+        const validated = validateFullProfile(parsed);
+        if (!validated.valid) {
+          return { ok: false, error: validated.errors.slice(0, 5).join(' ') };
+        }
+        const { settings, rules, todos } = validated.profile;
+        const savedRules = saveCustomRules(rules);
+        if (!savedRules.ok) {
+          return { ok: false, error: savedRules.errors?.join(' ') ?? 'Failed to save imported rules.' };
+        }
+        activityDb?.replaceTodos(todos);
+        updateSettings(settings);
+        return { ok: true, counts: { rules: rules.length, todos: todos.length } };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? `Invalid profile file: ${err.message}` : 'Invalid profile file.' };
+      }
+    },
     exportAppearancePack,
     importAppearancePack,
     clearHistory: () => {
@@ -1828,7 +2115,55 @@ async function initApp(): Promise<void> {
       pomodoroState = { ...pomodoroState, completedSessionsToday: 0 };
       broadcastPomodoroState();
       ruleEngine?.resetSession();
+      ruleEngine?.clearCooldowns();
       return true;
+    },
+    clearHistoryOnly: () => {
+      activityDb?.clearActivityHistoryOnly();
+      return true;
+    },
+    clearPomodoroLogs: () => {
+      activityDb?.clearPomodoroLogs();
+      pomodoroState = { ...pomodoroState, completedSessionsToday: 0 };
+      broadcastPomodoroState();
+      return true;
+    },
+    resetCooldowns: () => {
+      activityDb?.resetReactionCooldowns();
+      ruleEngine?.clearCooldowns();
+      return true;
+    },
+    resetSettings: (keepTodos: boolean) => {
+      const defaults = store.resetToDefaults();
+      const customRulesPath = getCustomRulesPath();
+      if (fs.existsSync(customRulesPath)) {
+        try {
+          fs.unlinkSync(customRulesPath);
+        } catch {
+          // Ignore custom rules removal failure.
+        }
+      }
+      ruleEngine = new RuleEngine({
+        rules: loadActiveRules(),
+        initialCooldowns: activityDb?.getReactionCooldowns() ?? {},
+        getSettings: () => store.get(),
+        isFocusActive: () => pomodoroState.running && pomodoroState.mode === 'focus',
+      });
+      if (!keepTodos) {
+        activityDb?.clearAllTodos();
+      }
+      clearDndExpiryTimer();
+      syncPollingSettings(defaults);
+      syncIdleRoaming(defaults);
+      syncFullscreenAutoHide(defaults);
+      syncIslandWindow();
+      applyStartupSetting();
+      syncGlobalHotkeys();
+      resetPomodoro('focus');
+      broadcastTheme();
+      broadcastPetState();
+      broadcastSettings();
+      return defaults;
     },
     getEffectiveTheme,
     openFile: async (filePath: string) => {
@@ -1875,6 +2210,16 @@ async function initApp(): Promise<void> {
     openSettings,
     togglePause,
     getRecentSummary: (days: number) => activityDb?.getRecentSummaries(days) ?? [],
+    getActivityInsights: () =>
+      activityDb?.getActivityInsights() ?? {
+        heatmap30: [],
+        heatmap90: [],
+        weeklyComparison: {
+          thisWeek: { focusSeconds: 0, completedSessions: 0, breaksTaken: 0 },
+          lastWeek: { focusSeconds: 0, completedSessions: 0, breaksTaken: 0 },
+        },
+        streaks: { currentStreak: 0, longestStreak: 0, totalActiveDays: 0 },
+      },
     getCategoryOverrides: () => ({ ...categoryOverrides }),
     saveCategoryOverrides: (overrides: unknown) => {
       categoryOverrides = saveUserCategoryOverrides(getUserCategoriesPath(), overrides);
@@ -1886,7 +2231,13 @@ async function initApp(): Promise<void> {
     getQuickClassify: (limit: number) => activityDb?.getUncategorizedCounts(limit) ?? [],
     dismissUncategorized: (processName: string) =>
       activityDb?.removeUncategorizedProcess(processName) ?? false,
-    getDefaultExclusions: () => getDefaultExcludedApps(),
+    getDefaultExclusions: () => getDefaultExcludedApps(undefined, store.get().enabledExclusionGroups),
+    getExclusionPresets: () => getExclusionPresets(),
+    getPrivacyStatus: () => privacyLiveState,
+    listRunningApps: () => listRunningProcessNames(),
+    getPrivacySelfAudit: () => buildPrivacySelfAudit(),
+    getChangelogEntries: () => loadChangelog(),
+    getAppVersion: () => app.getVersion(),
     getResourceDiagnostics: (): ResourceDiagnostics => ({
       activePollingIntervalMs:
         tracker?.getActivePollIntervalMs() ??
@@ -1992,17 +2343,32 @@ async function initApp(): Promise<void> {
       },
       onTogglePomodoro: startPausePomodoro,
       onToggleGhostMode: toggleGhostMode,
+      onToggleMute: toggleMute,
+      onSelectPet: (selectedPet) => {
+        updateSettings({ selectedPet });
+      },
+      onSelectTheme: (theme) => {
+        updateSettings({ theme });
+      },
+      onSetDnd: setDnd,
+      onOpenIsland: openIsland,
+      onStartFocus25m: startFocus25m,
+      onResetPetPosition: resetPetToDefaultPosition,
+      onCheckUpdates: () => {
+        void appUpdater?.checkNow();
+      },
+      onSetDoubleClickAction: (trayDoubleClickAction) => {
+        updateSettings({ trayDoubleClickAction });
+      },
+      onDoubleClick: handleTrayDoubleClick,
       onOpenSettings: openSettings,
       onQuit: () => {
         app.quit();
       },
     },
-    store.get().trackingPaused,
-    petVisible,
-    store.get().petGhostMode,
-    store.get().locale,
-    pomodoroState.running
+    buildTrayState()
   );
+  scheduleDndExpiry();
 
   tracker = new ActivityTracker({
     getSettings: () => store.get(),
@@ -2067,6 +2433,7 @@ if (!gotSingleInstanceLock) {
     clearBubbleTimer();
     clearDbFlushTimer();
     clearTodoCheckTimer();
+    clearDndExpiryTimer();
     tracker?.stop();
     tracker = null;
     mediaTracker?.stop();

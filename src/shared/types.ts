@@ -250,6 +250,15 @@ export interface AppearancePack {
   stickerSize: number;
 }
 
+export interface FullProfileExport {
+  formatVersion: 1;
+  exportedAt: string;
+  version: string;
+  settings: AppSettings;
+  rules: ReactionRule[];
+  todos: TodoItem[];
+}
+
 export const THEME_IDS = [
   'system',
   'emerald-dark',
@@ -257,13 +266,29 @@ export const THEME_IDS = [
   'ocean-dusk',
   'sunset-blossom',
   'midnight-slate',
+  'nordic-frost',
+  'solarized-warm',
+  'high-contrast',
 ] as const;
 
 export type ThemeId = (typeof THEME_IDS)[number];
 
+export const UI_FONT_SCALES = [90, 100, 110, 120] as const;
+
+export type UiFontScale = (typeof UI_FONT_SCALES)[number];
+
 export const SETTINGS_DENSITIES = ['comfortable', 'compact'] as const;
 
 export type SettingsDensity = (typeof SETTINGS_DENSITIES)[number];
+
+export const TRAY_DOUBLE_CLICK_ACTIONS = [
+  'toggle-pet',
+  'open-settings',
+  'toggle-focus',
+  'open-island',
+] as const;
+
+export type TrayDoubleClickAction = (typeof TRAY_DOUBLE_CLICK_ACTIONS)[number];
 
 export const SUPPORTED_LOCALES = ['system', 'en', 'hi', 'gu', 'es', 'fr', 'ja'] as const;
 
@@ -327,6 +352,51 @@ export interface TriggeredReaction {
 
 export type PrivacySkipReason = 'no-consent' | 'paused' | 'excluded' | 'empty';
 
+export const EXCLUSION_GROUP_IDS = [
+  'passwordManagers',
+  'cryptoWallets',
+  'finance',
+  'privateBrowsers',
+  'remoteVpn',
+] as const;
+
+export type ExclusionGroupId = (typeof EXCLUSION_GROUP_IDS)[number];
+
+export const DEFAULT_ENABLED_EXCLUSION_GROUPS: ExclusionGroupId[] = [
+  'passwordManagers',
+  'finance',
+];
+
+export interface ExclusionPresetGroup {
+  id: ExclusionGroupId;
+  label: string;
+  description: string;
+  apps: string[];
+}
+
+export type PrivacyLiveState = 'off' | 'paused' | 'excluded' | 'active';
+
+export interface PrivacyAuditFile {
+  name: string;
+  path: string;
+  exists: boolean;
+  sizeBytes: number;
+}
+
+export interface PrivacySelfAudit {
+  userDataPath: string;
+  files: PrivacyAuditFile[];
+  totalBytes: number;
+  outboundActivityEndpoints: number;
+  updateCheckNote: string;
+}
+
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  highlights: string[];
+}
+
 export interface ActivityObservation {
   category: ActivityCategory;
   processName: string | null;
@@ -346,6 +416,43 @@ export interface DailySummaryEntry {
   idle: number;
   focusSeconds: number;
   completedSessions: number;
+}
+
+export const DATA_RETENTION_OPTIONS = [0, 30, 90, 365] as const;
+
+export type DataRetentionDays = (typeof DATA_RETENTION_OPTIONS)[number];
+
+export interface HeatmapDayEntry {
+  day: string;
+  focusSeconds: number;
+  completedSessions: number;
+  activitySeconds: number;
+  intensitySeconds: number;
+  level: 0 | 1 | 2 | 3 | 4;
+}
+
+export interface WeeklyBucketStats {
+  focusSeconds: number;
+  completedSessions: number;
+  breaksTaken: number;
+}
+
+export interface WeeklyComparisonStats {
+  thisWeek: WeeklyBucketStats;
+  lastWeek: WeeklyBucketStats;
+}
+
+export interface FocusStreakStats {
+  currentStreak: number;
+  longestStreak: number;
+  totalActiveDays: number;
+}
+
+export interface ActivityInsights {
+  heatmap30: HeatmapDayEntry[];
+  heatmap90: HeatmapDayEntry[];
+  weeklyComparison: WeeklyComparisonStats;
+  streaks: FocusStreakStats;
 }
 
 export interface Contributor {
@@ -522,7 +629,12 @@ export interface AppSettings {
   theme: ThemeId;
   customAccentColor: string | null;
   glassyUi: boolean;
+  uiFontScale: UiFontScale;
+  speechBubbleDurationSeconds: number;
+  speechBubbleHighContrast: boolean;
   settingsDensity: SettingsDensity;
+  trayDoubleClickAction: TrayDoubleClickAction;
+  dndUntil: number | null;
   launchAtStartup: boolean;
   hotkeysEnabled: boolean;
   hotkeys: HotkeyBindings;
@@ -553,6 +665,9 @@ export interface AppSettings {
   wellnessPresets: WellnessPresets;
   dailyBreaksGoal: number;
   dailyHydrationGoal: number;
+  dataRetentionDays: DataRetentionDays;
+  enabledExclusionGroups: ExclusionGroupId[];
+  lastSeenVersion: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -599,7 +714,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'emerald-dark',
   customAccentColor: null,
   glassyUi: true,
+  uiFontScale: 100,
+  speechBubbleDurationSeconds: 6,
+  speechBubbleHighContrast: false,
   settingsDensity: 'comfortable',
+  trayDoubleClickAction: 'toggle-pet',
+  dndUntil: null,
   launchAtStartup: false,
   hotkeysEnabled: true,
   hotkeys: { ...DEFAULT_HOTKEY_BINDINGS },
@@ -635,6 +755,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   dailyBreaksGoal: 6,
   dailyHydrationGoal: 8,
+  dataRetentionDays: 0,
+  enabledExclusionGroups: [...DEFAULT_ENABLED_EXCLUSION_GROUPS],
+  lastSeenVersion: '',
 };
 
 export interface PetState {
@@ -666,6 +789,9 @@ export interface PetState {
   effectiveTheme: Exclude<ThemeId, 'system'>;
   customAccentColor: string | null;
   glassyUi: boolean;
+  uiFontScale: UiFontScale;
+  speechBubbleDurationSeconds: number;
+  speechBubbleHighContrast: boolean;
   avatarConfig: AvatarConfig;
   cozyAccessories: CozyAccessory[];
   cozyAccessoryColors: Partial<Record<CozyAccessory, string>>;
@@ -772,7 +898,14 @@ export interface DeskSproutAPI {
   };
   data: {
     exportJson: () => Promise<{ ok: boolean; path?: string }>;
+    exportCsv: () => Promise<{ ok: boolean; path?: string }>;
+    exportProfile: () => Promise<{ ok: boolean; path?: string; error?: string }>;
+    importProfile: () => Promise<{ ok: boolean; error?: string; canceled?: boolean; counts?: { rules: number; todos: number } }>;
     clearHistory: () => Promise<boolean>;
+    clearHistoryOnly: () => Promise<boolean>;
+    clearPomodoroLogs: () => Promise<boolean>;
+    resetCooldowns: () => Promise<boolean>;
+    resetSettings: (keepTodos: boolean) => Promise<AppSettings>;
   };
   appearancePack: {
     export: () => Promise<{ ok: boolean; path?: string; error?: string }>;
@@ -823,6 +956,7 @@ export interface DeskSproutAPI {
   };
   summary: {
     getRecent: (days?: number) => Promise<DailySummaryEntry[]>;
+    getInsights: () => Promise<ActivityInsights>;
   };
   categories: {
     getOverrides: () => Promise<CategoryOverrides>;
@@ -832,6 +966,17 @@ export interface DeskSproutAPI {
   };
   exclusions: {
     getDefaults: () => Promise<string[]>;
+    getPresets: () => Promise<ExclusionPresetGroup[]>;
+  };
+  privacy: {
+    getStatus: () => Promise<PrivacyLiveState>;
+    onStatusChanged: (cb: (status: PrivacyLiveState) => void) => () => void;
+    listRunningApps: () => Promise<string[]>;
+    getSelfAudit: () => Promise<PrivacySelfAudit>;
+  };
+  changelog: {
+    getEntries: () => Promise<ChangelogEntry[]>;
+    getCurrentVersion: () => Promise<string>;
   };
   diagnostics: {
     getResources: () => Promise<ResourceDiagnostics>;
