@@ -2375,6 +2375,7 @@ export const SettingsApp: React.FC = () => {
                 hydration: { title: 'Hydration', desc: 'Gentle sip-of-water reminder.' },
                 posture: { title: 'Posture', desc: 'Unclench shoulders and sit tall.' },
                 deskStretch: { title: 'Desk Stretch', desc: 'Illustrated neck, shoulder & wrist stretches.' },
+                welcomeBack: { title: 'Welcome Back', desc: 'Warm hello after you have been away a while (minutes away).' },
               };
               return (
                 <div key={key} className="row" style={{ padding: '6px 0' }}>
