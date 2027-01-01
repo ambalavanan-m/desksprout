@@ -257,9 +257,16 @@ export const THEME_IDS = [
   'ocean-dusk',
   'sunset-blossom',
   'midnight-slate',
+  'nordic-frost',
+  'solarized-warm',
+  'high-contrast',
 ] as const;
 
 export type ThemeId = (typeof THEME_IDS)[number];
+
+export const UI_FONT_SCALES = [90, 100, 110, 120] as const;
+
+export type UiFontScale = (typeof UI_FONT_SCALES)[number];
 
 export const SETTINGS_DENSITIES = ['comfortable', 'compact'] as const;
 
@@ -531,6 +538,9 @@ export interface AppSettings {
   theme: ThemeId;
   customAccentColor: string | null;
   glassyUi: boolean;
+  uiFontScale: UiFontScale;
+  speechBubbleDurationSeconds: number;
+  speechBubbleHighContrast: boolean;
   settingsDensity: SettingsDensity;
   trayDoubleClickAction: TrayDoubleClickAction;
   dndUntil: number | null;
@@ -610,6 +620,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'emerald-dark',
   customAccentColor: null,
   glassyUi: true,
+  uiFontScale: 100,
+  speechBubbleDurationSeconds: 6,
+  speechBubbleHighContrast: false,
   settingsDensity: 'comfortable',
   trayDoubleClickAction: 'toggle-pet',
   dndUntil: null,
@@ -679,6 +692,9 @@ export interface PetState {
   effectiveTheme: Exclude<ThemeId, 'system'>;
   customAccentColor: string | null;
   glassyUi: boolean;
+  uiFontScale: UiFontScale;
+  speechBubbleDurationSeconds: number;
+  speechBubbleHighContrast: boolean;
   avatarConfig: AvatarConfig;
   cozyAccessories: CozyAccessory[];
   cozyAccessoryColors: Partial<Record<CozyAccessory, string>>;

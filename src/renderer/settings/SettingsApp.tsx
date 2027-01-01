@@ -28,6 +28,8 @@ import {
   StickerPack,
   StickerPosition,
   ThemeId,
+  UI_FONT_SCALES,
+  UiFontScale,
   UpdaterState,
   WELLNESS_PRESET_KEYS,
   WellnessDailyStats,
@@ -48,6 +50,12 @@ import {
   SLEEP_TIMER_LABELS,
   previewChime,
 } from '../shared/audioEngine';
+import {
+  applyAccentTokens,
+  applyFontScale,
+  applyReducedMotionOverride,
+  deriveAccentTokens,
+} from '../shared/accentColors';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
 import { normalizeLocale, translate } from '../../shared/i18n';
@@ -210,13 +218,16 @@ const CUSTOM_PET_PREVIEW_STATES: AnimationState[] = [
   'tail-flick',
 ];
 
-const THEME_OPTIONS: Array<{ id: ThemeId; labelKey: string; swatch: string }> = [
+const THEME_OPTIONS: Array<{ id: ThemeId; labelKey?: string; label?: string; swatch: string }> = [
   { id: 'system', labelKey: 'ui.themeSystem', swatch: 'linear-gradient(135deg, #10b981 50%, #f3f7f4 50%)' },
   { id: 'emerald-dark', labelKey: 'ui.themeEmeraldDark', swatch: '#10b981' },
   { id: 'daylight-light', labelKey: 'ui.themeDaylightLight', swatch: '#f3f7f4' },
   { id: 'ocean-dusk', labelKey: 'ui.themeOceanDusk', swatch: '#0ea5e9' },
   { id: 'sunset-blossom', labelKey: 'ui.themeSunsetBlossom', swatch: '#ec4899' },
   { id: 'midnight-slate', labelKey: 'ui.themeMidnightSlate', swatch: '#8b5cf6' },
+  { id: 'nordic-frost', label: 'Nordic Frost', swatch: '#5e81ac' },
+  { id: 'solarized-warm', label: 'Solarized Warm', swatch: '#b58900' },
+  { id: 'high-contrast', label: 'High Contrast', swatch: '#ffff00' },
 ];
 
 const ISLAND_POS_OPTIONS: Array<{ id: IslandPosition; labelKey: string }> = [
@@ -371,6 +382,7 @@ const PetPreview: React.FC<{ id: PetId; avatarConfig: AvatarConfig }> = ({ id, a
 export const SettingsApp: React.FC = () => {
   const { t, locale } = useTranslation();
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [effectiveTheme, setEffectiveTheme] = useState<Exclude<ThemeId, 'system'>>('emerald-dark');
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [localLoadError, setLocalLoadError] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -421,14 +433,15 @@ export const SettingsApp: React.FC = () => {
 
   useEffect(() => {
     if (!settings) return;
-    if (settings.customAccentColor) {
-      document.documentElement.style.setProperty('--accent', settings.customAccentColor);
-      document.documentElement.style.setProperty('--accent-strong', settings.customAccentColor);
-    } else {
-      document.documentElement.style.removeProperty('--accent');
-      document.documentElement.style.removeProperty('--accent-strong');
-    }
-  }, [settings?.customAccentColor]);
+    applyAccentTokens(document.documentElement, settings.customAccentColor, effectiveTheme);
+    applyFontScale(document.documentElement, settings.uiFontScale);
+    applyReducedMotionOverride(document.documentElement, settings.reducedMotion);
+  }, [settings?.customAccentColor, settings?.uiFontScale, settings?.reducedMotion, effectiveTheme]);
+
+  const accentDerivation = useMemo(() => {
+    if (!settings?.customAccentColor) return null;
+    return deriveAccentTokens(settings.customAccentColor, effectiveTheme);
+  }, [settings?.customAccentColor, effectiveTheme]);
 
   const loadInitialData = useCallback(async () => {
     setSettingsLoading(true);
@@ -444,9 +457,13 @@ export const SettingsApp: React.FC = () => {
     }
 
     const results = await Promise.allSettled([
-      window.deskSprout.theme.getEffective().then((effectiveTheme) => {
-        document.documentElement.setAttribute('data-theme', effectiveTheme);
+      window.deskSprout.theme.getEffective().then((resolvedTheme) => {
+        setEffectiveTheme(resolvedTheme);
+        document.documentElement.setAttribute('data-theme', resolvedTheme);
         document.documentElement.setAttribute('data-glass', String(loadedSettings.glassyUi));
+        applyAccentTokens(document.documentElement, loadedSettings.customAccentColor, resolvedTheme);
+        applyFontScale(document.documentElement, loadedSettings.uiFontScale);
+        applyReducedMotionOverride(document.documentElement, loadedSettings.reducedMotion);
       }),
       window.deskSprout.exclusions.getDefaults().then(setDefaultExclusions),
       window.deskSprout.contributors.get().then(setContributors),
@@ -477,15 +494,10 @@ export const SettingsApp: React.FC = () => {
     const unsubSettings = window.deskSprout.settings.onChanged((next) => setSettings(next));
     const unsubUpdater = window.deskSprout.updater.onStateChange((next) => setUpdater(next));
     const unsubTheme = window.deskSprout.theme.onChanged((t) => {
+      setEffectiveTheme(t.effectiveTheme);
       document.documentElement.setAttribute('data-theme', t.effectiveTheme);
       document.documentElement.setAttribute('data-glass', String(t.glassyUi));
-      if (t.customAccentColor) {
-        document.documentElement.style.setProperty('--accent', t.customAccentColor);
-        document.documentElement.style.setProperty('--accent-strong', t.customAccentColor);
-      } else {
-        document.documentElement.style.removeProperty('--accent');
-        document.documentElement.style.removeProperty('--accent-strong');
-      }
+      applyAccentTokens(document.documentElement, t.customAccentColor, t.effectiveTheme);
     });
     const unsubDisplays = window.deskSprout.settings.onDisplaysChanged(setDisplays);
     return () => {
@@ -555,10 +567,10 @@ export const SettingsApp: React.FC = () => {
     if (!pendingSearchTarget) return;
     const target = document.getElementById(pendingSearchTarget);
     if (!target) return;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion = Boolean(settings?.reducedMotion) || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
     setPendingSearchTarget(null);
-  }, [activeTab, pendingSearchTarget]);
+  }, [activeTab, pendingSearchTarget, settings?.reducedMotion]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(max-width: 820px)');
@@ -857,6 +869,12 @@ export const SettingsApp: React.FC = () => {
           role="tabpanel"
           aria-labelledby={`settings-tab-${activeTab}`}
           tabIndex={0}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && event.target !== event.currentTarget) {
+              const activeIndex = SETTINGS_TABS.findIndex((item) => item.id === activeTab);
+              tabRefs.current[activeIndex]?.focus();
+            }
+          }}
         >
       <div className="settings-page-heading">
         <div>
@@ -888,23 +906,37 @@ export const SettingsApp: React.FC = () => {
       )}
       <section className="card" id="settings-themes" hidden={activeTab !== 'appearance'}>
         <h2>{t('ui.themesGlassy')}</h2>
-        <div className="theme-grid">
+        <div className="theme-grid" role="group" aria-label={t('ui.themesGlassy')}>
           {THEME_OPTIONS.map((option) => (
             <button
               key={option.id}
               type="button"
+              aria-pressed={settings.theme === option.id}
               className={`theme-chip ${settings.theme === option.id ? 'active' : ''}`}
               onClick={() => void update({ theme: option.id })}
             >
               <span className="theme-swatch" style={{ background: option.swatch }} />
-              <span>{t(option.labelKey)}</span>
+              <span>{option.labelKey ? t(option.labelKey) : option.label}</span>
             </button>
           ))}
         </div>
         <div className="row" style={{ marginTop: 12 }}>
           <div>
             <strong>Custom theme accent</strong>
-            <p className="muted">Set a local accent color or restore the selected theme's default.</p>
+            <p className="muted">Derives hover, tint, and text ink locally or restores the selected theme's default.</p>
+            {accentDerivation && (
+              <div className="accent-derived-preview" aria-live="polite">
+                <span className="accent-sample">Accent</span>
+                <span className="accent-sample is-hover">Hover</span>
+                <span className="accent-sample is-tint">Tint</span>
+                <span className="muted">Surface contrast: {accentDerivation.surfaceContrast.toFixed(1)}:1</span>
+              </div>
+            )}
+            {accentDerivation?.contrastWarning && (
+              <p className="contrast-warning" role="status" aria-live="polite">
+                {accentDerivation.contrastWarning}
+              </p>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <input
@@ -970,7 +1002,7 @@ export const SettingsApp: React.FC = () => {
             </button>
           </div>
         </div>
-        {appearancePackStatus && <p className="muted" role="status">{appearancePackStatus}</p>}
+        {appearancePackStatus && <p className="muted" role="status" aria-live="polite">{appearancePackStatus}</p>}
       </section>
 
       <section className="card" id="settings-density" hidden={activeTab !== 'appearance'}>
@@ -991,12 +1023,32 @@ export const SettingsApp: React.FC = () => {
         </div>
         <div className="row" style={{ marginTop: 12 }}>
           <div>
-            <strong>Reduced motion</strong>
-            <p className="muted">Disable pet and cozy FX animation, including seasonal effects.</p>
+            <strong>UI font size</strong>
+            <p className="muted">Scale interface text across Settings, Island, and Pet speech bubbles.</p>
+          </div>
+          <div className="font-scale-group" role="group" aria-label="UI font size">
+            {UI_FONT_SCALES.map((scale: UiFontScale) => (
+              <button
+                key={scale}
+                type="button"
+                aria-pressed={settings.uiFontScale === scale}
+                className={`pill-btn small ${settings.uiFontScale === scale ? 'active' : ''}`}
+                onClick={() => void update({ uiFontScale: scale })}
+              >
+                {scale}%
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <div>
+            <strong>Reduced motion override</strong>
+            <p className="muted">Stop UI, pet, and seasonal FX animations independently of your OS setting.</p>
           </div>
           <label className="switch">
             <input
               type="checkbox"
+              aria-label="Reduced motion override"
               checked={settings.reducedMotion}
               onChange={(event) => void update({ reducedMotion: event.target.checked })}
             />
@@ -1106,7 +1158,7 @@ export const SettingsApp: React.FC = () => {
             </div>
           ))}
         </div>
-        {importStatus && <p className="muted" style={{ marginTop: 8 }}>{importStatus}</p>}
+        {importStatus && <p className="muted" role="status" aria-live="polite" style={{ marginTop: 8 }}>{importStatus}</p>}
         {customPetDataUrl && (
           <div className="custom-pet-preview-panel">
             <div className="custom-pet-preview-heading">
@@ -1455,7 +1507,7 @@ export const SettingsApp: React.FC = () => {
               </button>
             ))}
           </div>
-          {positionStatus && <p className="muted" role="status">{positionStatus}</p>}
+          {positionStatus && <p className="muted" role="status" aria-live="polite">{positionStatus}</p>}
         </div>
 
         <div className="row" style={{ marginTop: 12 }}>
@@ -1755,6 +1807,40 @@ export const SettingsApp: React.FC = () => {
               type="checkbox"
               checked={settings.muted}
               onChange={(e) => void update({ muted: e.target.checked })}
+            />
+            <span className="slider" />
+          </label>
+        </div>
+
+        <div className="row">
+          <div>
+            <label htmlFor="speech-bubble-duration">
+              <strong>Speech bubble duration ({settings.speechBubbleDurationSeconds}s)</strong>
+            </label>
+            <p className="muted">How long reaction speech bubbles stay visible (3s–15s).</p>
+          </div>
+          <input
+            id="speech-bubble-duration"
+            type="range"
+            min="3"
+            max="15"
+            step="1"
+            value={settings.speechBubbleDurationSeconds}
+            onChange={(event) => void update({ speechBubbleDurationSeconds: Number(event.target.value) })}
+          />
+        </div>
+
+        <div className="row">
+          <div>
+            <strong>Speech bubble high contrast</strong>
+            <p className="muted">Boost bubble background, border, and text weight for readability.</p>
+          </div>
+          <label className="switch">
+            <input
+              type="checkbox"
+              aria-label="Speech bubble high contrast"
+              checked={settings.speechBubbleHighContrast}
+              onChange={(event) => void update({ speechBubbleHighContrast: event.target.checked })}
             />
             <span className="slider" />
           </label>
@@ -2650,7 +2736,7 @@ export const SettingsApp: React.FC = () => {
             </button>
           </div>
         </div>
-        {dataStatus && <p className="muted" style={{ marginTop: 6 }}>{dataStatus}</p>}
+        {dataStatus && <p className="muted" role="status" aria-live="polite" style={{ marginTop: 6 }}>{dataStatus}</p>}
         <div className="row">
           <div>
             <strong>{t('ui.dailyFocusGoal')}</strong>

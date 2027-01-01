@@ -35,6 +35,11 @@ import {
   VolumeOffIcon,
   VolumeOnIcon,
 } from '../components/Icons';
+import {
+  applyAccentTokens,
+  applyFontScale,
+  applyReducedMotionOverride,
+} from '../shared/accentColors';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
 
@@ -56,6 +61,7 @@ const EMPTY_POMO: PomodoroState = {
 };
 
 type IslandTab = 'search' | 'media' | 'focus' | 'notes';
+const ISLAND_TAB_ORDER: IslandTab[] = ['search', 'media', 'focus', 'notes'];
 
 const PET_IDS: PetId[] = [
   'sprout', 'kitty', 'bunny', 'robot', 'male', 'female', 'fox', 'frog', 'panda', 'ghost', 'owlet', 'cactus',
@@ -148,6 +154,7 @@ export const IslandApp: React.FC = () => {
   const [notesPreview, setNotesPreview] = useState(false);
   const [notesStatus, setNotesStatus] = useState('');
   const [commandStatus, setCommandStatus] = useState('');
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
   const [clock, setClock] = useState(() => new Date());
   const [inputFocused, setInputFocused] = useState(false);
   const searchTimer = useRef<number | null>(null);
@@ -155,6 +162,8 @@ export const IslandApp: React.FC = () => {
   const hoverTimer = useRef<number | null>(null);
   const noteSaveTimer = useRef<number | null>(null);
   const pinnedRef = useRef(false);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const prevPomoRef = useRef<{ running: boolean; mode: PomodoroState['mode'] } | null>(null);
 
   const clearCollapseTimer = () => {
     if (collapseTimer.current) {
@@ -171,9 +180,21 @@ export const IslandApp: React.FC = () => {
   };
 
   useEffect(() => {
-    const applyTheme = (effectiveTheme: string, glassyUi: boolean) => {
-      document.documentElement.setAttribute('data-theme', effectiveTheme);
+    const applyTheme = (
+      effectiveTheme: ThemeId,
+      glassyUi: boolean,
+      customAccentColor?: string | null,
+      uiFontScale?: AppSettings['uiFontScale'],
+      reducedMotion?: boolean
+    ) => {
+      const resolved = effectiveTheme === 'system' ? 'emerald-dark' : effectiveTheme;
+      document.documentElement.setAttribute('data-theme', resolved);
       document.documentElement.setAttribute('data-glass', String(glassyUi));
+      if (customAccentColor !== undefined) {
+        applyAccentTokens(document.documentElement, customAccentColor, resolved);
+      }
+      if (uiFontScale !== undefined) applyFontScale(document.documentElement, uiFontScale);
+      if (reducedMotion !== undefined) applyReducedMotionOverride(document.documentElement, reducedMotion);
     };
 
     void Promise.all([
@@ -201,16 +222,24 @@ export const IslandApp: React.FC = () => {
       setNotes(scratchpadText);
       setNotesLoaded(true);
       setRecentFiles(recent);
-      applyTheme(p.effectiveTheme, p.glassyUi);
+      prevPomoRef.current = { running: pm.running, mode: pm.mode };
+      applyTheme(p.effectiveTheme, p.glassyUi, s.customAccentColor, s.uiFontScale, s.reducedMotion);
     });
 
     const unsubMedia = window.deskSprout.media.onStateChange(setMedia);
     const unsubPet = window.deskSprout.pet.onStateChange((s) => {
       setPetVisible(s.petVisible);
-      applyTheme(s.effectiveTheme, s.glassyUi);
+      applyTheme(s.effectiveTheme, s.glassyUi, s.customAccentColor, s.uiFontScale, s.reducedMotion);
     });
     const unsubUpdater = window.deskSprout.updater.onStateChange(setUpdater);
-    const unsubPomo = window.deskSprout.pomodoro.onStateChange(setPomo);
+    const unsubPomo = window.deskSprout.pomodoro.onStateChange((next) => {
+      const prev = prevPomoRef.current;
+      if (prev && prev.running && !next.running && prev.mode !== next.mode) {
+        setLiveAnnouncement(prev.mode === 'focus' ? t('ui.focusDone') : t('ui.breakFinished'));
+      }
+      prevPomoRef.current = { running: next.running, mode: next.mode };
+      setPomo(next);
+    });
     const unsubSettings = window.deskSprout.settings.onChanged((s) => {
       const wasPinned = pinnedRef.current;
       setAutoMinMs(s.islandAutoMinimizeMs);
@@ -221,6 +250,8 @@ export const IslandApp: React.FC = () => {
       setAmbientSound(s.ambientSound);
       setAmbientMuted(s.ambientMuted);
       setAmbientSleepTimer(s.ambientSleepTimer);
+      applyFontScale(document.documentElement, s.uiFontScale);
+      applyReducedMotionOverride(document.documentElement, s.reducedMotion);
       if (s.islandPinnedExpanded) {
         clearCollapseTimer();
         clearHoverTimer();
@@ -231,7 +262,7 @@ export const IslandApp: React.FC = () => {
       }
     });
     const unsubTheme = window.deskSprout.theme.onChanged((t) => {
-      applyTheme(t.effectiveTheme, t.glassyUi);
+      applyTheme(t.effectiveTheme, t.glassyUi, t.customAccentColor);
     });
     const unsubCollapse = window.deskSprout.island.onRequestCollapse(() => {
       clearCollapseTimer();
@@ -465,16 +496,44 @@ export const IslandApp: React.FC = () => {
         ? (petVisible ? t('ui.petVisible') : t('ui.petHidden'))
         : 'DeskSprout';
 
+  const handleIslandTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % ISLAND_TAB_ORDER.length;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + ISLAND_TAB_ORDER.length) % ISLAND_TAB_ORDER.length;
+    if (event.key === 'Home') nextIndex = 0;
+    if (event.key === 'End') nextIndex = ISLAND_TAB_ORDER.length - 1;
+    if (nextIndex !== null) {
+      event.preventDefault();
+      setTab(ISLAND_TAB_ORDER[nextIndex]);
+      requestAnimationFrame(() => tabRefs.current[nextIndex!]?.focus());
+    }
+  };
+
   return (
     <div className="island-stage">
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement || commandStatus}
+      </div>
       <div
         className={`island-shell ${expanded ? 'is-expanded' : ''}`}
         onMouseEnter={enter}
         onMouseLeave={leave}
       >
-        <div className={`island-pill mode-${compactMode}`} onClick={() => {
-          if (!pinned) setExpanded((v) => !v);
-        }}>
+        <div
+          className={`island-pill mode-${compactMode}`}
+          role="button"
+          tabIndex={0}
+          aria-expanded={expanded}
+          onClick={() => {
+            if (!pinned) setExpanded((v) => !v);
+          }}
+          onKeyDown={(e) => {
+            if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+              e.preventDefault();
+              if (!pinned) setExpanded((v) => !v);
+            }
+          }}
+        >
           {compactMode === 'clock-pomodoro' && <ProgressRing pomo={pomo} size={20} />}
           {compactMode === 'pet-status' ? (
             <span className={`island-pet-status-dot ${petVisible ? 'is-visible' : ''}`} title={compactTitle} />
@@ -507,34 +566,56 @@ export const IslandApp: React.FC = () => {
           {expanded && (
             <>
             <div className="island-actions-row">
-              <button
-                type="button"
-                className={`island-tab ${tab === 'search' ? 'active' : ''}`}
-                onClick={() => setTab('search')}
-              >
-                <SearchIcon size={13} /> {t('ui.files')}
-              </button>
-              <button
-                type="button"
-                className={`island-tab ${tab === 'media' ? 'active' : ''}`}
-                onClick={() => setTab('media')}
-              >
-                <MusicIcon size={13} /> {t('ui.media')}
-              </button>
-              <button
-                type="button"
-                className={`island-tab ${tab === 'focus' ? 'active' : ''}`}
-                onClick={() => setTab('focus')}
-              >
-                <TimerIcon size={13} /> {t('ui.focus')}
-              </button>
-              <button
-                type="button"
-                className={`island-tab ${tab === 'notes' ? 'active' : ''}`}
-                onClick={() => setTab('notes')}
-              >
-                {t('ui.islandNotes')}
-              </button>
+              <div role="tablist" aria-label="Island sections" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <button
+                  ref={(el) => { tabRefs.current[0] = el; }}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'search'}
+                  tabIndex={tab === 'search' ? 0 : -1}
+                  className={`island-tab ${tab === 'search' ? 'active' : ''}`}
+                  onClick={() => setTab('search')}
+                  onKeyDown={(e) => handleIslandTabKeyDown(e, 0)}
+                >
+                  <SearchIcon size={13} /> {t('ui.files')}
+                </button>
+                <button
+                  ref={(el) => { tabRefs.current[1] = el; }}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'media'}
+                  tabIndex={tab === 'media' ? 0 : -1}
+                  className={`island-tab ${tab === 'media' ? 'active' : ''}`}
+                  onClick={() => setTab('media')}
+                  onKeyDown={(e) => handleIslandTabKeyDown(e, 1)}
+                >
+                  <MusicIcon size={13} /> {t('ui.media')}
+                </button>
+                <button
+                  ref={(el) => { tabRefs.current[2] = el; }}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'focus'}
+                  tabIndex={tab === 'focus' ? 0 : -1}
+                  className={`island-tab ${tab === 'focus' ? 'active' : ''}`}
+                  onClick={() => setTab('focus')}
+                  onKeyDown={(e) => handleIslandTabKeyDown(e, 2)}
+                >
+                  <TimerIcon size={13} /> {t('ui.focus')}
+                </button>
+                <button
+                  ref={(el) => { tabRefs.current[3] = el; }}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'notes'}
+                  tabIndex={tab === 'notes' ? 0 : -1}
+                  className={`island-tab ${tab === 'notes' ? 'active' : ''}`}
+                  onClick={() => setTab('notes')}
+                  onKeyDown={(e) => handleIslandTabKeyDown(e, 3)}
+                >
+                  {t('ui.islandNotes')}
+                </button>
+              </div>
               <button
                 type="button"
                 className={`island-action-btn ${ambientMuted ? 'is-muted' : ''}`}

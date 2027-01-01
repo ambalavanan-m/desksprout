@@ -56,6 +56,8 @@ import {
   StickerPosition,
   THEME_IDS,
   ThemeId,
+  UI_FONT_SCALES,
+  UiFontScale,
   Locale,
   COZY_ACCESSORIES,
   CozyAccessory,
@@ -461,6 +463,21 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   }
   if (typeof patch.glassyUi === 'boolean') {
     clean.glassyUi = patch.glassyUi;
+  }
+  if (
+    typeof patch.uiFontScale === 'number' &&
+    UI_FONT_SCALES.includes(patch.uiFontScale as UiFontScale)
+  ) {
+    clean.uiFontScale = patch.uiFontScale as UiFontScale;
+  }
+  if (
+    typeof patch.speechBubbleDurationSeconds === 'number' &&
+    Number.isFinite(patch.speechBubbleDurationSeconds)
+  ) {
+    clean.speechBubbleDurationSeconds = Math.round(clamp(patch.speechBubbleDurationSeconds, 3, 15));
+  }
+  if (typeof patch.speechBubbleHighContrast === 'boolean') {
+    clean.speechBubbleHighContrast = patch.speechBubbleHighContrast;
   }
   if (typeof patch.settingsDensity === 'string' && SETTINGS_DENSITIES.includes(patch.settingsDensity as SettingsDensity)) {
     clean.settingsDensity = patch.settingsDensity as SettingsDensity;

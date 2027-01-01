@@ -3,6 +3,11 @@ import { DEFAULT_AVATAR_CONFIG, PetState, TodoPriority, TodoRecurrence, TodoSnoo
 import { SpeechBubble } from './SpeechBubble';
 import { TodoBubble } from './TodoBubble';
 import { PetCharacter } from './pets/PetCharacter';
+import {
+  applyAccentTokens,
+  applyFontScale,
+  applyReducedMotionOverride,
+} from '../shared/accentColors';
 import '../shared/themes.css';
 import { useTranslation } from '../shared/useTranslation';
 import {
@@ -40,6 +45,9 @@ const INITIAL_STATE: PetState = {
   effectiveTheme: 'emerald-dark',
   customAccentColor: null,
   glassyUi: true,
+  uiFontScale: 100,
+  speechBubbleDurationSeconds: 6,
+  speechBubbleHighContrast: false,
   avatarConfig: DEFAULT_AVATAR_CONFIG,
   cozyAccessories: [],
   cozyAccessoryColors: {},
@@ -79,6 +87,13 @@ export const PetApp: React.FC = () => {
   const petStateRef = useRef<PetState>(INITIAL_STATE);
   const sleepTimerRef = useRef<number | null>(null);
   const [sleepExpired, setSleepExpired] = useState(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
+  const consentAcceptRef = useRef<HTMLButtonElement | null>(null);
+  const consentDeclineRef = useRef<HTMLButtonElement | null>(null);
+  const prevPomodoroRef = useRef<{ running: boolean; mode: PetState['pomodoroMode'] }>({
+    running: false,
+    mode: 'focus',
+  });
 
   useEffect(() => {
     petStateRef.current = petState;
@@ -164,40 +179,49 @@ export const PetApp: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    const applyTheme = (effectiveTheme: string, glassyUi: boolean, customAccentColor: string | null) => {
+    const applyTheme = (
+      effectiveTheme: PetState['effectiveTheme'],
+      glassyUi: boolean,
+      customAccentColor: string | null,
+      uiFontScale?: PetState['uiFontScale'],
+      reducedMotion?: boolean
+    ) => {
       document.documentElement.setAttribute('data-theme', effectiveTheme);
       document.documentElement.setAttribute('data-glass', String(glassyUi));
-      if (customAccentColor) {
-        document.documentElement.style.setProperty('--accent', customAccentColor);
-        document.documentElement.style.setProperty('--accent-strong', customAccentColor);
-      } else {
-        document.documentElement.style.removeProperty('--accent');
-        document.documentElement.style.removeProperty('--accent-strong');
-      }
+      applyAccentTokens(document.documentElement, customAccentColor, effectiveTheme);
+      if (uiFontScale !== undefined) applyFontScale(document.documentElement, uiFontScale);
+      if (reducedMotion !== undefined) applyReducedMotionOverride(document.documentElement, reducedMotion);
     };
     window.deskSprout.pet.getState().then((state) => {
       if (active) {
         setPetState(state);
-        applyTheme(state.effectiveTheme, state.glassyUi, state.customAccentColor);
+        applyTheme(state.effectiveTheme, state.glassyUi, state.customAccentColor, state.uiFontScale, state.reducedMotion);
       }
     });
     const unsubscribe = window.deskSprout.pet.onStateChange((state) => {
       if (active) {
+        const prevPomo = prevPomodoroRef.current;
+        if (prevPomo.running && !state.pomodoroRunning && prevPomo.mode !== state.pomodoroMode) {
+          setLiveAnnouncement(
+            prevPomo.mode === 'focus'
+              ? t('ui.focusDone')
+              : t('ui.breakFinished')
+          );
+        } else if (state.activeTodoReminderId !== null && state.bubbleText) {
+          setLiveAnnouncement(state.bubbleText);
+        } else if (state.bubbleText) {
+          setLiveAnnouncement(state.bubbleText);
+        }
+        prevPomodoroRef.current = { running: state.pomodoroRunning, mode: state.pomodoroMode };
         setPetState(state);
-        applyTheme(state.effectiveTheme, state.glassyUi, state.customAccentColor);
+        applyTheme(state.effectiveTheme, state.glassyUi, state.customAccentColor, state.uiFontScale, state.reducedMotion);
       }
     });
     const unsubTheme = window.deskSprout.theme.onChanged((t) => {
       if (active) {
         document.documentElement.setAttribute('data-theme', t.effectiveTheme);
         document.documentElement.setAttribute('data-glass', String(t.glassyUi));
-        if (t.customAccentColor) {
-          document.documentElement.style.setProperty('--accent', t.customAccentColor);
-          document.documentElement.style.setProperty('--accent-strong', t.customAccentColor);
-        } else {
-          document.documentElement.style.removeProperty('--accent');
-          document.documentElement.style.removeProperty('--accent-strong');
-        }
+        applyAccentTokens(document.documentElement, t.customAccentColor, t.effectiveTheme);
       }
     });
     const unsubQuickTodo = window.deskSprout.pet.onOpenQuickTodo(() => {
@@ -340,18 +364,39 @@ export const PetApp: React.FC = () => {
       className={`pet-stage ${petState.reducedMotion ? 'reduced-motion' : ''}`}
       style={{ opacity: `${(hovered ? petState.hoverOpacity : petState.opacity) / 100}` }}
     >
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </div>
+
       {showConsentPrompt && (
         <div
           className="consent-card"
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby="consent-card-title"
+          aria-describedby="consent-card-desc"
           onMouseEnter={enterInteractive}
           onMouseLeave={leaveInteractive}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              void handleConsent(false);
+            } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              consentDeclineRef.current?.focus();
+            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              consentAcceptRef.current?.focus();
+            }
+          }}
         >
-          <p className="consent-title">{t('ui.consentTitle')}</p>
-          <p className="consent-text">
+          <p id="consent-card-title" className="consent-title">{t('ui.consentTitle')}</p>
+          <p id="consent-card-desc" className="consent-text">
             {t('ui.consentBody')}
           </p>
           <div className="consent-actions">
             <button
+              ref={consentAcceptRef}
               type="button"
               className="btn-accept"
               onClick={() => handleConsent(true)}
@@ -359,6 +404,7 @@ export const PetApp: React.FC = () => {
               {t('ui.enable')}
             </button>
             <button
+              ref={consentDeclineRef}
               type="button"
               className="btn-decline"
               onClick={() => handleConsent(false)}
@@ -396,6 +442,8 @@ export const PetApp: React.FC = () => {
           breakKind={petState.activeBreakKind}
           breathingPattern={petState.breathingPattern}
           reducedMotion={petState.reducedMotion}
+          highContrast={petState.speechBubbleHighContrast}
+          autoDismissMs={petState.activeBreakKind ? undefined : petState.speechBubbleDurationSeconds * 1000}
           onLogBreak={() => void window.deskSprout.wellness.logBreak()}
           onLogHydration={() => void window.deskSprout.wellness.logHydration()}
           onSnoozeBreak={() => void window.deskSprout.wellness.snoozeBreak(petState.activeBreakRuleId)}
