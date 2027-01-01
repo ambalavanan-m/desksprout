@@ -25,6 +25,8 @@ import {
   CategoryOverrides,
   CHIME_STYLES,
   ChimeStyle,
+  DATA_RETENTION_OPTIONS,
+  DataRetentionDays,
   DEFAULT_WELLNESS_PRESETS,
   WELLNESS_PRESET_KEYS,
   WellnessPresets,
@@ -666,6 +668,12 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   }
   if (typeof patch.dailyHydrationGoal === 'number' && Number.isFinite(patch.dailyHydrationGoal)) {
     clean.dailyHydrationGoal = Math.round(clamp(patch.dailyHydrationGoal, 1, 30));
+  }
+  if (
+    typeof patch.dataRetentionDays === 'number' &&
+    DATA_RETENTION_OPTIONS.includes(patch.dataRetentionDays as DataRetentionDays)
+  ) {
+    clean.dataRetentionDays = patch.dataRetentionDays as DataRetentionDays;
   }
 
   return clean;

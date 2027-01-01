@@ -373,6 +373,43 @@ export interface DailySummaryEntry {
   completedSessions: number;
 }
 
+export const DATA_RETENTION_OPTIONS = [0, 30, 90, 365] as const;
+
+export type DataRetentionDays = (typeof DATA_RETENTION_OPTIONS)[number];
+
+export interface HeatmapDayEntry {
+  day: string;
+  focusSeconds: number;
+  completedSessions: number;
+  activitySeconds: number;
+  intensitySeconds: number;
+  level: 0 | 1 | 2 | 3 | 4;
+}
+
+export interface WeeklyBucketStats {
+  focusSeconds: number;
+  completedSessions: number;
+  breaksTaken: number;
+}
+
+export interface WeeklyComparisonStats {
+  thisWeek: WeeklyBucketStats;
+  lastWeek: WeeklyBucketStats;
+}
+
+export interface FocusStreakStats {
+  currentStreak: number;
+  longestStreak: number;
+  totalActiveDays: number;
+}
+
+export interface ActivityInsights {
+  heatmap30: HeatmapDayEntry[];
+  heatmap90: HeatmapDayEntry[];
+  weeklyComparison: WeeklyComparisonStats;
+  streaks: FocusStreakStats;
+}
+
 export interface Contributor {
   name: string;
   role: string;
@@ -583,6 +620,7 @@ export interface AppSettings {
   wellnessPresets: WellnessPresets;
   dailyBreaksGoal: number;
   dailyHydrationGoal: number;
+  dataRetentionDays: DataRetentionDays;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -670,6 +708,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   dailyBreaksGoal: 6,
   dailyHydrationGoal: 8,
+  dataRetentionDays: 0,
 };
 
 export interface PetState {
@@ -868,6 +907,7 @@ export interface DeskSproutAPI {
   };
   summary: {
     getRecent: (days?: number) => Promise<DailySummaryEntry[]>;
+    getInsights: () => Promise<ActivityInsights>;
   };
   categories: {
     getOverrides: () => Promise<CategoryOverrides>;

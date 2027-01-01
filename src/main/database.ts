@@ -4,12 +4,17 @@ import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
 import {
   ACTIVITY_CATEGORIES,
   ActivityCategory,
+  ActivityInsights,
   DailySummaryEntry,
+  FocusStreakStats,
+  HeatmapDayEntry,
   TodoItem,
   TodoPriority,
   TodoRecurrence,
   TodoSnooze,
   UncategorizedCountEntry,
+  WeeklyBucketStats,
+  WeeklyComparisonStats,
   WellnessDailyStats,
 } from '../shared/types';
 import { DEFAULT_MAX_BACKUPS, createRollingBackup, writeFileAtomicSync } from './backup';
@@ -327,6 +332,259 @@ export class ActivityDatabase {
     }
     stmt.free();
     return { day, breaksTaken, hydrationGlasses };
+  }
+
+  public getFocusHeatmap(days: number, referenceDate: Date = new Date()): HeatmapDayEntry[] {
+    if (!this.db) return [];
+    const safeDays = Math.min(365, Math.max(1, Math.round(days)));
+
+    const rawByDay = new Map<
+      string,
+      { focusSeconds: number; completedSessions: number; activitySeconds: number }
+    >();
+    const orderedDays: string[] = [];
+    for (let i = safeDays - 1; i >= 0; i -= 1) {
+      const d = new Date(
+        referenceDate.getFullYear(),
+        referenceDate.getMonth(),
+        referenceDate.getDate() - i
+      );
+      const dayKey = formatLocalDay(d);
+      orderedDays.push(dayKey);
+      rawByDay.set(dayKey, { focusSeconds: 0, completedSessions: 0, activitySeconds: 0 });
+    }
+
+    const minDay = orderedDays[0];
+    const maxDay = orderedDays[orderedDays.length - 1];
+
+    const summaryStmt = this.db.prepare(
+      `SELECT day, SUM(seconds) AS total_seconds
+       FROM daily_summary
+       WHERE day >= ? AND day <= ? AND category != 'idle'
+       GROUP BY day`
+    );
+    summaryStmt.bind([minDay, maxDay]);
+    while (summaryStmt.step()) {
+      const row = summaryStmt.getAsObject() as { day?: unknown; total_seconds?: unknown };
+      const target = typeof row.day === 'string' ? rawByDay.get(row.day) : undefined;
+      if (target && typeof row.total_seconds === 'number' && Number.isFinite(row.total_seconds)) {
+        target.activitySeconds = Math.max(0, Math.round(row.total_seconds));
+      }
+    }
+    summaryStmt.free();
+
+    const pomodoroStmt = this.db.prepare(
+      `SELECT day, completed_sessions, focus_seconds
+       FROM pomodoro_daily
+       WHERE day >= ? AND day <= ?`
+    );
+    pomodoroStmt.bind([minDay, maxDay]);
+    while (pomodoroStmt.step()) {
+      const row = pomodoroStmt.getAsObject() as {
+        day?: unknown;
+        completed_sessions?: unknown;
+        focus_seconds?: unknown;
+      };
+      const target = typeof row.day === 'string' ? rawByDay.get(row.day) : undefined;
+      if (!target) continue;
+      if (typeof row.completed_sessions === 'number' && Number.isFinite(row.completed_sessions)) {
+        target.completedSessions = Math.max(0, Math.round(row.completed_sessions));
+      }
+      if (typeof row.focus_seconds === 'number' && Number.isFinite(row.focus_seconds)) {
+        target.focusSeconds = Math.max(0, Math.round(row.focus_seconds));
+      }
+    }
+    pomodoroStmt.free();
+
+    let maxIntensity = 0;
+    for (const dayKey of orderedDays) {
+      const item = rawByDay.get(dayKey)!;
+      const intensity = item.focusSeconds > 0 ? item.focusSeconds : item.activitySeconds;
+      if (intensity > maxIntensity) maxIntensity = intensity;
+    }
+
+    return orderedDays.map((dayKey) => {
+      const item = rawByDay.get(dayKey)!;
+      const intensitySeconds = item.focusSeconds > 0 ? item.focusSeconds : item.activitySeconds;
+      let level: 0 | 1 | 2 | 3 | 4 = 0;
+      if (intensitySeconds > 0 && maxIntensity > 0) {
+        const ratio = intensitySeconds / maxIntensity;
+        if (ratio >= 0.75) level = 4;
+        else if (ratio >= 0.5) level = 3;
+        else if (ratio >= 0.25) level = 2;
+        else level = 1;
+      }
+      return {
+        day: dayKey,
+        focusSeconds: item.focusSeconds,
+        completedSessions: item.completedSessions,
+        activitySeconds: item.activitySeconds,
+        intensitySeconds,
+        level,
+      };
+    });
+  }
+
+  private queryWeeklyBucket(startDay: string, endDay: string): WeeklyBucketStats {
+    if (!this.db) {
+      return { focusSeconds: 0, completedSessions: 0, breaksTaken: 0 };
+    }
+    let focusSeconds = 0;
+    let completedSessions = 0;
+    let breaksTaken = 0;
+
+    const pomoStmt = this.db.prepare(
+      `SELECT COALESCE(SUM(focus_seconds), 0) AS focus_seconds,
+              COALESCE(SUM(completed_sessions), 0) AS completed_sessions
+       FROM pomodoro_daily
+       WHERE day >= ? AND day <= ?`
+    );
+    pomoStmt.bind([startDay, endDay]);
+    if (pomoStmt.step()) {
+      const row = pomoStmt.getAsObject() as { focus_seconds?: unknown; completed_sessions?: unknown };
+      if (typeof row.focus_seconds === 'number' && Number.isFinite(row.focus_seconds)) {
+        focusSeconds = Math.max(0, Math.round(row.focus_seconds));
+      }
+      if (typeof row.completed_sessions === 'number' && Number.isFinite(row.completed_sessions)) {
+        completedSessions = Math.max(0, Math.round(row.completed_sessions));
+      }
+    }
+    pomoStmt.free();
+
+    const wellnessStmt = this.db.prepare(
+      `SELECT COALESCE(SUM(breaks_taken), 0) AS breaks_taken
+       FROM wellness_daily
+       WHERE day >= ? AND day <= ?`
+    );
+    wellnessStmt.bind([startDay, endDay]);
+    if (wellnessStmt.step()) {
+      const row = wellnessStmt.getAsObject() as { breaks_taken?: unknown };
+      if (typeof row.breaks_taken === 'number' && Number.isFinite(row.breaks_taken)) {
+        breaksTaken = Math.max(0, Math.round(row.breaks_taken));
+      }
+    }
+    wellnessStmt.free();
+
+    return { focusSeconds, completedSessions, breaksTaken };
+  }
+
+  public getWeeklyComparison(referenceDate: Date = new Date()): WeeklyComparisonStats {
+    const dayAt = (offsetDays: number) =>
+      formatLocalDay(
+        new Date(
+          referenceDate.getFullYear(),
+          referenceDate.getMonth(),
+          referenceDate.getDate() + offsetDays
+        )
+      );
+    return {
+      thisWeek: this.queryWeeklyBucket(dayAt(-6), dayAt(0)),
+      lastWeek: this.queryWeeklyBucket(dayAt(-13), dayAt(-7)),
+    };
+  }
+
+  public getFocusStreaks(referenceDate: Date = new Date()): FocusStreakStats {
+    if (!this.db) {
+      return { currentStreak: 0, longestStreak: 0, totalActiveDays: 0 };
+    }
+    const activeDays = new Set<string>();
+
+    const pomoStmt = this.db.prepare(
+      `SELECT day FROM pomodoro_daily WHERE focus_seconds > 0 OR completed_sessions > 0`
+    );
+    while (pomoStmt.step()) {
+      const row = pomoStmt.getAsObject() as { day?: unknown };
+      if (typeof row.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.day)) {
+        activeDays.add(row.day);
+      }
+    }
+    pomoStmt.free();
+
+    const summaryStmt = this.db.prepare(
+      `SELECT day FROM daily_summary WHERE category != 'idle' GROUP BY day HAVING SUM(seconds) > 0`
+    );
+    while (summaryStmt.step()) {
+      const row = summaryStmt.getAsObject() as { day?: unknown };
+      if (typeof row.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.day)) {
+        activeDays.add(row.day);
+      }
+    }
+    summaryStmt.free();
+
+    if (activeDays.size === 0) {
+      return { currentStreak: 0, longestStreak: 0, totalActiveDays: 0 };
+    }
+
+    let currentStreak = 0;
+    const cursor = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate()
+    );
+    if (!activeDays.has(formatLocalDay(cursor))) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    while (activeDays.has(formatLocalDay(cursor))) {
+      currentStreak += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    const sortedDays = Array.from(activeDays).sort();
+    let longestStreak = 1;
+    let run = 1;
+    for (let i = 1; i < sortedDays.length; i += 1) {
+      const prevParts = sortedDays[i - 1].split('-').map(Number);
+      const nextDay = new Date(prevParts[0], prevParts[1] - 1, prevParts[2] + 1);
+      if (formatLocalDay(nextDay) === sortedDays[i]) {
+        run += 1;
+        if (run > longestStreak) longestStreak = run;
+      } else {
+        run = 1;
+      }
+    }
+
+    return {
+      currentStreak,
+      longestStreak,
+      totalActiveDays: activeDays.size,
+    };
+  }
+
+  public getActivityInsights(referenceDate: Date = new Date()): ActivityInsights {
+    return {
+      heatmap30: this.getFocusHeatmap(30, referenceDate),
+      heatmap90: this.getFocusHeatmap(90, referenceDate),
+      weeklyComparison: this.getWeeklyComparison(referenceDate),
+      streaks: this.getFocusStreaks(referenceDate),
+    };
+  }
+
+  public pruneOldData(retentionDays: number, referenceDate: Date = new Date()): number {
+    if (!this.db || !Number.isFinite(retentionDays) || retentionDays <= 0) return 0;
+    const safeDays = Math.round(retentionDays);
+    const cutoffDate = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate() - safeDays
+    );
+    const cutoffDay = formatLocalDay(cutoffDate);
+
+    let removed = 0;
+    for (const table of [
+      'daily_summary',
+      'pomodoro_daily',
+      'wellness_daily',
+      'todo_daily_completions',
+    ]) {
+      this.db.run(`DELETE FROM ${table} WHERE day < ?`, [cutoffDay]);
+      removed += this.db.getRowsModified();
+    }
+
+    if (removed > 0) {
+      this.dirty = true;
+      this.flush();
+    }
+    return removed;
   }
 
   public incrementBreaksTaken(delta = 1, day: string = formatLocalDay()): WellnessDailyStats {

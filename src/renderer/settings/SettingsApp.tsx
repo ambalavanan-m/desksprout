@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ACTIVITY_CATEGORIES,
+  ActivityInsights,
   AMBIENT_SLEEP_TIMERS,
   AMBIENT_SOUNDS,
   AmbientSleepTimer,
@@ -17,8 +18,11 @@ import {
   COMMUNITY_LINKS,
   Contributor,
   DailySummaryEntry,
+  DATA_RETENTION_OPTIONS,
+  DataRetentionDays,
   DEFAULT_WELLNESS_PRESETS,
   DisplayOption,
+  HeatmapDayEntry,
   IslandPosition,
   PetId,
   RULE_CATEGORIES,
@@ -367,6 +371,126 @@ function normalizeExclusionInput(raw: string): string {
   return raw.trim().toLowerCase().split(/[\\/]/).pop()!.replace(/\.exe$/i, '');
 }
 
+const SUMMARY_RANGE_OPTIONS: ReadonlyArray<7 | 14 | 30 | 90> = [7, 14, 30, 90];
+
+const RETENTION_LABELS: Record<DataRetentionDays, string> = {
+  0: 'Keep forever',
+  30: 'Keep 30 days',
+  90: 'Keep 90 days',
+  365: 'Keep 365 days',
+};
+
+const STREAK_MILESTONES: Array<{ days: number; label: string; desc: string; icon: React.ReactNode }> = [
+  {
+    days: 3,
+    label: 'Spark',
+    desc: '3-day streak',
+    icon: <path d="M13 2 4.5 13H11l-1 9 8.5-11H12l1-9Z" />,
+  },
+  {
+    days: 7,
+    label: 'Sprout',
+    desc: '7-day streak',
+    icon: <><path d="M12 21v-9" /><path d="M12 12c0-4 3-7 7-7 0 4-3 7-7 7Z" /><path d="M12 15c0-3.2-2.4-5.5-6-5.5 0 3.2 2.4 5.5 6 5.5Z" /></>,
+  },
+  {
+    days: 14,
+    label: 'Bloom',
+    desc: '14-day streak',
+    icon: <><circle cx="12" cy="12" r="2.5" /><path d="M12 3.5a2.5 2.5 0 0 1 2.2 3.7 2.5 2.5 0 0 1 4.1 2.8 2.5 2.5 0 0 1-.8 4.9 2.5 2.5 0 0 1-3.3 3.7 2.5 2.5 0 0 1-4.4 0 2.5 2.5 0 0 1-3.3-3.7 2.5 2.5 0 0 1-.8-4.9 2.5 2.5 0 0 1 4.1-2.8A2.5 2.5 0 0 1 12 3.5Z" /></>,
+  },
+  {
+    days: 30,
+    label: 'Grove',
+    desc: '30-day streak',
+    icon: <><path d="M12 3 5 12h4l-3 5h12l-3-5h4L12 3Z" /><path d="M12 17v4" /></>,
+  },
+  {
+    days: 90,
+    label: 'Canopy',
+    desc: '90-day streak',
+    icon: <><path d="M12 3 4 9h3l-3 5h16l-3-5h3L12 3Z" /><path d="M12 14v7" /><path d="M8.5 21h7" /></>,
+  },
+];
+
+function computeDeltaLabel(current: number, previous: number): { text: string; tone: 'up' | 'down' | 'flat' } {
+  if (current === 0 && previous === 0) return { text: '—', tone: 'flat' };
+  if (previous === 0) return { text: 'New', tone: 'up' };
+  const pct = Math.round(((current - previous) / previous) * 100);
+  if (pct === 0) return { text: '0%', tone: 'flat' };
+  return { text: pct > 0 ? `+${pct}%` : `${pct}%`, tone: pct > 0 ? 'up' : 'down' };
+}
+
+const FocusHeatmapSvg: React.FC<{ days: HeatmapDayEntry[]; locale: string }> = ({ days, locale }) => {
+  if (days.length === 0) {
+    return <p className="empty-state">No local activity yet.</p>;
+  }
+  const cellSize = 12;
+  const gap = 3;
+  const step = cellSize + gap;
+  const labelOffsetX = 24;
+  const topOffsetY = 8;
+
+  const firstParts = days[0].day.split('-').map(Number);
+  const startDow = firstParts.length === 3 ? new Date(firstParts[0], firstParts[1] - 1, firstParts[2]).getDay() : 0;
+
+  const totalSlots = startDow + days.length;
+  const weeks = Math.ceil(totalSlots / 7);
+  const width = labelOffsetX + weeks * step + 4;
+  const height = topOffsetY + 7 * step + 4;
+
+  const rowLabels: Array<{ row: number; text: string }> = [
+    { row: 1, text: 'M' },
+    { row: 3, text: 'W' },
+    { row: 5, text: 'F' },
+  ];
+
+  return (
+    <div className="heatmap-scroll">
+      <svg
+        className="focus-heatmap-svg"
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={`${days.length}-day focus heatmap computed from local data`}
+      >
+        {rowLabels.map((item) => (
+          <text
+            key={item.row}
+            x={0}
+            y={topOffsetY + item.row * step + cellSize - 2}
+            className="heatmap-axis-label"
+          >
+            {item.text}
+          </text>
+        ))}
+        {days.map((entry, idx) => {
+          const slot = startDow + idx;
+          const col = Math.floor(slot / 7);
+          const row = slot % 7;
+          const x = labelOffsetX + col * step;
+          const y = topOffsetY + row * step;
+          const title = `${formatDayLabel(entry.day, locale)} · Focus: ${formatDuration(entry.focusSeconds)} · Sessions: ${entry.completedSessions} · Active: ${formatDuration(entry.activitySeconds)}`;
+          return (
+            <rect
+              key={entry.day}
+              x={x}
+              y={y}
+              width={cellSize}
+              height={cellSize}
+              rx={2.5}
+              className={`heatmap-cell level-${entry.level}`}
+            >
+              <title>{title}</title>
+            </rect>
+          );
+        })}
+      </svg>
+    </div>
+  );
+};
+
 const PetPreview: React.FC<{ id: PetId; avatarConfig: AvatarConfig }> = ({ id, avatarConfig }) => {
   return (
     <PetCharacter
@@ -389,7 +513,9 @@ export const SettingsApp: React.FC = () => {
   const [pendingSettingsPatch, setPendingSettingsPatch] = useState<Partial<AppSettings> | null>(null);
   const [defaultExclusions, setDefaultExclusions] = useState<string[]>([]);
   const [summaries, setSummaries] = useState<DailySummaryEntry[]>([]);
-  const [summaryDays, setSummaryDays] = useState<7 | 30>(7);
+  const [summaryDays, setSummaryDays] = useState<7 | 14 | 30 | 90>(7);
+  const [heatmapRange, setHeatmapRange] = useState<30 | 90>(90);
+  const [insights, setInsights] = useState<ActivityInsights | null>(null);
   const [contributors, setContributors] = useState<Contributor[]>([]);
   const [resourceDiagnostics, setResourceDiagnostics] = useState<ResourceDiagnostics | null>(null);
   const [resourceDiagnosticsError, setResourceDiagnosticsError] = useState(false);
@@ -512,8 +638,14 @@ export const SettingsApp: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    window.deskSprout.summary.getRecent(summaryDays).then((recent) => {
-      if (active) setSummaries(recent);
+    Promise.all([
+      window.deskSprout.summary.getRecent(summaryDays),
+      window.deskSprout.summary.getInsights(),
+    ]).then(([recent, nextInsights]) => {
+      if (active) {
+        setSummaries(recent);
+        setInsights(nextInsights);
+      }
     }).catch(() => {
       if (active) setDataStatus(translate(locale, 'ui.localActionError'));
     });
@@ -724,8 +856,12 @@ export const SettingsApp: React.FC = () => {
 
   const refreshSummary = async () => {
     try {
-      const recent = await window.deskSprout.summary.getRecent(summaryDays);
+      const [recent, nextInsights] = await Promise.all([
+        window.deskSprout.summary.getRecent(summaryDays),
+        window.deskSprout.summary.getInsights(),
+      ]);
       setSummaries(recent);
+      setInsights(nextInsights);
       return true;
     } catch {
       setDataStatus(t('ui.localActionError'));
@@ -2682,23 +2818,18 @@ export const SettingsApp: React.FC = () => {
       <section className="card" id="settings-activity" hidden={activeTab !== 'activity'}>
         <div className="card-head-row">
           <h2>{t('ui.localActivitySummary')}</h2>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              type="button"
-              className={`pill-btn small ${summaryDays === 7 ? 'active' : ''}`}
-              aria-pressed={summaryDays === 7}
-              onClick={() => setSummaryDays(7)}
-            >
-              {t('ui.days7')}
-            </button>
-            <button
-              type="button"
-              className={`pill-btn small ${summaryDays === 30 ? 'active' : ''}`}
-              aria-pressed={summaryDays === 30}
-              onClick={() => setSummaryDays(30)}
-            >
-              {t('ui.days30')}
-            </button>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {SUMMARY_RANGE_OPTIONS.map((range) => (
+              <button
+                key={range}
+                type="button"
+                className={`pill-btn small ${summaryDays === range ? 'active' : ''}`}
+                aria-pressed={summaryDays === range}
+                onClick={() => setSummaryDays(range)}
+              >
+                {range}d
+              </button>
+            ))}
             <button type="button" className="pill-btn small" onClick={() => void refreshSummary()}>
               {t('ui.refresh')}
             </button>
@@ -2951,6 +3082,161 @@ export const SettingsApp: React.FC = () => {
             onChange={(e) => void update({ dailyFocusGoalMinutes: Number(e.target.value) })}
             aria-label={t('ui.dailyFocusGoal')}
           />
+        </div>
+        <div className="row">
+          <div>
+            <strong>Auto-prune old data</strong>
+            <p className="muted">
+              Automatically remove local aggregated summaries older than the selected window on startup and when saved.
+            </p>
+          </div>
+          <select
+            className="text-input retention-select"
+            aria-label="Auto-prune old data retention"
+            value={settings.dataRetentionDays}
+            onChange={async (event) => {
+              const nextRetention = Number(event.target.value) as DataRetentionDays;
+              if (await update({ dataRetentionDays: nextRetention })) {
+                if (nextRetention > 0) {
+                  await refreshSummary();
+                  setDataStatus(`Retention set to keep ${nextRetention} days. Older local summaries pruned.`);
+                } else {
+                  setDataStatus('Retention set to keep local summaries forever.');
+                }
+              }
+            }}
+          >
+            {DATA_RETENTION_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>{RETENTION_LABELS[opt]}</option>
+            ))}
+          </select>
+        </div>
+
+        {/* Weekly Comparison Card */}
+        <div className="insights-panel">
+          <div className="insights-card">
+            <div className="insights-card-head">
+              <h3>Weekly comparison</h3>
+              <span className="muted">This 7d vs prior 7d</span>
+            </div>
+            <div className="weekly-grid">
+              {(() => {
+                const thisWeek = insights?.weeklyComparison.thisWeek ?? { focusSeconds: 0, completedSessions: 0, breaksTaken: 0 };
+                const lastWeek = insights?.weeklyComparison.lastWeek ?? { focusSeconds: 0, completedSessions: 0, breaksTaken: 0 };
+                const metrics = [
+                  {
+                    label: 'Focus time',
+                    current: formatDuration(thisWeek.focusSeconds),
+                    previous: formatDuration(lastWeek.focusSeconds),
+                    delta: computeDeltaLabel(thisWeek.focusSeconds, lastWeek.focusSeconds),
+                  },
+                  {
+                    label: 'Sessions',
+                    current: String(thisWeek.completedSessions),
+                    previous: String(lastWeek.completedSessions),
+                    delta: computeDeltaLabel(thisWeek.completedSessions, lastWeek.completedSessions),
+                  },
+                  {
+                    label: 'Breaks taken',
+                    current: String(thisWeek.breaksTaken),
+                    previous: String(lastWeek.breaksTaken),
+                    delta: computeDeltaLabel(thisWeek.breaksTaken, lastWeek.breaksTaken),
+                  },
+                ];
+                return metrics.map((m) => (
+                  <div key={m.label} className="weekly-metric">
+                    <div className="weekly-metric-top">
+                      <span className="muted">{m.label}</span>
+                      <span className={`delta-pill is-${m.delta.tone}`}>{m.delta.text}</span>
+                    </div>
+                    <strong className="weekly-metric-val">{m.current}</strong>
+                    <span className="muted weekly-metric-prev">Prev: {m.previous}</span>
+                  </div>
+                ));
+              })()}
+            </div>
+          </div>
+
+          {/* Daily Focus Streak & Milestone Badges */}
+          <div className="insights-card">
+            <div className="insights-card-head">
+              <h3>Focus streaks & milestones</h3>
+              <span className="muted">Local aggregated days only</span>
+            </div>
+            <div className="streak-stats-row">
+              <div className="streak-stat">
+                <span className="muted">Current streak</span>
+                <strong>{insights?.streaks.currentStreak ?? 0}d</strong>
+              </div>
+              <div className="streak-stat">
+                <span className="muted">Longest streak</span>
+                <strong>{insights?.streaks.longestStreak ?? 0}d</strong>
+              </div>
+              <div className="streak-stat">
+                <span className="muted">Active days</span>
+                <strong>{insights?.streaks.totalActiveDays ?? 0}</strong>
+              </div>
+            </div>
+            <div className="milestone-badges" role="list" aria-label="Streak milestones">
+              {STREAK_MILESTONES.map((milestone) => {
+                const longest = insights?.streaks.longestStreak ?? 0;
+                const unlocked = longest >= milestone.days;
+                return (
+                  <div
+                    key={milestone.days}
+                    role="listitem"
+                    className={`milestone-badge ${unlocked ? 'is-unlocked' : 'is-locked'}`}
+                    title={`${milestone.label} (${milestone.desc}) — ${unlocked ? 'Unlocked' : `${milestone.days - longest}d to go`}`}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">{milestone.icon}</svg>
+                    <span className="milestone-label">{milestone.label}</span>
+                    <small className="muted">{milestone.days}d</small>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Inline SVG 30-day & 90-day Focus Heatmap */}
+        <div className="insights-card heatmap-card">
+          <div className="insights-card-head">
+            <div>
+              <h3>Focus heatmap</h3>
+              <p className="muted">Computed 100% locally from Pomodoro sessions and non-idle category totals.</p>
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                className={`pill-btn small ${heatmapRange === 30 ? 'active' : ''}`}
+                aria-pressed={heatmapRange === 30}
+                onClick={() => setHeatmapRange(30)}
+              >
+                30d
+              </button>
+              <button
+                type="button"
+                className={`pill-btn small ${heatmapRange === 90 ? 'active' : ''}`}
+                aria-pressed={heatmapRange === 90}
+                onClick={() => setHeatmapRange(90)}
+              >
+                90d
+              </button>
+            </div>
+          </div>
+          <FocusHeatmapSvg
+            days={(heatmapRange === 30 ? insights?.heatmap30 : insights?.heatmap90) ?? []}
+            locale={locale}
+          />
+          <div className="heatmap-legend" aria-hidden="true">
+            <span className="muted">Less</span>
+            <span className="heatmap-legend-box level-0" />
+            <span className="heatmap-legend-box level-1" />
+            <span className="heatmap-legend-box level-2" />
+            <span className="heatmap-legend-box level-3" />
+            <span className="heatmap-legend-box level-4" />
+            <span className="muted">More</span>
+          </div>
         </div>
         <div className="summary-legend" style={{ marginTop: 8 }}>
           {ACTIVITY_CATEGORIES.map((category) => (

@@ -302,4 +302,86 @@ describe('ActivityDatabase', () => {
     });
     db.close();
   });
+
+  it('computes 30d/90d focus heatmap, weekly comparison, and focus streaks without process names', async () => {
+    const db = new ActivityDatabase({ dbPath: makeTempDbPath() });
+    await db.init();
+    const ref = new Date(2027, 0, 10); // 2027-01-10
+
+    // Current streak of 3 days: Jan 8, 9, 10
+    db.recordPomodoroFocusSession(1800, new Date(2027, 0, 10));
+    db.recordPomodoroFocusSession(900, new Date(2027, 0, 9));
+    db.addActivitySeconds('coding', 1200, '2027-01-08');
+    db.incrementBreaksTaken(2, '2027-01-10');
+
+    // Prior week (Dec 28 - Jan 3): 1 session, 1 break
+    db.recordPomodoroFocusSession(1500, new Date(2027, 0, 2));
+    db.incrementBreaksTaken(1, '2027-01-02');
+
+    // Earlier longest streak of 4 days: Dec 10, 11, 12, 13
+    db.addActivitySeconds('writing', 600, '2026-12-10');
+    db.addActivitySeconds('writing', 600, '2026-12-11');
+    db.addActivitySeconds('writing', 600, '2026-12-12');
+    db.addActivitySeconds('writing', 600, '2026-12-13');
+
+    // Idle-only day should NOT count toward focus streak or heatmap intensity
+    db.addActivitySeconds('idle', 3600, '2027-01-07');
+
+    const insights = db.getActivityInsights(ref);
+    expect(insights.heatmap30).toHaveLength(30);
+    expect(insights.heatmap90).toHaveLength(90);
+
+    const todayCell = insights.heatmap30[insights.heatmap30.length - 1];
+    expect(todayCell).toMatchObject({
+      day: '2027-01-10',
+      focusSeconds: 1800,
+      completedSessions: 1,
+      level: 4,
+    });
+    const idleCell = insights.heatmap30.find((c) => c.day === '2027-01-07');
+    expect(idleCell?.level).toBe(0);
+    expect(idleCell?.intensitySeconds).toBe(0);
+
+    expect(insights.weeklyComparison).toEqual({
+      thisWeek: { focusSeconds: 2700, completedSessions: 2, breaksTaken: 2 },
+      lastWeek: { focusSeconds: 1500, completedSessions: 1, breaksTaken: 1 },
+    });
+
+    expect(insights.streaks).toEqual({
+      currentStreak: 3,
+      longestStreak: 4,
+      totalActiveDays: 8,
+    });
+
+    // Verify no raw process name or window title keys exist
+    const json = JSON.stringify(insights);
+    expect(json).not.toMatch(/processName|process_name|windowTitle|window_title/i);
+    db.close();
+  });
+
+  it('prunes old aggregated rows when retentionDays > 0 and keeps everything for 0', async () => {
+    const db = new ActivityDatabase({ dbPath: makeTempDbPath() });
+    await db.init();
+    const ref = new Date(2027, 0, 15);
+
+    db.addActivitySeconds('coding', 120, '2026-11-01'); // 75 days old
+    db.recordPomodoroFocusSession(1500, new Date(2026, 10, 1));
+    db.incrementBreaksTaken(1, '2026-11-01');
+
+    db.addActivitySeconds('coding', 300, '2027-01-10'); // 5 days old
+    db.recordPomodoroFocusSession(1800, new Date(2027, 0, 10));
+    db.incrementBreaksTaken(2, '2027-01-10');
+
+    expect(db.pruneOldData(0, ref)).toBe(0);
+    expect(db.pruneOldData(30, ref)).toBe(3);
+
+    const remaining = db.getRecentSummaries(90, ref);
+    const oldDay = remaining.find((r) => r.day === '2026-11-01');
+    const recentDay = remaining.find((r) => r.day === '2027-01-10');
+    expect(oldDay?.coding).toBe(0);
+    expect(oldDay?.focusSeconds).toBe(0);
+    expect(recentDay?.coding).toBe(300);
+    expect(recentDay?.focusSeconds).toBe(1800);
+    db.close();
+  });
 });
