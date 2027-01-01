@@ -131,19 +131,95 @@ export const CozyAccessorySvg: React.FC<CozyAccessorySvgProps> = ({
   <div className={`cozy-overlays mood-${seasonalMood} ${reducedMotion ? 'cozy-reduced-motion' : ''}`} aria-hidden="true">
     {seasonalMood === 'snowflake' && (
       <svg className="cozy-mood cozy-snowflake-fx" viewBox="0 0 140 140">
-        <g fill="none" stroke="#dbeafe" strokeWidth="2" strokeLinecap="round">
-          <path d="M24 22v18M15 31h18M18 25l12 12M30 25L18 37" />
-          <path d="M112 38v14M105 45h14M107 40l10 10M117 40l-10 10" />
+        {/* Falling flakes, each drifting on its own delay */}
+        <g fill="none" stroke="#e0f2fe" strokeWidth="1.8" strokeLinecap="round">
+          <g className="cozy-flake flake-a">
+            <path d="M22 14v16M15 22h14M17 16l10 12M27 16L17 28" />
+          </g>
+          <g className="cozy-flake flake-b">
+            <path d="M114 30v12M108 36h12M110 31l8 10M118 31l-8 10" />
+          </g>
+          <g className="cozy-flake flake-c">
+            <path d="M96 8v10M91 13h10M92.5 9.5l7 7M99.5 9.5l-7 7" />
+          </g>
+          <g className="cozy-flake flake-d">
+            <path d="M40 34v9M35.5 38.5h9M37 35.5l6 6M43 35.5l-6 6" />
+          </g>
+        </g>
+        {/* Tiny snowflake sticker stuck on the cheek */}
+        <g className="cozy-flake-sticker" fill="none" stroke="#bae6fd" strokeWidth="1.6" strokeLinecap="round">
+          <path d="M104 88v11M98.5 93.5h11M100 89.5l8 8M108 89.5l-8 8" />
         </g>
       </svg>
     )}
-    {seasonalMood === 'rainy-window' && <span className="cozy-rain" />}
-    {seasonalMood === 'lamp-glow' && <span className="cozy-lamp-glow" />}
-    {seasonalMood === 'hot-cocoa' && accessories.includes('coffee-mug') && (
+    {seasonalMood === 'rainy-window' && (
+      <svg className="cozy-mood cozy-rainy-window" viewBox="0 0 140 140">
+        {/* Window frame the pet is sitting by */}
+        <rect x="6" y="6" width="128" height="128" rx="14" fill="rgba(56,89,122,0.14)" stroke="#7c9cbd" strokeWidth="3" />
+        <path d="M6 40h128" stroke="#7c9cbd" strokeWidth="2" opacity="0.55" />
+        {/* Raindrops sliding down the glass */}
+        <g fill="none" stroke="#bae6fd" strokeWidth="2" strokeLinecap="round">
+          <path className="cozy-raindrop drop-a" d="M28 18v10" />
+          <path className="cozy-raindrop drop-b" d="M48 30v8" />
+          <path className="cozy-raindrop drop-c" d="M92 16v11" />
+          <path className="cozy-raindrop drop-d" d="M116 34v8" />
+          <path className="cozy-raindrop drop-e" d="M36 66v9" />
+          <path className="cozy-raindrop drop-f" d="M108 70v10" />
+        </g>
+        <g fill="#e0f2fe" opacity="0.8">
+          <circle cx="28" cy="32" r="1.8" />
+          <circle cx="92" cy="31" r="1.8" />
+          <circle cx="116" cy="46" r="1.5" />
+          <circle cx="48" cy="42" r="1.5" />
+        </g>
+      </svg>
+    )}
+    {seasonalMood === 'lamp-glow' && (
+      <svg className="cozy-mood cozy-lamp-fx" viewBox="0 0 140 140">
+        <defs>
+          <radialGradient id="cozyLampGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#fde68a" stopOpacity="0.55" />
+            <stop offset="60%" stopColor="#fbbf24" stopOpacity="0.18" />
+            <stop offset="100%" stopColor="#fbbf24" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        {/* Warm glow spilling from the shade, pooling on the ground */}
+        <circle className="cozy-lamp-halo" cx="104" cy="66" r="42" fill="url(#cozyLampGlow)" />
+        <path className="cozy-lamp-cone" d="M100 66 L34 118 Q72 130 118 120 L112 72 Z" fill="rgba(251,191,36,0.13)" />
+        {/* Little desk lamp beside the pet: round dome shade on a
+            short vertical stem, round base sitting on the ground */}
+        <g className="cozy-lamp-body">
+          <ellipse cx="114" cy="121" rx="15" ry="4.5" fill="#92400e" />
+          <ellipse cx="114" cy="119" rx="15" ry="4.5" fill="#b45309" />
+          <path d="M114 118 L114 82" stroke="#92400e" strokeWidth="4.5" strokeLinecap="round" />
+          <path d="M96 82 Q96 56 114 56 Q132 56 132 82 Q114 88 96 82 Z" fill="#f59e0b" stroke="#92400e" strokeWidth="2.2" strokeLinejoin="round" />
+          <ellipse cx="114" cy="82" rx="18" ry="4" fill="#fde68a" stroke="#92400e" strokeWidth="1.8" />
+          <circle cx="114" cy="86" r="4.5" fill="#fff7cc" />
+        </g>
+        {/* Dust motes in the light */}
+        <g fill="#fde68a" opacity="0.85">
+          <circle className="cozy-mote mote-a" cx="84" cy="88" r="1.7" />
+          <circle className="cozy-mote mote-b" cx="66" cy="104" r="1.3" />
+          <circle className="cozy-mote mote-c" cx="94" cy="104" r="1.5" />
+        </g>
+      </svg>
+    )}
+    {seasonalMood === 'hot-cocoa' && (
       <svg className="cozy-hot-cocoa" viewBox="0 0 140 140">
-        <rect x="13" y="82" width="23" height="20" rx="5" fill="#f8fafc" stroke="#475569" strokeWidth="2" />
-        <path d="M36 87q9 0 7 9-2 7-8 5" fill="none" stroke="#475569" strokeWidth="2" />
-        <path d="M19 78q-3-6 1-11M28 78q-3-6 1-11" fill="none" stroke="#cbd5e1" strokeWidth="2" className="cozy-mug-steam" />
+        {/* Warm glow behind the mug */}
+        <circle className="cozy-cocoa-glow" cx="26" cy="94" r="24" fill="rgba(251,146,60,0.22)" />
+        {/* Saucer */}
+        <ellipse cx="26" cy="112" rx="19" ry="4.5" fill="#e2e8f0" stroke="#94a3b8" strokeWidth="1.6" />
+        {/* Mug of cocoa with marshmallows */}
+        <path d="M11 86h30l-3 22q-12 4-24 0Z" fill="#b91c1c" stroke="#7f1d1d" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M41 90q10 0 8 9-2 7-9 5" fill="none" stroke="#7f1d1d" strokeWidth="2.4" />
+        <ellipse cx="26" cy="86" rx="15" ry="4" fill="#6b3410" />
+        <circle cx="20" cy="84.5" r="3.4" fill="#fff7ed" />
+        <circle cx="29" cy="85.5" r="2.8" fill="#ffedd5" />
+        <circle cx="25" cy="82.8" r="2.2" fill="#ffffff" />
+        <path d="M18 98q8 4 16 0" fill="none" stroke="#fecaca" strokeWidth="2.4" strokeLinecap="round" />
+        {/* Steam curls */}
+        <path d="M19 76q-4-6 0-11M28 76q-4-6 0-11" fill="none" stroke="#e2e8f0" strokeWidth="2" strokeLinecap="round" className="cozy-mug-steam" />
       </svg>
     )}
 

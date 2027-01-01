@@ -1185,6 +1185,162 @@ body,
   animation: none !important;
 }
 
+/* Expression face overlays (ExpressionSvg): the overlay draws the
+   face, so hide the pet's own eyes in these states (mouths are
+   hidden in the pet SVGs) — exactly one face, no double eyes. */
+.pet-kind-sprout.state-half-awake .sprout-eyes,
+.pet-kind-sprout.state-proud .sprout-eyes,
+.pet-kind-sprout.state-cozy-smile .sprout-eyes,
+.pet-kind-sprout.state-squint .sprout-eyes,
+.pet-kind-sprout.state-shy .sprout-eyes,
+.pet-kind-sprout.state-sleepy-left .sprout-eyes,
+.pet-kind-sprout.state-sleepy-right .sprout-eyes,
+.pet-kind-kitty.state-half-awake .sprout-eyes,
+.pet-kind-kitty.state-proud .sprout-eyes,
+.pet-kind-kitty.state-cozy-smile .sprout-eyes,
+.pet-kind-kitty.state-squint .sprout-eyes,
+.pet-kind-kitty.state-shy .sprout-eyes,
+.pet-kind-kitty.state-sleepy-left .sprout-eyes,
+.pet-kind-kitty.state-sleepy-right .sprout-eyes,
+.pet-kind-robot.state-half-awake .sprout-eyes,
+.pet-kind-robot.state-proud .sprout-eyes,
+.pet-kind-robot.state-cozy-smile .sprout-eyes,
+.pet-kind-robot.state-squint .sprout-eyes,
+.pet-kind-robot.state-shy .sprout-eyes,
+.pet-kind-robot.state-sleepy-left .sprout-eyes,
+.pet-kind-robot.state-sleepy-right .sprout-eyes {
+  opacity: 0;
+}
+.expression-fx {
+  position: absolute;
+  inset: 0;
+  width: 140px;
+  height: 140px;
+  pointer-events: none;
+  z-index: 6;
+  /* The face lives in an overlay sibling of the body SVG, so it must
+     run the exact same sway/breathe animation as .sprout-character
+     (same keyframes, duration and origin) — otherwise the body moves
+     and the eyes/mouth stay stuck in place like a sticker. */
+  transform-origin: 70px 120px;
+}
+.expression-fx.expr-half-awake,
+.expression-fx.expr-sleepy-left,
+.expression-fx.expr-sleepy-right {
+  animation: sleepy-sway 4.8s ease-in-out infinite;
+}
+.expression-fx.expr-proud {
+  animation: proud-puff 2.2s ease-in-out infinite;
+}
+.expression-fx.expr-cozy-smile {
+  animation: cozy-breathe 3.4s ease-in-out infinite;
+}
+.expression-fx.expr-shy {
+  animation: shy-peek 2.8s ease-in-out infinite;
+}
+.expression-fx.expr-squint {
+  /* Squint body keeps the default breathe */
+  animation: breathe 3.4s ease-in-out infinite;
+}
+.expression-fx.expr-reduced-motion {
+  animation: none !important;
+}
+.expression-fx .expr-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: expr-sparkle-twinkle 2.2s ease-in-out infinite;
+}
+@keyframes expr-sparkle-twinkle {
+  0%, 100% { transform: scale(0.8) rotate(0deg); opacity: 0.7; }
+  50% { transform: scale(1.1) rotate(20deg); opacity: 1; }
+}
+/* The eyes move too, not just the body — small and quiet, but visible.
+   Each expression gets its own eye motion. */
+.expression-fx .expr-half-eye,
+.expression-fx .expr-closed-eye,
+.expression-fx .expr-squint-eye,
+.expression-fx .expr-shy-eyes,
+.expression-fx .expr-blush {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* Half-awake: eyelids slowly droop shut, then lift again */
+.expression-fx.expr-half-awake .expr-half-eye {
+  animation: expr-lid-droop 3s ease-in-out infinite;
+}
+@keyframes expr-lid-droop {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  45%, 60% { transform: translateY(1px) scaleY(0.35); }
+}
+/* Sleepy left/right: the half-open eye does a long slow blink */
+.expression-fx.expr-sleepy-left .expr-half-eye,
+.expression-fx.expr-sleepy-right .expr-half-eye {
+  animation: expr-slow-blink 3.4s ease-in-out infinite;
+}
+@keyframes expr-slow-blink {
+  0%, 55%, 100% { transform: scaleY(1); }
+  70%, 82% { transform: scaleY(0.15); }
+}
+/* The fully closed eye bobs a touch while the other blinks */
+.expression-fx.expr-sleepy-left .expr-closed-eye,
+.expression-fx.expr-sleepy-right .expr-closed-eye {
+  animation: expr-closed-bob 3.4s ease-in-out infinite;
+}
+@keyframes expr-closed-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(1px); }
+}
+/* Proud: closed happy eyes sway side to side with the smug smile */
+.expression-fx.expr-proud .expr-closed-eye {
+  animation: expr-proud-sway 2.2s ease-in-out infinite;
+}
+@keyframes expr-proud-sway {
+  0%, 100% { transform: translate(-1px, 0) rotate(-3deg); }
+  50% { transform: translate(1px, -0.6px) rotate(3deg); }
+}
+/* Cozy smile: closed arcs gently blink (flatten and lift), blush pulses */
+.expression-fx.expr-cozy-smile .expr-closed-eye {
+  animation: expr-cozy-blink 2.8s ease-in-out infinite;
+}
+@keyframes expr-cozy-blink {
+  0%, 72%, 100% { transform: translateY(0) scaleY(1); }
+  82% { transform: translateY(0.8px) scaleY(0.3); }
+}
+.expression-fx.expr-cozy-smile .expr-blush,
+.expression-fx.expr-shy .expr-blush {
+  animation: expr-blush-pulse 2.8s ease-in-out infinite;
+}
+@keyframes expr-blush-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(1.12); opacity: 1; }
+}
+/* Squint: >< arcs slowly squeeze tighter, then relax */
+.expression-fx.expr-squint .expr-squint-left {
+  animation: expr-squint-left 2.6s ease-in-out infinite;
+}
+.expression-fx.expr-squint .expr-squint-right {
+  animation: expr-squint-right 2.6s ease-in-out infinite;
+}
+@keyframes expr-squint-left {
+  0%, 100% { transform: translateX(0) scale(1, 1); }
+  50% { transform: translateX(0.8px) scale(0.82, 1.1); }
+}
+@keyframes expr-squint-right {
+  0%, 100% { transform: translateX(0) scale(1, 1); }
+  50% { transform: translateX(-0.8px) scale(0.82, 1.1); }
+}
+/* Shy: shut-eye arcs squeeze a touch tighter, then ease off */
+.expression-fx.expr-shy .expr-shy-eyes {
+  animation: expr-shy-squeeze 2.8s ease-in-out infinite;
+}
+@keyframes expr-shy-squeeze {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(0.8px) scaleY(0.72); }
+}
+.expression-fx.expr-reduced-motion * {
+  animation: none !important;
+}
+
 @keyframes proud-puff {
   50% { transform: translateY(-3px) scale(1.04); }
 }
@@ -1596,6 +1752,55 @@ body,
 
 .cozy-snowflake-fx {
   animation: cozy-snow-svg 5s linear infinite;
+}
+
+/* Seasonal mood details: each flake/drop/mote drifts on its own delay,
+   quietly — the pet stays the focus. */
+.cozy-flake {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cozy-flake-drift 4.6s ease-in-out infinite;
+}
+.flake-b { animation-delay: -1.4s; }
+.flake-c { animation-delay: -2.6s; }
+.flake-d { animation-delay: -3.4s; }
+@keyframes cozy-flake-drift {
+  0%, 100% { transform: translate(0, -3px) rotate(-8deg); opacity: 0.55; }
+  50% { transform: translate(3px, 7px) rotate(10deg); opacity: 1; }
+}
+.cozy-flake-sticker {
+  filter: drop-shadow(0 1px 2px rgba(56, 132, 199, 0.55));
+}
+
+.cozy-raindrop {
+  animation: cozy-drop-slide 3.2s ease-in infinite;
+}
+.drop-b { animation-delay: -0.9s; }
+.drop-c { animation-delay: -1.7s; }
+.drop-d { animation-delay: -0.4s; }
+.drop-e { animation-delay: -2.3s; }
+.drop-f { animation-delay: -1.2s; }
+@keyframes cozy-drop-slide {
+  0% { transform: translateY(-4px); opacity: 0; }
+  25% { opacity: 0.95; }
+  100% { transform: translateY(22px); opacity: 0; }
+}
+
+.cozy-lamp-cone,
+.cozy-lamp-halo,
+.cozy-cocoa-glow {
+  animation: cozy-lamp-pulse 4.5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cozy-mote {
+  animation: cozy-mote-float 5s ease-in-out infinite;
+}
+.mote-b { animation-delay: -1.8s; }
+.mote-c { animation-delay: -3.1s; }
+@keyframes cozy-mote-float {
+  0%, 100% { transform: translate(0, 3px); opacity: 0.3; }
+  50% { transform: translate(-4px, -5px); opacity: 0.95; }
 }
 
 .cozy-leaf {
