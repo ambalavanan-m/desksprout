@@ -47,6 +47,8 @@ import {
   RuleTrigger,
   SETTINGS_DENSITIES,
   SettingsDensity,
+  TRAY_DOUBLE_CLICK_ACTIONS,
+  TrayDoubleClickAction,
   SUPPORTED_LOCALES,
   STICKER_PACKS,
   StickerPack,
@@ -462,6 +464,17 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   }
   if (typeof patch.settingsDensity === 'string' && SETTINGS_DENSITIES.includes(patch.settingsDensity as SettingsDensity)) {
     clean.settingsDensity = patch.settingsDensity as SettingsDensity;
+  }
+  if (
+    typeof patch.trayDoubleClickAction === 'string' &&
+    TRAY_DOUBLE_CLICK_ACTIONS.includes(patch.trayDoubleClickAction as TrayDoubleClickAction)
+  ) {
+    clean.trayDoubleClickAction = patch.trayDoubleClickAction as TrayDoubleClickAction;
+  }
+  if (patch.dndUntil === null) {
+    clean.dndUntil = null;
+  } else if (typeof patch.dndUntil === 'number' && Number.isFinite(patch.dndUntil) && patch.dndUntil > 0) {
+    clean.dndUntil = Math.round(patch.dndUntil);
   }
   if (typeof patch.islandPosition === 'string' && ISLAND_POS_SET.has(patch.islandPosition)) {
     clean.islandPosition = patch.islandPosition as IslandPosition;
