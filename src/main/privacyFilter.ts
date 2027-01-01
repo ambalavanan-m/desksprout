@@ -1,12 +1,47 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ACTIVITY_CATEGORIES, ActivityCategory, CategoryOverrides, PrivacySkipReason } from '../shared/types';
+import {
+  ACTIVITY_CATEGORIES,
+  ActivityCategory,
+  CategoryOverrides,
+  DEFAULT_ENABLED_EXCLUSION_GROUPS,
+  EXCLUSION_GROUP_IDS,
+  ExclusionGroupId,
+  ExclusionPresetGroup,
+  PrivacySkipReason,
+} from '../shared/types';
 import { sanitizeCategoryOverrides } from '../shared/validation';
 
 export interface ExclusionsData {
-  passwordManagers: string[];
-  finance: string[];
+  passwordManagers?: string[];
+  cryptoWallets?: string[];
+  finance?: string[];
+  privateBrowsers?: string[];
+  remoteVpn?: string[];
 }
+
+const EXCLUSION_GROUP_META: Record<ExclusionGroupId, { label: string; description: string }> = {
+  passwordManagers: {
+    label: 'Password Managers',
+    description: 'Vaults and authenticator apps (1Password, Bitwarden, KeePass, Authy, etc.).',
+  },
+  cryptoWallets: {
+    label: 'Crypto Wallets',
+    description: 'Desktop crypto wallet apps (Electrum, Exodus, Ledger Live, Trezor Suite, etc.).',
+  },
+  finance: {
+    label: 'Banking & Finance',
+    description: 'Personal finance and banking desktop apps (Quicken, GnuCash, Ledger, etc.).',
+  },
+  privateBrowsers: {
+    label: 'Private Browsers',
+    description: 'Privacy-focused browsers (Tor, Brave, LibreWolf, Mullvad Browser, etc.).',
+  },
+  remoteVpn: {
+    label: 'Remote Desktop & VPN',
+    description: 'Remote access tools and VPN clients (AnyDesk, TeamViewer, WireGuard, etc.).',
+  },
+};
 
 export interface CategoriesData {
   categories: Record<string, string[]>;
@@ -69,26 +104,68 @@ export function normalizeProcessName(raw: string | null | undefined): string {
   return base.trim().toLowerCase().replace(/\.exe\.*$/i, '');
 }
 
-export function getDefaultExcludedApps(data?: ExclusionsData): string[] {
+export function getExclusionPresets(data?: ExclusionsData): ExclusionPresetGroup[] {
   const source =
     data ??
     loadDataJson<ExclusionsData>('exclusions.json', {
       passwordManagers: [],
+      cryptoWallets: [],
       finance: [],
+      privateBrowsers: [],
+      remoteVpn: [],
     });
-  if (!data && cachedDefaultExclusions) {
+
+  return EXCLUSION_GROUP_IDS.map((id) => {
+    const rawList = Array.isArray(source[id]) ? source[id]! : [];
+    const seen = new Set<string>();
+    const apps: string[] = [];
+    for (const name of rawList) {
+      const normalized = normalizeProcessName(name);
+      if (!normalized || seen.has(normalized)) continue;
+      seen.add(normalized);
+      apps.push(normalized);
+    }
+    apps.sort();
+    return {
+      id,
+      label: EXCLUSION_GROUP_META[id].label,
+      description: EXCLUSION_GROUP_META[id].description,
+      apps,
+    };
+  });
+}
+
+export function getDefaultExcludedApps(
+  data?: ExclusionsData,
+  enabledGroups: ExclusionGroupId[] = DEFAULT_ENABLED_EXCLUSION_GROUPS
+): string[] {
+  const isDefaultCall = !data && enabledGroups === DEFAULT_ENABLED_EXCLUSION_GROUPS;
+  if (isDefaultCall && cachedDefaultExclusions) {
     return [...cachedDefaultExclusions];
   }
-  const combined = [...(source.passwordManagers ?? []), ...(source.finance ?? [])];
+  const source =
+    data ??
+    loadDataJson<ExclusionsData>('exclusions.json', {
+      passwordManagers: [],
+      cryptoWallets: [],
+      finance: [],
+      privateBrowsers: [],
+      remoteVpn: [],
+    });
+
   const seen = new Set<string>();
   const result: string[] = [];
-  for (const name of combined) {
-    const normalized = normalizeProcessName(name);
-    if (!normalized || seen.has(normalized)) continue;
-    seen.add(normalized);
-    result.push(normalized);
+  for (const groupId of enabledGroups) {
+    const entries = source[groupId];
+    if (!Array.isArray(entries)) continue;
+    for (const name of entries) {
+      const normalized = normalizeProcessName(name);
+      if (!normalized || seen.has(normalized)) continue;
+      seen.add(normalized);
+      result.push(normalized);
+    }
   }
-  if (!data) {
+  if (isDefaultCall) {
     cachedDefaultExclusions = result;
   }
   return [...result];

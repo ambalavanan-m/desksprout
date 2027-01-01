@@ -2679,3 +2679,237 @@ html[data-theme='daylight-light'] .heatmap-legend-box.level-3 {
 html[data-theme='daylight-light'] .heatmap-legend-box.level-4 {
   background: #166534;
 }
+
+/* Privacy status pill */
+.privacy-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.privacy-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.privacy-status-pill.is-active {
+  color: var(--accent-strong);
+  border-color: var(--accent);
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.privacy-status-pill.is-paused {
+  color: var(--warning);
+  border-color: rgba(245, 193, 93, 0.45);
+  background: rgba(245, 193, 93, 0.12);
+}
+
+.privacy-status-pill.is-excluded {
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+/* Exclusion presets */
+.preset-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.preset-group-card {
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-alt);
+  padding: 9px 11px;
+}
+
+.preset-group-card.is-enabled {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.preset-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.preset-expand-btn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  flex: 1;
+}
+
+.preset-expand-btn strong {
+  font-size: 12.5px;
+  display: block;
+}
+
+.preset-caret {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.preset-group-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.preset-count {
+  font-size: 11px;
+  min-width: 18px;
+  text-align: right;
+}
+
+.preset-group-chips {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* Privacy Self-Audit */
+.audit-summary-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.audit-stat {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.audit-stat strong {
+  font-size: 16px;
+  color: var(--text);
+}
+
+.audit-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.audit-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  font-size: 12px;
+}
+
+.audit-file-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.audit-path {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+/* Shared modal (Pick Running App & What's New) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 40;
+}
+
+.modal-card {
+  width: min(520px, 100%);
+  max-height: 82vh;
+  overflow-y: auto;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  color: var(--text);
+  padding: 18px 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38);
+}
+
+.running-app-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.running-app-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+}
+
+.changelog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.changelog-entry {
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-alt);
+  padding: 10px 12px;
+}
+
+.changelog-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.changelog-entry ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+}

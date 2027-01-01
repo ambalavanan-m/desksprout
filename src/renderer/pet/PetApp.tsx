@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DEFAULT_AVATAR_CONFIG, PetState, TodoPriority, TodoRecurrence, TodoSnooze } from '../../shared/types';
+import { DEFAULT_AVATAR_CONFIG, PetId, PetState, TodoPriority, TodoRecurrence, TodoSnooze } from '../../shared/types';
 import { SpeechBubble } from './SpeechBubble';
 import { TodoBubble } from './TodoBubble';
 import { PetCharacter } from './pets/PetCharacter';
@@ -82,6 +82,8 @@ export const PetApp: React.FC = () => {
   const [dragging, setDragging] = useState(false);
   const [todoExpanded, setTodoExpanded] = useState(false);
   const [todoFocusTrigger, setTodoFocusTrigger] = useState(0);
+  const [welcomeStep, setWelcomeStep] = useState<1 | 2 | 3>(1);
+  const [welcomeConsent, setWelcomeConsent] = useState<boolean>(false);
   const dragOrigin = useRef<{ screenX: number; screenY: number; moved: boolean } | null>(null);
   const audioEngineRef = useRef<ProceduralAudioEngine | null>(null);
   const petStateRef = useRef<PetState>(INITIAL_STATE);
@@ -370,7 +372,7 @@ export const PetApp: React.FC = () => {
 
       {showConsentPrompt && (
         <div
-          className="consent-card"
+          className="consent-card welcome-card"
           role="dialog"
           aria-modal="false"
           aria-labelledby="consent-card-title"
@@ -381,37 +383,121 @@ export const PetApp: React.FC = () => {
             if (e.key === 'Escape') {
               e.preventDefault();
               void handleConsent(false);
-            } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+            } else if (welcomeStep === 2 && (e.key === 'ArrowRight' || e.key === 'ArrowDown')) {
               e.preventDefault();
               consentDeclineRef.current?.focus();
-            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+            } else if (welcomeStep === 2 && (e.key === 'ArrowLeft' || e.key === 'ArrowUp')) {
               e.preventDefault();
               consentAcceptRef.current?.focus();
             }
           }}
         >
-          <p id="consent-card-title" className="consent-title">{t('ui.consentTitle')}</p>
-          <p id="consent-card-desc" className="consent-text">
-            {t('ui.consentBody')}
-          </p>
-          <div className="consent-actions">
-            <button
-              ref={consentAcceptRef}
-              type="button"
-              className="btn-accept"
-              onClick={() => handleConsent(true)}
-            >
-              {t('ui.enable')}
-            </button>
-            <button
-              ref={consentDeclineRef}
-              type="button"
-              className="btn-decline"
-              onClick={() => handleConsent(false)}
-            >
-              {t('ui.keepOff')}
-            </button>
+          <div className="welcome-steps" aria-label="Setup steps">
+            {[1, 2, 3].map((step) => (
+              <span
+                key={step}
+                className={`welcome-step-dot ${welcomeStep === step ? 'active' : welcomeStep > step ? 'done' : ''}`}
+              />
+            ))}
           </div>
+
+          {welcomeStep === 1 && (
+            <>
+              <p id="consent-card-title" className="consent-title">Welcome! Pick your pet</p>
+              <p id="consent-card-desc" className="consent-text">
+                Switch or customize anytime in Settings.
+              </p>
+              <div className="welcome-pet-grid">
+                {(['sprout', 'kitty', 'bunny', 'robot', 'fox', 'panda'] as PetId[]).map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`welcome-pet-btn ${petState.selectedPet === id ? 'active' : ''}`}
+                    onClick={() => void window.deskSprout.settings.update({ selectedPet: id })}
+                  >
+                    {id.charAt(0).toUpperCase() + id.slice(1)}
+                  </button>
+                ))}
+              </div>
+              <div className="consent-actions">
+                <button
+                  type="button"
+                  className="btn-accept"
+                  onClick={() => setWelcomeStep(2)}
+                >
+                  Next
+                </button>
+              </div>
+            </>
+          )}
+
+          {welcomeStep === 2 && (
+            <>
+              <p id="consent-card-title" className="consent-title">{t('ui.consentTitle')}</p>
+              <p id="consent-card-desc" className="consent-text">
+                {t('ui.consentBody')}
+              </p>
+              <div className="consent-actions">
+                <button
+                  ref={consentAcceptRef}
+                  type="button"
+                  className="btn-accept"
+                  onClick={() => {
+                    setWelcomeConsent(true);
+                    setWelcomeStep(3);
+                  }}
+                >
+                  {t('ui.enable')}
+                </button>
+                <button
+                  ref={consentDeclineRef}
+                  type="button"
+                  className="btn-decline"
+                  onClick={() => {
+                    setWelcomeConsent(false);
+                    setWelcomeStep(3);
+                  }}
+                >
+                  {t('ui.keepOff')}
+                </button>
+              </div>
+            </>
+          )}
+
+          {welcomeStep === 3 && (
+            <>
+              <p id="consent-card-title" className="consent-title">Quick tips &amp; Island</p>
+              <p id="consent-card-desc" className="consent-text">
+                Use the Floating Island for Focus timers, local search, and media controls.
+              </p>
+              <div className="welcome-shortcuts">
+                <div className="welcome-shortcut-row">
+                  <kbd>Alt+Space</kbd>
+                  <span>Floating Island</span>
+                </div>
+                <div className="welcome-shortcut-row">
+                  <kbd>Alt+P</kbd>
+                  <span>Show / Hide Pet</span>
+                </div>
+              </div>
+              <div className="consent-actions">
+                <button
+                  type="button"
+                  className="btn-accept"
+                  onClick={() => void handleConsent(welcomeConsent)}
+                >
+                  Finish
+                </button>
+                <button
+                  type="button"
+                  className="btn-decline"
+                  onClick={() => setWelcomeStep(2)}
+                >
+                  Back
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 

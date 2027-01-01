@@ -10,6 +10,7 @@ import {
   AppSettings,
   BreakReminderKind,
   CategoryOverrides,
+  ChangelogEntry,
   ChimeEvent,
   COMMUNITY_LINKS,
   Contributor,
@@ -26,6 +27,9 @@ import {
   PetId,
   PetState,
   PomodoroState,
+  PrivacyAuditFile,
+  PrivacyLiveState,
+  PrivacySelfAudit,
   ReactionRule,
   ResourceDiagnostics,
   ThemeId,
@@ -42,13 +46,14 @@ import { registerIpcHandlers } from './ipc';
 import { EMPTY_MEDIA_STATE, MediaTracker } from './mediaTracker';
 import {
   getDefaultExcludedApps,
+  getExclusionPresets,
   isExplicitlyCategorized,
   loadUserCategoryOverrides,
   saveUserCategoryOverrides,
 } from './privacyFilter';
 import { RuleEngine } from './ruleEngine';
 import { SettingsStore } from './store';
-import { ActivityTracker, DEFAULT_POLL_INTERVAL_MS } from './tracker';
+import { ActivityTracker, DEFAULT_POLL_INTERVAL_MS, listRunningProcessNames } from './tracker';
 import { getForegroundWindowFullscreen, stopPowerShellWorker } from './powerShellWorker';
 import { AppTray, PET_MENU_LABELS, TrayState, isDndActive } from './tray';
 import { AppUpdater } from './updater';
@@ -193,6 +198,91 @@ function normalizeCustomPetDataUrl(value: unknown): string | null {
   return result.ok
     ? `data:image/svg+xml;base64,${Buffer.from(result.svg, 'utf8').toString('base64')}`
     : null;
+}
+
+let privacyLiveState: PrivacyLiveState = 'off';
+
+function computeBasePrivacyState(settings: AppSettings): PrivacyLiveState {
+  if (!settings.trackingConsent) return 'off';
+  if (settings.trackingPaused) return 'paused';
+  return 'active';
+}
+
+function setPrivacyLiveState(next: PrivacyLiveState): void {
+  if (privacyLiveState === next) return;
+  privacyLiveState = next;
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.webContents.send('privacy:statusChanged', next);
+  }
+}
+
+function loadChangelog(): ChangelogEntry[] {
+  const candidates = [
+    path.join(process.resourcesPath ?? '', 'data', 'changelog.json'),
+    path.resolve(__dirname, '../../data/changelog.json'),
+    path.resolve(process.cwd(), 'data/changelog.json'),
+  ];
+  for (const filePath of candidates) {
+    try {
+      if (!filePath || !fs.existsSync(filePath)) continue;
+      const parsed: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+      if (!Array.isArray(parsed)) continue;
+      return parsed.filter(
+        (item): item is ChangelogEntry =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof (item as { version?: unknown }).version === 'string' &&
+          typeof (item as { date?: unknown }).date === 'string' &&
+          Array.isArray((item as { highlights?: unknown }).highlights)
+      );
+    } catch {
+      // Try next candidate.
+    }
+  }
+  return [];
+}
+
+function getDirectorySizeBytes(dirPath: string): number {
+  let total = 0;
+  try {
+    if (!fs.existsSync(dirPath)) return 0;
+    for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+      const full = path.join(dirPath, entry.name);
+      if (entry.isFile()) {
+        total += fs.statSync(full).size;
+      }
+    }
+  } catch {
+    return 0;
+  }
+  return total;
+}
+
+function buildPrivacySelfAudit(): PrivacySelfAudit {
+  const userDataPath = app.getPath('userData');
+  const candidates = [
+    { name: 'settings.json', filePath: path.join(userDataPath, 'settings.json'), isDir: false },
+    { name: 'desksprout.db', filePath: path.join(userDataPath, 'desksprout.db'), isDir: false },
+    { name: 'categories.json', filePath: path.join(userDataPath, 'categories.json'), isDir: false },
+    { name: 'custom-rules.json', filePath: path.join(userDataPath, 'custom-rules.json'), isDir: false },
+    { name: 'backups/', filePath: path.join(userDataPath, 'backups'), isDir: true },
+  ];
+  const files: PrivacyAuditFile[] = candidates.map((item) => {
+    const exists = fs.existsSync(item.filePath);
+    const sizeBytes = exists
+      ? item.isDir
+        ? getDirectorySizeBytes(item.filePath)
+        : fs.statSync(item.filePath).size
+      : 0;
+    return { name: item.name, path: item.filePath, exists, sizeBytes };
+  });
+  return {
+    userDataPath,
+    files,
+    totalBytes: files.reduce((sum, f) => sum + f.sizeBytes, 0),
+    outboundActivityEndpoints: 0,
+    updateCheckNote: 'Optional version-only GitHub Releases check (toggleable in General).',
+  };
 }
 
 function loadContributors(): Contributor[] {
@@ -1270,6 +1360,7 @@ function checkDueTodos(): void {
 }
 
 function handleObservation(observation: ActivityObservation): void {
+  setPrivacyLiveState(computeBasePrivacyState(store.get()));
   const s = store.get();
   if (!s.trackingConsent || s.trackingPaused) return;
 
@@ -1370,6 +1461,7 @@ function handleObservation(observation: ActivityObservation): void {
 }
 
 function handleExcludedApp(): void {
+  setPrivacyLiveState(store.get().trackingConsent && !store.get().trackingPaused ? 'excluded' : computeBasePrivacyState(store.get()));
   clearBriefExpressionTimer();
   lastObservationAt = null;
   ruleEngine?.resetSession();
@@ -1415,6 +1507,7 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
     };
   }
   const updated = store.update(settingsPatch);
+  setPrivacyLiveState(computeBasePrivacyState(updated));
   syncPollingSettings(updated);
   if (patch.petGhostMode !== undefined && patch.petGhostMode !== prev.petGhostMode) {
     petDragging = false;
@@ -2138,7 +2231,13 @@ async function initApp(): Promise<void> {
     getQuickClassify: (limit: number) => activityDb?.getUncategorizedCounts(limit) ?? [],
     dismissUncategorized: (processName: string) =>
       activityDb?.removeUncategorizedProcess(processName) ?? false,
-    getDefaultExclusions: () => getDefaultExcludedApps(),
+    getDefaultExclusions: () => getDefaultExcludedApps(undefined, store.get().enabledExclusionGroups),
+    getExclusionPresets: () => getExclusionPresets(),
+    getPrivacyStatus: () => privacyLiveState,
+    listRunningApps: () => listRunningProcessNames(),
+    getPrivacySelfAudit: () => buildPrivacySelfAudit(),
+    getChangelogEntries: () => loadChangelog(),
+    getAppVersion: () => app.getVersion(),
     getResourceDiagnostics: (): ResourceDiagnostics => ({
       activePollingIntervalMs:
         tracker?.getActivePollIntervalMs() ??

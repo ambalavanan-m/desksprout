@@ -28,6 +28,8 @@ import {
   DATA_RETENTION_OPTIONS,
   DataRetentionDays,
   DEFAULT_WELLNESS_PRESETS,
+  EXCLUSION_GROUP_IDS,
+  ExclusionGroupId,
   WELLNESS_PRESET_KEYS,
   WellnessPresets,
   DEFAULT_AVATAR_CONFIG,
@@ -675,6 +677,22 @@ export function sanitizeSettingsPatch(patch: unknown): Partial<AppSettings> {
   ) {
     clean.dataRetentionDays = patch.dataRetentionDays as DataRetentionDays;
   }
+  if (Array.isArray(patch.enabledExclusionGroups)) {
+    const validGroups = new Set<string>(EXCLUSION_GROUP_IDS);
+    const seen = new Set<ExclusionGroupId>();
+    for (const item of patch.enabledExclusionGroups) {
+      if (typeof item === 'string' && validGroups.has(item)) {
+        seen.add(item as ExclusionGroupId);
+      }
+    }
+    clean.enabledExclusionGroups = [...seen];
+  }
+  if (typeof patch.lastSeenVersion === 'string') {
+    const trimmed = patch.lastSeenVersion.trim();
+    if (trimmed.length <= 32) {
+      clean.lastSeenVersion = trimmed;
+    }
+  }
 
   return clean;
 }
@@ -687,6 +705,9 @@ export function mergeWithDefaults(raw: unknown): AppSettings {
     petPosition: patch.petPosition ?? { ...DEFAULT_SETTINGS.petPosition },
     idleRoamingBounds: patch.idleRoamingBounds ?? { ...DEFAULT_SETTINGS.idleRoamingBounds },
     excludedApps: patch.excludedApps ?? [...DEFAULT_SETTINGS.excludedApps],
+    enabledExclusionGroups: patch.enabledExclusionGroups
+      ? [...patch.enabledExclusionGroups]
+      : [...DEFAULT_SETTINGS.enabledExclusionGroups],
     reactionCategories: patch.reactionCategories
       ? { ...patch.reactionCategories }
       : { ...DEFAULT_REACTION_CATEGORY_FILTERS },

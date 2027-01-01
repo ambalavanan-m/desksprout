@@ -8,6 +8,7 @@ export interface AboutTabProps {
   contributors: Contributor[];
   resourceDiagnostics: ResourceDiagnostics | null;
   resourceDiagnosticsError: boolean;
+  onOpenChangelog: () => void;
   locale: string;
   t: (key: string, params?: Record<string, string | number>) => string;
 }
@@ -17,11 +18,17 @@ export const AboutTab: React.FC<AboutTabProps> = ({
   contributors,
   resourceDiagnostics,
   resourceDiagnosticsError,
+  onOpenChangelog,
   locale,
   t,
 }) => (
   <SettingsCard id="settings-about" hidden={!active}>
-    <h2>{t('ui.aboutContributors')}</h2>
+    <div className="card-head-row">
+      <h2>{t('ui.aboutContributors')}</h2>
+      <button type="button" className="pill-btn small" onClick={onOpenChangelog}>
+        What&apos;s New
+      </button>
+    </div>
     <div className="resource-diagnostics">
       <h3>{t('ui.resourceDiagnostics')}</h3>
       {resourceDiagnosticsError ? (

@@ -97,6 +97,88 @@ body,
 }
 
 .consent-actions button:focus-visible,
+.welcome-pet-btn:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.welcome-card {
+  width: 224px;
+}
+
+.welcome-steps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.welcome-step-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: width 140ms ease, background 140ms ease;
+}
+
+.welcome-step-dot.active {
+  width: 18px;
+  background: var(--accent-strong);
+}
+
+.welcome-step-dot.done {
+  background: var(--accent);
+}
+
+.welcome-pet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 8px 0 10px;
+}
+
+.welcome-pet-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 5px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.welcome-pet-btn.active {
+  border-color: var(--accent-strong);
+  background: rgba(16, 185, 129, 0.18);
+  color: var(--accent-strong);
+}
+
+.welcome-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 8px 0 10px;
+}
+
+.welcome-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.welcome-shortcut-row kbd {
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+}
 .speech-bubble button:focus-visible {
   outline: 2px solid var(--accent-strong);
   outline-offset: 2px;
