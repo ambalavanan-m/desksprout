@@ -1494,6 +1494,13 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   if (patch.theme !== undefined || patch.customAccentColor !== undefined || patch.glassyUi !== undefined) {
     broadcastTheme();
   }
+  if (
+    patch.dataRetentionDays !== undefined &&
+    patch.dataRetentionDays > 0 &&
+    patch.dataRetentionDays !== prev.dataRetentionDays
+  ) {
+    activityDb?.pruneOldData(patch.dataRetentionDays);
+  }
   if (patch.launchAtStartup !== undefined && patch.launchAtStartup !== prev.launchAtStartup) {
     applyStartupSetting();
   }
@@ -1650,6 +1657,10 @@ async function initApp(): Promise<void> {
   const databasePath = path.join(app.getPath('userData'), 'desksprout.db');
   activityDb = new ActivityDatabase({ dbPath: databasePath });
   await activityDb.init();
+  const startupRetentionDays = store.get().dataRetentionDays;
+  if (startupRetentionDays > 0) {
+    activityDb.pruneOldData(startupRetentionDays);
+  }
   pomodoroState = {
     ...pomodoroState,
     completedSessionsToday: activityDb.getTodayPomodoroSessions(),
@@ -2106,6 +2117,16 @@ async function initApp(): Promise<void> {
     openSettings,
     togglePause,
     getRecentSummary: (days: number) => activityDb?.getRecentSummaries(days) ?? [],
+    getActivityInsights: () =>
+      activityDb?.getActivityInsights() ?? {
+        heatmap30: [],
+        heatmap90: [],
+        weeklyComparison: {
+          thisWeek: { focusSeconds: 0, completedSessions: 0, breaksTaken: 0 },
+          lastWeek: { focusSeconds: 0, completedSessions: 0, breaksTaken: 0 },
+        },
+        streaks: { currentStreak: 0, longestStreak: 0, totalActiveDays: 0 },
+      },
     getCategoryOverrides: () => ({ ...categoryOverrides }),
     saveCategoryOverrides: (overrides: unknown) => {
       categoryOverrides = saveUserCategoryOverrides(getUserCategoriesPath(), overrides);

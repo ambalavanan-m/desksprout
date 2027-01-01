@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron';
 import {
+  ActivityInsights,
   AnimationState,
   AppSettings,
   CategoryOverrides,
@@ -111,6 +112,7 @@ export interface IpcHandlersDeps {
   openSettings: () => void;
   togglePause: () => boolean;
   getRecentSummary: (days: number) => DailySummaryEntry[];
+  getActivityInsights: () => ActivityInsights;
   getCategoryOverrides: () => CategoryOverrides;
   saveCategoryOverrides: (overrides: unknown) => CategoryOverrides;
   getQuickClassify: (limit: number) => UncategorizedCountEntry[];
@@ -412,6 +414,8 @@ export function registerIpcHandlers(deps: IpcHandlersDeps): void {
     const parsed = typeof days === 'number' && Number.isFinite(days) ? days : 7;
     return deps.getRecentSummary(parsed);
   });
+
+  ipcMain.handle('summary:getInsights', () => deps.getActivityInsights());
 
   ipcMain.handle('categories:getOverrides', () => deps.getCategoryOverrides());
 

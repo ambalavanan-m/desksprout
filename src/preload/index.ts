@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
+  ActivityInsights,
   AppSettings,
   CategoryOverrides,
   ChimeEvent,
@@ -295,6 +296,9 @@ const api: DeskSproutAPI = {
   summary: {
     getRecent: (days?: number) => {
       return ipcRenderer.invoke('summary:getRecent', days) as Promise<DailySummaryEntry[]>;
+    },
+    getInsights: () => {
+      return ipcRenderer.invoke('summary:getInsights') as Promise<ActivityInsights>;
     },
   },
   categories: {
