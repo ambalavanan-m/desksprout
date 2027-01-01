@@ -48,7 +48,7 @@ import { RuleEngine } from './ruleEngine';
 import { SettingsStore } from './store';
 import { ActivityTracker, DEFAULT_POLL_INTERVAL_MS } from './tracker';
 import { getForegroundWindowFullscreen, stopPowerShellWorker } from './powerShellWorker';
-import { AppTray } from './tray';
+import { AppTray, PET_MENU_LABELS, TrayState, isDndActive } from './tray';
 import { AppUpdater } from './updater';
 import { createIslandWindow, setIslandExpandedBounds } from './windows/islandWindow';
 import {
@@ -122,6 +122,7 @@ let lastObservationAt: number | null = null;
 let briefExpressionTimer: NodeJS.Timeout | null = null;
 let bubbleTimer: NodeJS.Timeout | null = null;
 let dbFlushTimer: NodeJS.Timeout | null = null;
+let dndExpiryTimer: NodeJS.Timeout | null = null;
 
 function getUserCategoriesPath(): string {
   return path.join(app.getPath('userData'), 'categories.json');
@@ -295,21 +296,6 @@ function triggerPetWave(): void {
   broadcastPetState();
 }
 
-const PET_MENU_LABELS: Record<Exclude<PetId, 'custom'>, string> = {
-  sprout: 'Sprout',
-  kitty: 'Kitty',
-  bunny: 'Bunny',
-  robot: 'Robot',
-  male: 'Male Avatar',
-  female: 'Female Avatar',
-  fox: 'Fox',
-  frog: 'Frog',
-  panda: 'Panda',
-  ghost: 'Ghost',
-  owlet: 'Owlet',
-  cactus: 'Cactus',
-};
-
 function showPetContextMenu(): void {
   if (!store.get().petContextMenuEnabled || !petWindow || petWindow.isDestroyed()) return;
   const s = store.get();
@@ -373,16 +359,128 @@ function broadcastHotkeyStatus(): void {
   }
 }
 
+function isDndNow(): boolean {
+  return Boolean(store && isDndActive(store.get().dndUntil));
+}
+
+function buildTrayState(): TrayState {
+  const s = store.get();
+  return {
+    paused: s.trackingPaused,
+    visible: petVisible,
+    ghostMode: s.petGhostMode,
+    locale: s.locale,
+    pomodoroRunning: pomodoroState.running,
+    focusActive: pomodoroState.running && pomodoroState.mode === 'focus',
+    muted: s.muted,
+    selectedPet: s.selectedPet,
+    hasCustomPet: Boolean(customPetDataUrl),
+    theme: s.theme,
+    dndUntil: isDndActive(s.dndUntil) ? s.dndUntil : null,
+    doubleClickAction: s.trayDoubleClickAction,
+  };
+}
+
+function syncTrayMenu(): void {
+  if (!appTray || !store) return;
+  appTray.updateMenu(buildTrayState());
+}
+
+function clearDndExpiryTimer(): void {
+  if (dndExpiryTimer) {
+    clearTimeout(dndExpiryTimer);
+    dndExpiryTimer = null;
+  }
+}
+
+function scheduleDndExpiry(): void {
+  clearDndExpiryTimer();
+  const dndUntil = store.get().dndUntil;
+  if (dndUntil === null) return;
+  const remaining = dndUntil - Date.now();
+  if (remaining <= 0) {
+    store.update({ dndUntil: null });
+    syncTrayMenu();
+    return;
+  }
+  const delay = Math.min(remaining, 2_147_483_647);
+  dndExpiryTimer = setTimeout(() => {
+    dndExpiryTimer = null;
+    if (isDndActive(store.get().dndUntil)) {
+      scheduleDndExpiry();
+    } else {
+      store.update({ dndUntil: null });
+      broadcastSettings();
+      broadcastPetState();
+    }
+  }, delay);
+}
+
+function setDnd(dndUntil: number | null): void {
+  updateSettings({ dndUntil });
+}
+
+function openIsland(): void {
+  if (!store.get().islandEnabled) {
+    updateSettings({ islandEnabled: true });
+  }
+  if (islandWindow && !islandWindow.isDestroyed()) {
+    islandWindow.show();
+    islandWindow.focus();
+  }
+}
+
+function startFocus25m(): void {
+  if (pomodoroTimer) {
+    clearInterval(pomodoroTimer);
+    pomodoroTimer = null;
+  }
+  const totalSeconds = 25 * 60;
+  pomodoroState = {
+    mode: 'focus',
+    running: false,
+    remainingSeconds: totalSeconds,
+    totalSeconds,
+    completedSessionsToday: pomodoroState.completedSessionsToday,
+  };
+  startPausePomodoro();
+}
+
+function resetPetToDefaultPosition(): void {
+  const s = store.get();
+  const display = resolveDisplay(s.petDisplayId);
+  const position = getDefaultPetPosition(display);
+  const savedDisplayId = display.id === screen.getPrimaryDisplay().id ? 'primary' : String(display.id);
+  store.update({ petPosition: position, petDisplayId: savedDisplayId });
+  const win = ensurePetWindow();
+  win.setPosition(position.x, position.y, false);
+  syncIdleRoaming(store.get());
+  broadcastSettings();
+}
+
+function handleTrayDoubleClick(): void {
+  switch (store.get().trayDoubleClickAction) {
+    case 'open-settings':
+      openSettings();
+      break;
+    case 'toggle-focus':
+      startPausePomodoro();
+      break;
+    case 'open-island':
+      openIsland();
+      break;
+    case 'toggle-pet':
+    default:
+      if (petVisible) hidePet();
+      else showPet();
+      break;
+  }
+}
+
 function executeHotkeyAction(action: HotkeyAction): void {
   switch (action) {
     case 'openIsland':
-      if (!store.get().islandEnabled) {
-        updateSettings({ islandEnabled: true });
-      }
-      if (islandWindow && !islandWindow.isDestroyed()) {
-        islandWindow.show();
-        islandWindow.focus();
-      }
+      openIsland();
       break;
     case 'togglePet':
       if (petVisible) hidePet();
@@ -447,6 +545,7 @@ function syncGlobalHotkeys(): void {
 
 function emitChime(event: ChimeEvent): void {
   const s = store.get();
+  if (isDndNow()) return;
   if (s.chimeStyle === 'silent' || s.chimeVolume <= 0) return;
   const isPomodoroEvent =
     event === 'pomodoro-start' || event === 'pomodoro-break' || event === 'pomodoro-complete';
@@ -473,10 +572,7 @@ function broadcastPomodoroState(): void {
     lastBroadcastPomoMode = pomodoroState.mode;
     petWindow.webContents.send('pet:stateChanged', buildPetState());
   }
-  if (appTray && store) {
-    const settings = store.get();
-    appTray.updateMenu(settings.trackingPaused, petVisible, settings.petGhostMode, settings.locale, pomodoroState.running);
-  }
+  syncTrayMenu();
 }
 
 function resetPomodoro(mode?: 'focus' | 'break' | 'longBreak'): PomodoroState {
@@ -717,7 +813,7 @@ function broadcastPetState(): void {
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('pet:stateChanged', state);
   }
-  appTray?.updateMenu(state.trackingPaused, petVisible, state.ghostMode, store.get().locale, pomodoroState.running);
+  syncTrayMenu();
 }
 
 function broadcastSettings(): void {
@@ -727,7 +823,7 @@ function broadcastSettings(): void {
       win.webContents.send('settings:changed', settings);
     }
   }
-  appTray?.updateMenu(settings.trackingPaused, petVisible, settings.petGhostMode, settings.locale, pomodoroState.running);
+  syncTrayMenu();
 }
 
 function getDisplayOptions(): DisplayOption[] {
@@ -1024,6 +1120,7 @@ function triggerWalkReminder(
   breakKind: BreakReminderKind | null = null,
   breakRuleId: string | null = null
 ): void {
+  if (isDndNow()) return;
   const win = ensurePetWindow();
   stopWalkAnimation();
 
@@ -1128,6 +1225,10 @@ function clearTodoCheckTimer(): void {
 
 function showBubble(text: string | null, durationMs: number, settleAnimation?: PetState['animation']): void {
   clearBubbleTimer();
+  if (isDndNow()) {
+    currentBubbleText = null;
+    return;
+  }
   currentBubbleText = text;
   if (!text) return;
   bubbleTimer = setTimeout(() => {
@@ -1154,7 +1255,7 @@ function animationForCategory(category: ActivityCategory): PetState['animation']
 }
 
 function checkDueTodos(): void {
-  if (!activityDb || walkPhase !== 'none') return;
+  if (!activityDb || walkPhase !== 'none' || isDndNow()) return;
   const due = activityDb.getDueTodos(Date.now());
   if (due.length === 0) return;
   const next = due[0];
@@ -1188,7 +1289,7 @@ function handleObservation(observation: ActivityObservation): void {
   lastCategory = observation.category;
   const steadyAnimation = animationForCategory(observation.category);
 
-  if (s.reactionCategories[observation.category] === false) {
+  if (s.reactionCategories[observation.category] === false || isDndNow()) {
     if (prevCategory !== observation.category || currentAnimation !== steadyAnimation) {
       clearBriefExpressionTimer();
       currentAnimation = steadyAnimation;
@@ -1340,6 +1441,20 @@ function updateSettings(patch: Partial<AppSettings>): AppSettings {
   if (updated.muted) {
     clearBubbleTimer();
     currentBubbleText = null;
+  }
+  if (patch.dndUntil !== undefined) {
+    if (isDndActive(updated.dndUntil)) {
+      clearBubbleTimer();
+      currentBubbleText = null;
+      if (walkPhase !== 'none') {
+        stopWalkAnimation();
+        if (updated.hideUntilReminder && petWindow && !petWindow.isDestroyed()) {
+          petWindow.hide();
+          petVisible = false;
+        }
+      }
+    }
+    scheduleDndExpiry();
   }
   if (patch.searchFolders !== undefined) {
     fileSearch?.invalidate();
@@ -1992,17 +2107,32 @@ async function initApp(): Promise<void> {
       },
       onTogglePomodoro: startPausePomodoro,
       onToggleGhostMode: toggleGhostMode,
+      onToggleMute: toggleMute,
+      onSelectPet: (selectedPet) => {
+        updateSettings({ selectedPet });
+      },
+      onSelectTheme: (theme) => {
+        updateSettings({ theme });
+      },
+      onSetDnd: setDnd,
+      onOpenIsland: openIsland,
+      onStartFocus25m: startFocus25m,
+      onResetPetPosition: resetPetToDefaultPosition,
+      onCheckUpdates: () => {
+        void appUpdater?.checkNow();
+      },
+      onSetDoubleClickAction: (trayDoubleClickAction) => {
+        updateSettings({ trayDoubleClickAction });
+      },
+      onDoubleClick: handleTrayDoubleClick,
       onOpenSettings: openSettings,
       onQuit: () => {
         app.quit();
       },
     },
-    store.get().trackingPaused,
-    petVisible,
-    store.get().petGhostMode,
-    store.get().locale,
-    pomodoroState.running
+    buildTrayState()
   );
+  scheduleDndExpiry();
 
   tracker = new ActivityTracker({
     getSettings: () => store.get(),
@@ -2067,6 +2197,7 @@ if (!gotSingleInstanceLock) {
     clearBubbleTimer();
     clearDbFlushTimer();
     clearTodoCheckTimer();
+    clearDndExpiryTimer();
     tracker?.stop();
     tracker = null;
     mediaTracker?.stop();

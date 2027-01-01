@@ -265,6 +265,15 @@ export const SETTINGS_DENSITIES = ['comfortable', 'compact'] as const;
 
 export type SettingsDensity = (typeof SETTINGS_DENSITIES)[number];
 
+export const TRAY_DOUBLE_CLICK_ACTIONS = [
+  'toggle-pet',
+  'open-settings',
+  'toggle-focus',
+  'open-island',
+] as const;
+
+export type TrayDoubleClickAction = (typeof TRAY_DOUBLE_CLICK_ACTIONS)[number];
+
 export const SUPPORTED_LOCALES = ['system', 'en', 'hi', 'gu', 'es', 'fr', 'ja'] as const;
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -523,6 +532,8 @@ export interface AppSettings {
   customAccentColor: string | null;
   glassyUi: boolean;
   settingsDensity: SettingsDensity;
+  trayDoubleClickAction: TrayDoubleClickAction;
+  dndUntil: number | null;
   launchAtStartup: boolean;
   hotkeysEnabled: boolean;
   hotkeys: HotkeyBindings;
@@ -600,6 +611,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customAccentColor: null,
   glassyUi: true,
   settingsDensity: 'comfortable',
+  trayDoubleClickAction: 'toggle-pet',
+  dndUntil: null,
   launchAtStartup: false,
   hotkeysEnabled: true,
   hotkeys: { ...DEFAULT_HOTKEY_BINDINGS },
