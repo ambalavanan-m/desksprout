@@ -1,6 +1,6 @@
 {
   "name": "desksprout",
-  "version": "1.2.1",
+  "version": "1.2.3",
   "description": "Lightweight, open-source, animated desktop pet for Windows",
   "license": "MIT",
   "main": "dist/main/index.js",

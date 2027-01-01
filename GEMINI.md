@@ -280,11 +280,14 @@ Expose via `window.deskSprout` in `src/preload/index.ts`:
 ### v1.2.1: Version Bump — ✅ Completed
 - [x] Bumped repo version from `1.1.0` to `1.2.1` across `package.json`, `package-lock.json`, `src/renderer/settings/SettingsApp.tsx`, `README.md`, and `GEMINI.md`.
 
+### v1.2.3: Version Bump — ✅ Completed
+- [x] Bumped repo version from `1.2.1` to `1.2.3` across `package.json`, `package-lock.json`, `src/renderer/settings/SettingsApp.tsx`, `README.md`, and `GEMINI.md`.
+
 ---
 
 ## 9. Working Rules for Next Session
 
-- Read this `GEMINI.md` first — v1.2.1 is the current release.
+- Read this `GEMINI.md` first — v1.2.3 is the current release.
 - Keep responses brief: report only completed work, changed files, test results, and the next immediate step.
 - Do not print entire source files in responses.
 - Never introduce telemetry, analytics, or window-title storage. Keep GitHub Releases update checks strictly version-only.

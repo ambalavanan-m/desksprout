@@ -9,7 +9,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows-10b981?style=flat-square" alt="Platform: Windows" />
   <img src="https://img.shields.io/badge/privacy-local--first-059669?style=flat-square" alt="Local-First" />
-  <img src="https://img.shields.io/badge/release-v1.2.1-34d399?style=flat-square" alt="Release: v1.2.1" />
+  <img src="https://img.shields.io/badge/release-v1.2.3-34d399?style=flat-square" alt="Release: v1.2.3" />
   <img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="License: MIT" />
   <a href="https://discord.gg/6cZUxZyX25"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord Community" /></a>
 </p>
@@ -40,7 +40,7 @@ DeskSprout keeps you company **without watching you**:
 - **Always pausable** — Pause / Resume anytime from the system tray or Settings.
 - **Sensitive apps excluded** — password managers and finance apps are excluded by default, plus a user-editable exclusion list.
 
-## Features (v1.2.1)
+## Features (v1.2.3)
 
 - **Customizable Pet Roster & Human Avatars**
   - Twelve original built-in animated SVG pets: **Sprout**, **Kitty**, **Bunny**, **Robot**, **Male**, **Female**, **Fox**, **Frog**, **Panda**, **Ghost**, **Owlet**, and **Cactus**.
@@ -174,6 +174,7 @@ DeskSprout/
 - [x] **v0.2.1:** Win32 borderless transparency fix, emerald logo, inline Todo tracker & walk-in reminders, customizable pets & Male/Female human avatars, SVG icon/sticker packs, Floating Island (native file search icons, SMTC media controls, Pomodoro focus timer, auto-minimize), 5 themes + System + Glassy UI, startup toggle, global hotkeys, custom rules builder, data export/clear & GitHub Releases auto-updater.
 - [x] **v1.1.0:** Responsive Tailwind Settings redesign, Fluent-inspired neutral palette, Compact / Comfortable spacing preference, improved local error and retry states, and confirmed history clearing.
 - [x] **v1.2.1:** Version bump with updated app metadata, avatar customization presets, custom-pet/sticker/appearance-pack features, localization, pet behavior controls, configurable hotkeys, and database/rule refinements.
+- [x] **v1.2.3:** Version bump.
 
 ## Contributing
 
