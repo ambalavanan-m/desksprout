@@ -180,6 +180,12 @@ export class RuleEngine {
     const { category, timestamp } = observation;
     const categoryChanged = this.currentCategory !== null && this.currentCategory !== category;
     const returnedFromIdle = this.currentCategory === 'idle' && category !== 'idle';
+    // How long the user was actually away, from local timestamps only
+    // (category + idle duration; nothing leaves the machine).
+    const idleAwayMs =
+      returnedFromIdle && this.categoryStartedAt !== null
+        ? Math.max(0, timestamp - this.categoryStartedAt)
+        : 0;
 
     if (this.currentCategory !== category || this.categoryStartedAt === null) {
       this.currentCategory = category;
@@ -217,6 +223,10 @@ export class RuleEngine {
         const trigger = resolveRuleTrigger(rule);
         if (trigger === 'return-from-idle') {
           if (!returnedFromIdle) continue;
+          // Only welcome back after a real break, not a 1-second blip:
+          // rule.when.minutes (or the welcomeBack preset) is the
+          // shortest time away that counts.
+          if (idleAwayMs < this.resolveThresholdMinutes(rule) * MS_PER_MINUTE) continue;
         } else if (trigger === 'category-change') {
           if (!categoryChanged) continue;
           const requiredMs = this.resolveThresholdMinutes(rule) * MS_PER_MINUTE;
@@ -259,6 +269,7 @@ export class RuleEngine {
     if (rule.id === 'hydration-reminder') return presets.hydration.enabled;
     if (rule.id === 'posture-reminder') return presets.posture.enabled;
     if (rule.id === 'take-a-break') return presets.deskStretch.enabled;
+    if (rule.id === 'welcome-back') return presets.welcomeBack?.enabled ?? true;
     return true;
   }
 
@@ -284,6 +295,9 @@ export class RuleEngine {
       if (settings.longSessionMinutes > 0) {
         return settings.longSessionMinutes;
       }
+    }
+    if (rule.id === 'welcome-back' && presets?.welcomeBack && presets.welcomeBack.intervalMinutes > 0) {
+      return presets.welcomeBack.intervalMinutes;
     }
     if (rule.id === 'sleepy-idle' && settings.breakReminderMinutes > 0) {
       return settings.breakReminderMinutes;
